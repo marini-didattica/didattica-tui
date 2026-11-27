@@ -1,0 +1,753 @@
+package app
+
+import (
+	"fmt"
+	"path/filepath"
+	"strings"
+
+	"github.com/charmbracelet/lipgloss"
+
+	"didattica-tui/internal/materiale"
+	"didattica-tui/internal/ui"
+)
+
+type viewItem struct {
+	lines      []string
+	selectable bool
+}
+
+func (m Model) View() string {
+	if m.width == 0 || m.height == 0 {
+		return "loading…"
+	}
+	if m.width < 60 || m.height < 14 {
+		return lipgloss.Place(
+			m.width, m.height, lipgloss.Center, lipgloss.Center,
+			"Terminal too small\n\nresize to at least 60x14",
+		)
+	}
+
+	header := m.headerView()
+	footer := m.footerView()
+	bodyHeight := m.height - lipgloss.Height(header) - lipgloss.Height(footer)
+	if bodyHeight < 6 {
+		bodyHeight = 6
+	}
+
+	var body string
+	if !m.loaded {
+		message := "loading state…"
+		if m.loadErr != nil {
+			message = "cannot load state\n\n" + m.loadErr.Error()
+		}
+		body = lipgloss.Place(m.width, bodyHeight, lipgloss.Center, lipgloss.Center,
+			ui.DimStyle.Render(message))
+	} else {
+		leftWidth := m.width * 44 / 100
+		if leftWidth < 36 {
+			leftWidth = 36
+		}
+		if leftWidth > m.width-34 {
+			leftWidth = m.width - 34
+		}
+		if leftWidth < 24 {
+			leftWidth = 24
+		}
+		rightWidth := m.width - leftWidth - 1
+		if rightWidth < 20 {
+			rightWidth = 20
+		}
+
+		left := m.renderLeftPane(leftWidth, bodyHeight)
+		right := m.renderRightPane(rightWidth, bodyHeight)
+		body = lipgloss.JoinHorizontal(lipgloss.Top, left, " ", right)
+	}
+
+	if m.overlay != nil || m.picker != nil {
+		body = m.renderModal(m.width, bodyHeight)
+	}
+
+	return lipgloss.JoinVertical(lipgloss.Left, header, body, footer)
+}
+
+func (m Model) headerView() string {
+	title := ui.AppTitle.Render("didattica-tui") + " " +
+		ui.DimStyle.Render("· "+filepath.Base(m.root))
+	top := ui.ChipAccent("tests")
+	line1 := ui.Spread(title, top, m.width)
+
+	corrections := "1 corrections"
+	tests := "2 tests"
+	if m.mode == ModeCorrections {
+		corrections = ui.ChipAccent("1 corrections")
+	} else {
+		corrections = ui.DimStyle.Render("1 corrections")
+	}
+	if m.mode == ModeTests {
+		tests = ui.ChipAccent("2 tests")
+	} else {
+		tests = ui.DimStyle.Render("2 tests")
+	}
+
+	focus := "left"
+	if m.focus == FocusRight {
+		focus = "right"
+	}
+	focusChip := ui.ChipDim("focus: " + focus)
+	line2 := ui.Spread(corrections+"   "+tests, focusChip, m.width)
+
+	return lipgloss.JoinVertical(lipgloss.Left, line1, line2)
+}
+
+func (m Model) footerView() string {
+	status := m.status
+	if status == "" {
+		status = "ready"
+	}
+	statusStyle := ui.DimStyle
+	if m.statusErr {
+		statusStyle = ui.Error
+	} else if m.loaded {
+		statusStyle = ui.Success
+	}
+
+	statusLine := ui.Spread(
+		statusStyle.Render(ui.Truncate(status, m.width-24)),
+		ui.DimStyle.Render("r reload · ? help"),
+		m.width,
+	)
+
+	hints := m.hintLine()
+	hintLine := ui.DimStyle.Render(ui.Truncate(hints, m.width))
+
+	return lipgloss.JoinVertical(lipgloss.Left, statusLine, hintLine)
+}
+
+func (m Model) hintLine() string {
+	if m.pendingG {
+		return "g…  t shell · x files · g top · esc cancel"
+	}
+	switch m.mode {
+	case ModeTests:
+		if m.focus == FocusLeft {
+			return "↑↓ move · ⇥ focus · c compile · e test json · gt shell · gx files · ? help · q quit"
+		}
+		return "↑↓ move · ⇥ focus · ⏎ open correction · e json · gt shell · gx files · ? help · q quit"
+	default:
+		if m.focus == FocusLeft {
+			return "↑↓ move · ⇥ focus · s stats · t test · e manifest · gt shell · gx files · ? help · q quit"
+		}
+		return "↑↓ move · ⇥ focus · ⏎ open · s stats · t test · e json · gt shell · gx files · ? help · q quit"
+	}
+}
+
+func (m Model) renderLeftPane(width, height int) string {
+	title := "Corrections"
+	if m.mode == ModeTests {
+		title = "Tests"
+	}
+	title = fmt.Sprintf("%s (%d)", title, m.leftCount())
+
+	bodyHeight := height - 3
+	lines := m.renderScrollable(m.leftItems(), m.leftCursor, bodyHeight)
+	return ui.Pane(title, lines, width, height, m.focus == FocusLeft)
+}
+
+func (m Model) renderRightPane(width, height int) string {
+	title := "Students"
+	if m.mode == ModeTests {
+		title = "Students"
+		if test := m.selectedTest(); test != nil {
+			title = "Students · " + test.Name
+		}
+	}
+	if m.mode == ModeCorrections {
+		if cohort := m.selectedCohort(); cohort != nil {
+			title = fmt.Sprintf("Students · %s/%s", cohort.Class, cohort.Name)
+		}
+	}
+
+	bodyRows := height - 3
+	detail := m.detailLines()
+	sep := ui.DimStyle.Render(strings.Repeat("─", max(1, width-4)))
+
+	maxDetail := bodyRows - 3
+	if maxDetail > 7 {
+		maxDetail = 7
+	}
+	if maxDetail < 2 {
+		maxDetail = 2
+	}
+	if len(detail) > maxDetail {
+		detail = append(detail[:maxDetail-1], ui.DimStyle.Render("…"))
+	}
+
+	listHeight := bodyRows - len(detail) - 1
+	if listHeight < 2 {
+		listHeight = 2
+	}
+	list := m.renderScrollable(m.rightItems(), m.rightCursor, listHeight)
+
+	body := make([]string, 0, len(detail)+1+len(list))
+	body = append(body, detail...)
+	body = append(body, sep)
+	body = append(body, list...)
+
+	return ui.Pane(title, body, width, height, m.focus == FocusRight)
+}
+
+func (m Model) leftItems() []viewItem {
+	switch m.mode {
+	case ModeTests:
+		return m.testItems()
+	default:
+		return m.cohortItems()
+	}
+}
+
+func (m Model) cohortItems() []viewItem {
+	items := make([]viewItem, 0, len(m.state.Cohorts))
+	for index, cohort := range m.state.Cohorts {
+		items = append(items, m.cohortItem(cohort, index == m.leftCursor))
+	}
+	if len(items) == 0 {
+		items = append(items, viewItem{lines: []string{ui.DimStyle.Render("No cohorts")}})
+	}
+	return items
+}
+
+func (m Model) testItems() []viewItem {
+	items := make([]viewItem, 0, len(m.state.Tests))
+	for index, test := range m.state.Tests {
+		items = append(items, m.testItem(test, index == m.leftCursor))
+	}
+	if len(items) == 0 {
+		items = append(items, viewItem{lines: []string{ui.DimStyle.Render("No tests")}})
+	}
+	return items
+}
+
+func (m Model) cohortItem(cohort materiale.Cohort, selected bool) viewItem {
+	name := fmt.Sprintf("%s / %s", cohort.Class, cohort.Name)
+	warn := ""
+	if !cohort.Valid {
+		warn = " " + ui.Warn.Render(fmt.Sprintf("⚠ %d", len(cohort.Issues)))
+	}
+
+	lines := []string{
+		marker(selected) + nameStyle(name, selected, !cohort.Valid) + warn,
+	}
+
+	testName := "—"
+	date := "—"
+	publish := "off"
+	force := "off"
+	if cohort.Manifest != nil {
+		if cohort.Manifest.Test != nil {
+			testName = *cohort.Manifest.Test
+		}
+		if cohort.Manifest.Date != nil {
+			date = *cohort.Manifest.Date
+		}
+		if cohort.Manifest.Publish {
+			publish = "on"
+		}
+		if cohort.Manifest.ForcePublish {
+			force = "on"
+		}
+	}
+
+	lines = append(lines,
+		marker(selected)+ui.DimStyle.Render(fmt.Sprintf("test %s · %s", testName, date)),
+		marker(selected)+ui.DimStyle.Render(fmt.Sprintf("publish %s · force-publish %s", publish, force)),
+		marker(selected)+ui.DimStyle.Render(fmt.Sprintf(
+			"ans %d · corr %d · class %d",
+			cohort.AnswerCount, cohort.CorrectionCount, cohort.ClassSize,
+		)),
+	)
+
+	if len(cohort.Issues) > 0 {
+		lines = append(lines, marker(selected)+ui.Error.Render("⚠ "+ui.Truncate(cohort.Issues[0], 74)))
+	}
+
+	return viewItem{lines: lines, selectable: true}
+}
+
+func (m Model) testItem(test materiale.Test, selected bool) viewItem {
+	warn := ""
+	if !test.Valid {
+		warn = " " + ui.Warn.Render(fmt.Sprintf("⚠ %d", len(test.Issues)))
+	}
+
+	lines := []string{
+		marker(selected) + nameStyle(test.Name, selected, !test.Valid) + warn,
+	}
+
+	setNames := make([]string, 0, len(test.Sets))
+	for _, set := range test.Sets {
+		setNames = append(setNames, set.Name)
+	}
+	sets := "—"
+	if len(setNames) > 0 {
+		sets = strings.Join(setNames, ", ")
+	}
+	lines = append(lines, marker(selected)+ui.DimStyle.Render("sets: "+sets))
+
+	limit := len(test.Sets)
+	if limit > 4 {
+		limit = 4
+	}
+	for _, set := range test.Sets[:limit] {
+		lines = append(lines, marker(selected)+ui.DimStyle.Render(fmt.Sprintf(
+			"  %s · max %s · lode %s",
+			set.Name,
+			formatPoints(&set.MaxPoints),
+			formatPoints(&set.LaudeThreshold),
+		)))
+	}
+	if len(test.Sets) > limit {
+		lines = append(lines, marker(selected)+ui.DimStyle.Render("  …"))
+	}
+
+	lines = append(lines, marker(selected)+ui.DimStyle.Render(fmt.Sprintf(
+		"%d %s · %d %s",
+		test.StudentsCount, plural(test.StudentsCount, "student", "students"),
+		test.ClassCount, plural(test.ClassCount, "class", "classes"),
+	)))
+
+	if len(test.Issues) > 0 {
+		lines = append(lines, marker(selected)+ui.Error.Render("⚠ "+ui.Truncate(test.Issues[0], 74)))
+	}
+
+	return viewItem{lines: lines, selectable: true}
+}
+
+func (m Model) rightItems() []viewItem {
+	if m.mode == ModeTests {
+		return m.attemptItems()
+	}
+	return m.studentItems()
+}
+
+func (m Model) studentItems() []viewItem {
+	cohort := m.selectedCohort()
+	if cohort == nil {
+		return []viewItem{{lines: []string{ui.DimStyle.Render("Select a cohort")}}}
+	}
+
+	corrections := 0
+	answersOnly := 0
+	for _, student := range cohort.Students {
+		if student.HasCorrection {
+			corrections++
+		} else {
+			answersOnly++
+		}
+	}
+
+	items := []viewItem{{
+		lines: []string{ui.Section.Render(fmt.Sprintf("CORREZIONI (%d)", corrections))},
+	}}
+
+	cursor := 0
+	for _, student := range cohort.Students {
+		if !student.HasCorrection {
+			continue
+		}
+		items = append(items, m.studentItem(student, cursor == m.rightCursor))
+		cursor++
+	}
+
+	items = append(items, viewItem{
+		lines: []string{ui.Section.Render(fmt.Sprintf("SENZA CORREZIONE (%d)", answersOnly))},
+	})
+	for _, student := range cohort.Students {
+		if student.HasCorrection {
+			continue
+		}
+		items = append(items, m.studentItem(student, cursor == m.rightCursor))
+		cursor++
+	}
+
+	if len(cohort.Students) == 0 {
+		items = append(items, viewItem{lines: []string{ui.DimStyle.Render("No students")}})
+	}
+
+	return items
+}
+
+func (m Model) studentItem(student materiale.Student, selected bool) viewItem {
+	chips := make([]string, 0, 2)
+	if student.TestOverride {
+		chips = append(chips, ui.ChipMagenta("override"))
+	}
+	if !student.Valid {
+		chips = append(chips, ui.Warn.Render("⚠"))
+	}
+
+	line1 := marker(selected) + nameStyle(student.DisplayName, selected, !student.Valid)
+	if len(chips) > 0 {
+		line1 += " " + strings.Join(chips, " ")
+	}
+
+	line2 := ""
+	if student.HasCorrection {
+		line2 = fmt.Sprintf(
+			"set %s · %s · %s",
+			dash(pointerString(student.Set)),
+			totalLabel(student.Total, student.MaxPoints),
+			gradeLabel(student.Grade, student.GradeMax, student.Lode),
+		)
+	} else {
+		line2 = "no correction · answers only"
+	}
+
+	lines := []string{line1, marker(selected) + ui.DimStyle.Render(line2)}
+	return viewItem{lines: lines, selectable: true}
+}
+
+func (m Model) attemptItems() []viewItem {
+	test := m.selectedTest()
+	if test == nil {
+		return []viewItem{{lines: []string{ui.DimStyle.Render("Select a test")}}}
+	}
+
+	manifestCount := 0
+	overrideCount := 0
+	for _, attempt := range test.Attempts {
+		if attempt.Via == "override" {
+			overrideCount++
+		} else {
+			manifestCount++
+		}
+	}
+
+	items := make([]viewItem, 0, len(test.Attempts)+4)
+	if manifestCount > 0 {
+		items = append(items, viewItem{
+			lines: []string{ui.Section.Render(fmt.Sprintf("TOOK IT · COHORT MANIFEST (%d)", manifestCount))},
+		})
+		items = append(items, m.attemptGroup("manifest", test.Attempts)...)
+	}
+	if overrideCount > 0 {
+		items = append(items, viewItem{
+			lines: []string{ui.Section.Render(fmt.Sprintf("TOOK IT · CORRECTION OVERRIDE (%d)", overrideCount))},
+		})
+		items = append(items, m.attemptGroup("override", test.Attempts)...)
+	}
+
+	if len(test.Attempts) == 0 {
+		items = append(items, viewItem{lines: []string{ui.DimStyle.Render("No students")}})
+	}
+
+	return items
+}
+
+func (m Model) attemptGroup(via string, attempts []materiale.Attempt) []viewItem {
+	items := make([]viewItem, 0)
+	lastCohort := ""
+	for index, attempt := range attempts {
+		if attempt.Via != via {
+			continue
+		}
+		cohortKey := attempt.Class + "/" + attempt.Cohort
+		if cohortKey != lastCohort {
+			lastCohort = cohortKey
+			items = append(items, viewItem{
+				lines: []string{ui.DimStyle.Render("  " + strings.ToUpper(attempt.Class) + " · " + attempt.Cohort)},
+			})
+		}
+		items = append(items, m.attemptItem(attempt, index == m.rightCursor))
+	}
+	return items
+}
+
+func (m Model) attemptItem(attempt materiale.Attempt, selected bool) viewItem {
+	if !attempt.HasCorrection {
+		line1 := marker(selected) + "  " + nameStyle(attempt.DisplayName, selected, false) +
+			" " + ui.ChipDim("no correction")
+		line2 := marker(selected) + "  " + ui.DimStyle.Render("answers only")
+		return viewItem{lines: []string{line1, line2}, selectable: true}
+	}
+
+	chips := make([]string, 0, 2)
+	if attempt.TestOverride {
+		chips = append(chips, ui.ChipMagenta("override"))
+	}
+	if !attempt.Valid {
+		chips = append(chips, ui.Warn.Render("⚠"))
+	}
+
+	line1 := marker(selected) + "  " + nameStyle(attempt.DisplayName, selected, !attempt.Valid)
+	if len(chips) > 0 {
+		line1 += " " + strings.Join(chips, " ")
+	}
+
+	line2 := ""
+	if attempt.Valid {
+		line2 = fmt.Sprintf(
+			"set %s · %s · %s",
+			dash(pointerString(attempt.Set)),
+			totalLabel(attempt.Total, attempt.MaxPoints),
+			gradeLabel(attempt.Grade, attempt.GradeMax, attempt.Lode),
+		)
+	} else {
+		line2 = "correction invalid"
+	}
+
+	lines := []string{line1, marker(selected) + "  " + ui.DimStyle.Render(line2)}
+	return viewItem{lines: lines, selectable: true}
+}
+
+func (m Model) detailLines() []string {
+	if m.mode == ModeTests {
+		return m.attemptDetail()
+	}
+	return m.studentDetail()
+}
+
+func (m Model) studentDetail() []string {
+	student := m.selectedStudent()
+	if student == nil {
+		return []string{ui.DimStyle.Render("Select a student")}
+	}
+
+	lines := []string{
+		ui.AppTitle.Render(student.DisplayName) + " " +
+			ui.DimStyle.Render(student.Class+"/"+student.Cohort),
+	}
+
+	if !student.HasCorrection {
+		lines = append(lines, ui.DimStyle.Render("No correction — answers only"))
+		if student.AnswerDir != nil {
+			lines = append(lines, ui.DimStyle.Render("answers: "+*student.AnswerDir))
+		}
+		return lines
+	}
+
+	effectiveTest := "—"
+	if student.EffectiveTest != nil {
+		effectiveTest = *student.EffectiveTest
+	}
+	lines = append(lines,
+		ui.DimStyle.Render(fmt.Sprintf(
+			"set %s · test %s",
+			dash(pointerString(student.Set)), effectiveTest,
+		)),
+		ui.Text.Render(fmt.Sprintf(
+			"TOTAL %s · GRADE %s",
+			totalLabel(student.Total, student.MaxPoints),
+			gradeLabel(student.Grade, student.GradeMax, student.Lode),
+		)),
+	)
+
+	for _, override := range student.Overrides {
+		lines = append(lines, ui.Override.Render(fmt.Sprintf(
+			"⚑ %s: %s → %s",
+			override.Field,
+			valueString(override.ManifestValue),
+			valueString(override.CorrectionValue),
+		)))
+	}
+
+	if len(student.Issues) > 0 {
+		lines = append(lines, ui.Error.Render("⚠ "+ui.Truncate(student.Issues[0], 90)))
+		if len(student.Issues) > 1 {
+			lines = append(lines, ui.DimStyle.Render(fmt.Sprintf("  +%d more issues", len(student.Issues)-1)))
+		}
+	}
+
+	return lines
+}
+
+func (m Model) attemptDetail() []string {
+	attempt := m.selectedAttempt()
+	if attempt == nil {
+		return []string{ui.DimStyle.Render("Select a student")}
+	}
+
+	lines := []string{
+		ui.AppTitle.Render(attempt.DisplayName) + " " +
+			ui.DimStyle.Render(attempt.Class+"/"+attempt.Cohort),
+	}
+
+	if !attempt.HasCorrection {
+		lines = append(lines, ui.DimStyle.Render("No correction — answers only"))
+		if attempt.AnswerDir != nil {
+			lines = append(lines, ui.DimStyle.Render("answers: "+*attempt.AnswerDir))
+		}
+		return lines
+	}
+
+	lines = append(lines,
+		ui.DimStyle.Render(fmt.Sprintf(
+			"set %s · via %s",
+			dash(pointerString(attempt.Set)), attempt.Via,
+		)),
+		ui.Text.Render(fmt.Sprintf(
+			"TOTAL %s · GRADE %s",
+			totalLabel(attempt.Total, attempt.MaxPoints),
+			gradeLabel(attempt.Grade, attempt.GradeMax, attempt.Lode),
+		)),
+	)
+
+	for _, override := range attempt.Overrides {
+		lines = append(lines, ui.Override.Render(fmt.Sprintf(
+			"⚑ %s: %s → %s",
+			override.Field,
+			valueString(override.ManifestValue),
+			valueString(override.CorrectionValue),
+		)))
+	}
+
+	if len(attempt.Issues) > 0 {
+		lines = append(lines, ui.Error.Render("⚠ "+ui.Truncate(attempt.Issues[0], 90)))
+		if len(attempt.Issues) > 1 {
+			lines = append(lines, ui.DimStyle.Render(fmt.Sprintf("  +%d more issues", len(attempt.Issues)-1)))
+		}
+	}
+
+	return lines
+}
+
+func (m Model) renderScrollable(items []viewItem, cursor, height int) []string {
+	if height <= 0 {
+		return nil
+	}
+
+	flat := make([]string, 0)
+	selectableIndex := 0
+	selectedStart := -1
+	selectedEnd := -1
+
+	for _, item := range items {
+		index := -1
+		if item.selectable {
+			index = selectableIndex
+			selectableIndex++
+		}
+		start := len(flat)
+		flat = append(flat, item.lines...)
+		end := len(flat)
+		if index == cursor {
+			selectedStart = start
+			selectedEnd = end
+		}
+	}
+
+	offset := 0
+	if selectedStart >= 0 {
+		offset = selectedStart - height/2
+		if selectedEnd-selectedStart > height {
+			offset = selectedStart
+		}
+	}
+	maxOffset := len(flat) - height
+	if maxOffset < 0 {
+		maxOffset = 0
+	}
+	if offset > maxOffset {
+		offset = maxOffset
+	}
+	if offset < 0 {
+		offset = 0
+	}
+
+	out := make([]string, 0, height)
+	for index := offset; index < offset+height && index < len(flat); index++ {
+		out = append(out, flat[index])
+	}
+	for len(out) < height {
+		out = append(out, "")
+	}
+	return out
+}
+
+func (m Model) renderModal(width, height int) string {
+	overlay := m.overlay
+	if overlay == nil && m.picker != nil {
+		overlay = m.pickerOverlay()
+	}
+	if overlay == nil {
+		return ""
+	}
+
+	boxWidth := min(104, width-4)
+	boxHeight := min(36, height-2)
+	if boxWidth < 30 {
+		boxWidth = width
+	}
+	if boxHeight < 8 {
+		boxHeight = height
+	}
+
+	contentHeight := boxHeight - 3
+	contentWidth := boxWidth - 4
+	lines := wrapForWidth(overlay.Lines, contentWidth)
+	if contentHeight > 0 && len(lines) > contentHeight {
+		offset := overlay.Offset
+		if offset > len(lines)-contentHeight {
+			offset = len(lines) - contentHeight
+		}
+		if offset < 0 {
+			offset = 0
+		}
+		lines = lines[offset : offset+contentHeight]
+	}
+
+	pane := ui.Pane(overlay.Title, lines, boxWidth, boxHeight, true)
+	return lipgloss.Place(width, height, lipgloss.Center, lipgloss.Center, pane)
+}
+
+func marker(selected bool) string {
+	if selected {
+		return ui.Selected.Render("▌ ")
+	}
+	return "  "
+}
+
+func nameStyle(name string, selected, invalid bool) string {
+	if invalid {
+		return ui.Faint.Render(name)
+	}
+	if selected {
+		return ui.Selected.Render(name)
+	}
+	return ui.Text.Render(name)
+}
+
+func dash(value string) string {
+	if value == "" {
+		return "—"
+	}
+	return value
+}
+
+func totalLabel(total, maxPoints *float64) string {
+	if total == nil || maxPoints == nil {
+		return "—"
+	}
+	return formatPoints(total) + "/" + formatPoints(maxPoints)
+}
+
+func plural(count int, singular, plural string) string {
+	if count == 1 {
+		return singular
+	}
+	return plural
+}
+
+func gradeLabel(grade, gradeMax *float64, lode *bool) string {
+	if grade == nil {
+		return "—"
+	}
+	max := 10.0
+	if gradeMax != nil {
+		max = *gradeMax
+	}
+	label := fmt.Sprintf("%s/%s", formatGrade(grade), formatPoints(&max))
+	if lode != nil && *lode {
+		label += " e lode"
+	}
+	return label
+}

@@ -1,0 +1,182 @@
+package app
+
+import (
+	"fmt"
+	"strings"
+
+	"didattica-tui/internal/ui"
+)
+
+type keyHint struct {
+	key  string
+	desc string
+}
+
+type keySection struct {
+	title string
+	hints []keyHint
+}
+
+func (m Model) contextName() string {
+	mode := "corrections"
+	if m.mode == ModeTests {
+		mode = "tests"
+	}
+	focus := "left"
+	if m.focus == FocusRight {
+		focus = "right"
+	}
+	return mode + " · " + focus
+}
+
+func (m Model) helpOverlay() *Overlay {
+	global := keySection{
+		title: "Global",
+		hints: []keyHint{
+			{"↑/↓ j/k", "move the cursor"},
+			{"tab", "switch pane"},
+			{"1 / 2", "corrections / tests"},
+			{"r", "reload the snapshot"},
+			{"g", "prefix: t shell · x files · g top"},
+			{"?", "toggle this help"},
+			{"q / ctrl+c", "quit"},
+			{"esc", "close overlay / cancel g"},
+		},
+	}
+
+	correctionsLeft := keySection{
+		title: "Corrections · left",
+		hints: []keyHint{
+			{"enter", "focus the student list"},
+			{"s", "compile/watch stats.typ + zathura"},
+			{"t", "tests mode at the manifest test"},
+			{"e", "edit manifest.json"},
+			{"gt", "shell in the cohort directory"},
+			{"gx", "file manager in the cohort directory"},
+		},
+	}
+
+	correctionsRight := keySection{
+		title: "Corrections · right",
+		hints: []keyHint{
+			{"enter", "compile/watch correction + zathura + nvim JSON"},
+			{"s", "compile/watch stats.typ for this cohort"},
+			{"t", "tests mode at the effective test (override-aware)"},
+			{"e", "edit correction.json"},
+			{"gt", "shell in the cohort directory"},
+			{"gx", "file manager in the cohort directory"},
+		},
+	}
+
+	testsLeft := keySection{
+		title: "Tests · left",
+		hints: []keyHint{
+			{"enter", "focus the student list"},
+			{"c", "compile/watch the test (set picker when >1)"},
+			{"e", "edit the test descriptor"},
+			{"gt", "shell in the test directory"},
+			{"gx", "file manager in the test directory"},
+		},
+	}
+
+	testsRight := keySection{
+		title: "Tests · right",
+		hints: []keyHint{
+			{"enter", "compile/watch correction + zathura + nvim JSON"},
+			{"e", "edit correction.json"},
+			{"gt", "shell in the cohort directory"},
+			{"gx", "file manager in the cohort directory"},
+		},
+	}
+
+	// Current context first, then the rest, with global navigation at the top.
+	sections := []keySection{global}
+	current := keySection{}
+	others := []keySection{}
+	switch m.mode {
+	case ModeTests:
+		if m.focus == FocusLeft {
+			current = testsLeft
+			others = []keySection{testsRight, correctionsLeft, correctionsRight}
+		} else {
+			current = testsRight
+			others = []keySection{testsLeft, correctionsLeft, correctionsRight}
+		}
+	default:
+		if m.focus == FocusLeft {
+			current = correctionsLeft
+			others = []keySection{correctionsRight, testsLeft, testsRight}
+		} else {
+			current = correctionsRight
+			others = []keySection{correctionsLeft, testsLeft, testsRight}
+		}
+	}
+
+	sections = append(sections, keySection{
+		title: current.title + "  (current)",
+		hints: current.hints,
+	})
+	sections = append(sections, others...)
+
+	lines := []string{
+		ui.DimStyle.Render("Context: " + m.contextName()),
+		"",
+		ui.DimStyle.Render("Invalid entries are dimmed with a ⚠ count. Overrides are marked ⚑."),
+		ui.DimStyle.Render("Zathura reloads on PDF changes; press R there if your setup does not."),
+		"",
+	}
+
+	for index, section := range sections {
+		lines = append(lines, ui.Section.Render(section.title))
+		for _, hint := range section.hints {
+			lines = append(lines, fmt.Sprintf(
+				"  %s %s",
+				ui.KeyStyle.Render(ui.PadRight(hint.key, 10)),
+				ui.DimStyle.Render(hint.desc),
+			))
+		}
+		if index < len(sections)-1 {
+			lines = append(lines, "")
+		}
+	}
+
+	return &Overlay{Title: "Keybindings", Lines: lines}
+}
+
+func (m Model) pickerOverlay() *Overlay {
+	if m.picker == nil {
+		return nil
+	}
+	lines := []string{
+		ui.DimStyle.Render("↑/↓ choose · enter confirm · esc cancel"),
+		"",
+	}
+	for index, item := range m.picker.Items {
+		line := "  " + item.Label
+		if index == m.picker.Cursor {
+			line = ui.Selected.Render("▌ " + item.Label)
+		}
+		lines = append(lines, line)
+	}
+	return &Overlay{Title: m.picker.Title, Lines: lines}
+}
+
+func wrapForWidth(lines []string, width int) []string {
+	if width <= 0 {
+		return lines
+	}
+	out := make([]string, 0, len(lines))
+	for _, line := range lines {
+		// Styled lines are assumed short; only wrap plain long lines.
+		if strings.Contains(line, "\x1b[") {
+			out = append(out, line)
+			continue
+		}
+		if len([]rune(line)) <= width {
+			out = append(out, line)
+			continue
+		}
+		out = append(out, ui.Wrap(line, width)...)
+	}
+	return out
+}
