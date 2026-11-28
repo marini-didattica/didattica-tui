@@ -77,7 +77,11 @@ func main() {
 	r := runner.New(cfg, root)
 	defer r.Close()
 
-	program := tea.NewProgram(app.New(cfg, root, r), tea.WithAltScreen())
+	program := tea.NewProgram(
+		app.New(cfg, root, r),
+		tea.WithAltScreen(),
+		tea.WithMouseCellMotion(),
+	)
 	if _, err := program.Run(); err != nil {
 		fatal(err)
 	}

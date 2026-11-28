@@ -47,6 +47,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case tea.KeyMsg:
 		return m.handleKey(typed)
+
+	case tea.MouseMsg:
+		return m.handleMouse(typed)
 	}
 
 	return m, nil
