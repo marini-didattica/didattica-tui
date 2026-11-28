@@ -75,6 +75,53 @@ func TestMouseSelectsAndOpensGrade(t *testing.T) {
 	}
 }
 
+func TestMouseSelectsPickerItem(t *testing.T) {
+	m := navigationModel()
+	next, _ := m.Update(key(","))
+	m = next.(Model)
+	if m.picker == nil {
+		t.Fatal("expected the sort picker")
+	}
+	layout := m.modalLayout()
+	click := tea.MouseMsg{
+		Action: tea.MouseActionPress,
+		Button: tea.MouseButtonLeft,
+		X:      layout.contentX + 2,
+		Y:      layout.contentY + 3,
+	}
+	next, _ = m.Update(click)
+	m = next.(Model)
+	if m.picker != nil {
+		t.Fatal("click should confirm the picker")
+	}
+	if m.sortFor(FocusLeft) != SortNameDesc {
+		t.Fatalf("sort = %v, want name descending", m.sortFor(FocusLeft))
+	}
+}
+
+func TestMouseSelectsFinderResult(t *testing.T) {
+	m := navigationModel()
+	m.mode = ModeTests
+	m.focus = FocusLeft
+	next, _ := m.Update(key("/"))
+	m = next.(Model)
+	if m.finder == nil {
+		t.Fatal("expected the finder")
+	}
+	layout := m.modalLayout()
+	click := tea.MouseMsg{
+		Action: tea.MouseActionPress,
+		Button: tea.MouseButtonLeft,
+		X:      layout.contentX + 2,
+		Y:      layout.contentY + 4,
+	}
+	next, _ = m.Update(click)
+	m = next.(Model)
+	if m.finder != nil {
+		t.Fatal("click should confirm the finder result")
+	}
+}
+
 func TestMouseWheelMovesFocusedList(t *testing.T) {
 	m := navigationModel()
 	m.mode = ModeTests

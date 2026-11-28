@@ -46,6 +46,7 @@ func (m Model) helpOverlay() *Overlay {
 			{",", "sort the focused list"},
 			{"ctrl+o", "go back to the previous view/location"},
 			{"ctrl+i", "go forward (ctrl+n also works; most terminals send ctrl+i as tab)"},
+			{"mouse", "click rows/cards, wheel scrolls, click picker/finder results"},
 			{"1 / 2 / 3", "corrections / tests / grades"},
 			{"r", "reload the snapshot"},
 			{"g", "prefix: s shell · x files · t tests · g top"},

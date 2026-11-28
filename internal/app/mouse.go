@@ -93,7 +93,81 @@ func (m Model) handleMouseWheel(delta int, msg tea.MouseMsg) (tea.Model, tea.Cmd
 }
 
 func (m Model) handleModalMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
+	layout := m.modalLayout()
+	if msg.X < layout.x || msg.X >= layout.x+layout.width ||
+		msg.Y < layout.y || msg.Y >= layout.y+layout.height {
+		m.overlay = nil
+		m.picker = nil
+		m.finder = nil
+		return m, nil
+	}
+
+	contentLine := msg.Y - layout.contentY
+	if contentLine < 0 || contentLine >= layout.contentHeight {
+		return m, nil
+	}
+	if m.picker != nil {
+		itemIndex := contentLine - 2
+		if itemIndex >= 0 && itemIndex < len(m.picker.Items) {
+			m.picker.Cursor = itemIndex
+			return m.confirmPicker()
+		}
+		return m, nil
+	}
+	if m.finder != nil {
+		maxItems := 14
+		if m.height > 0 && m.height-12 < maxItems {
+			maxItems = m.height - 12
+		}
+		if maxItems < 3 {
+			maxItems = 3
+		}
+		start := 0
+		if m.finder.Cursor >= maxItems {
+			start = m.finder.Cursor - maxItems + 1
+		}
+		resultLine := 4
+		if start > 0 {
+			resultLine++
+		}
+		matchIndex := start + contentLine - resultLine
+		if matchIndex >= 0 && matchIndex < len(m.finder.Matches) {
+			m.finder.Cursor = matchIndex
+			return m.confirmFinder()
+		}
+	}
 	return m, nil
+}
+
+type modalLayout struct {
+	x             int
+	y             int
+	width         int
+	height        int
+	contentX      int
+	contentY      int
+	contentHeight int
+}
+
+func (m Model) modalLayout() modalLayout {
+	bodyHeight := m.bodyHeightForMouse()
+	boxWidth := min(104, m.width-4)
+	boxHeight := min(36, bodyHeight-2)
+	if boxWidth < 30 {
+		boxWidth = m.width
+	}
+	if boxHeight < 8 {
+		boxHeight = bodyHeight
+	}
+	return modalLayout{
+		x:             (m.width - boxWidth) / 2,
+		y:             m.bodyTop() + (bodyHeight-boxHeight)/2,
+		width:         boxWidth,
+		height:        boxHeight,
+		contentX:      (m.width-boxWidth)/2 + 2,
+		contentY:      m.bodyTop() + (bodyHeight-boxHeight)/2 + 2,
+		contentHeight: boxHeight - 3,
+	}
 }
 
 func (m Model) activateMode(mode Mode) (tea.Model, tea.Cmd) {

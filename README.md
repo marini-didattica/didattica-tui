@@ -101,6 +101,19 @@ used when the corresponding field is empty.
 | `q` / `ctrl+c` | quit |
 | `esc` | close overlay / cancel `g` |
 
+### Mouse
+
+Mouse support is enabled by default:
+
+- Click a row in the left/right list to select it. Click the selected left row
+  to focus the right pane; click the selected right row to open its correction.
+- In Grades, click a class tab, student row, month cell, or grade card. Clicking
+  the already selected grade opens the corresponding correction. The mouse
+  wheel scrolls the student list.
+- Click a picker/finder result to confirm it. Click outside a modal to close it;
+  the wheel scrolls overlays, pickers and finders.
+- Click the `1 corrections` / `2 tests` / `3 grades` header chips to switch view.
+
 ### Sorting and finding
 
 Press `,` to list the sort methods available for the focused list. Pick one
