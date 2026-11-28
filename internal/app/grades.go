@@ -706,6 +706,39 @@ func (m *Model) moveGradeSelection(delta int) {
 	m.clampGradeCursors()
 }
 
+func (m *Model) moveGradeSelectionEdge(last bool) {
+	class, ok := m.selectedGradeClass()
+	if !ok {
+		return
+	}
+	student, ok := m.selectedGradeStudent()
+	if !ok {
+		return
+	}
+	months := m.gradeMonths(class)
+	type gradePosition struct {
+		month int
+		card  int
+	}
+	positions := make([]gradePosition, 0)
+	for monthIndex, month := range months {
+		for cardIndex := range m.gradeEvents(student, month.Key) {
+			positions = append(positions, gradePosition{month: monthIndex, card: cardIndex})
+		}
+	}
+	if len(positions) == 0 {
+		m.gradesCard = 0
+		return
+	}
+	position := positions[0]
+	if last {
+		position = positions[len(positions)-1]
+	}
+	m.gradesMonth = position.month
+	m.gradesCard = position.card
+	m.clampGradeCursors()
+}
+
 func (m *Model) cycleGradeCard(delta int) {
 	events := m.selectedGradeEvents()
 	if len(events) == 0 {

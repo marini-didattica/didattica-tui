@@ -351,6 +351,10 @@ func (m Model) handleGradesKey(key string) (tea.Model, tea.Cmd) {
 		m.moveGradeSelection(-1)
 	case "right", "l":
 		m.moveGradeSelection(1)
+	case "0":
+		m.moveGradeSelectionEdge(false)
+	case "$":
+		m.moveGradeSelectionEdge(true)
 	case "up", "k":
 		m.moveGradeStudent(-1)
 	case "down", "j":

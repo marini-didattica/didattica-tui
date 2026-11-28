@@ -109,6 +109,7 @@ func (m Model) helpOverlay() *Overlay {
 			{"[ / ]", "previous / next class"},
 			{"H / L", "previous / next month"},
 			{"←/→ h/l", "previous / next grade (same student)"},
+			{"0 / $", "first / last grade of the selected student"},
 			{"↑/↓ j/k", "previous / next student"},
 			{"K / J", "move 5 students up / down"},
 			{"tab", "cycle tests inside the selected month cell"},

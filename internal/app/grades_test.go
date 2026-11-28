@@ -264,6 +264,14 @@ func TestGradesNavigationKeys(t *testing.T) {
 	if months[m.gradesMonth].Key != "2026-10" {
 		t.Fatalf("month after h = %s, want 2026-10", months[m.gradesMonth].Key)
 	}
+	m = update(m, key("$"))
+	if months[m.gradesMonth].Key != "2026-12" {
+		t.Fatalf("month after $ = %s, want 2026-12", months[m.gradesMonth].Key)
+	}
+	m = update(m, key("0"))
+	if months[m.gradesMonth].Key != "2026-10" {
+		t.Fatalf("month after 0 = %s, want 2026-10", months[m.gradesMonth].Key)
+	}
 
 	m.gradesRow = 0
 	m = update(m, key("J"))
