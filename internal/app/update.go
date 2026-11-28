@@ -349,8 +349,6 @@ func (m Model) handleGradesKey(key string) (tea.Model, tea.Cmd) {
 		m.moveGradeStudent(-1)
 	case "down", "j":
 		m.moveGradeStudent(1)
-	case "l":
-		m.overlay = m.gradeLegendOverlay()
 	case "pgup", "ctrl+u":
 		m.moveGradeStudent(-6)
 	case "pgdown", "ctrl+d":
@@ -375,8 +373,8 @@ func (m Model) handleGradesKey(key string) (tea.Model, tea.Cmd) {
 	case "enter":
 		return m.openGradeCorrection()
 	case "s":
-		m.gradesStatsOpen = !m.gradesStatsOpen
-		if m.gradesStatsOpen {
+		m.gradesPanelOpen = !m.gradesPanelOpen
+		if m.gradesPanelOpen {
 			m.setStatus("stats panel opened", false)
 		} else {
 			m.setStatus("stats panel closed", false)
@@ -447,11 +445,6 @@ func (m Model) handleOverlayKey(key string) (tea.Model, tea.Cmd) {
 	case "esc", "?", "q":
 		m.overlay = nil
 		return m, nil
-	case "l":
-		if strings.HasPrefix(m.overlay.Title, "Legend") {
-			m.overlay = nil
-			return m, nil
-		}
 	case "up", "k":
 		m.overlay.Offset--
 	case "down", "j":

@@ -116,7 +116,7 @@ func (m Model) renderGradesBody(width, height int) string {
 	}
 
 	statsWidth := 0
-	if m.gradesStatsOpen && width >= 72 {
+	if m.gradesPanelOpen && width >= 72 {
 		statsWidth = 30
 		if width < 100 {
 			statsWidth = 25
@@ -135,7 +135,7 @@ func (m Model) renderGradesBody(width, height int) string {
 	if statsWidth == 0 {
 		return lipgloss.JoinVertical(lipgloss.Left, bar, calendar)
 	}
-	stats := m.renderGradeStats(class, statsWidth, calendarHeight)
+	stats := m.renderGradeSidePanel(class, statsWidth, calendarHeight)
 	panes := lipgloss.JoinHorizontal(lipgloss.Top, calendar, " ", stats)
 	return lipgloss.JoinVertical(lipgloss.Left, bar, panes)
 }
@@ -514,37 +514,23 @@ func gradePadLeft(value string, width int) string {
 	return value + strings.Repeat(" ", width-visible)
 }
 
-func (m Model) gradeLegendOverlay() *Overlay {
-	class, ok := m.selectedGradeClass()
-	if !ok {
-		return &Overlay{Title: "Legend", Lines: []string{ui.DimStyle.Render("No class selected")}}
-	}
-	lines := []string{
-		ui.DimStyle.Render("Colored boxes identify the cohort; the text is the manifest test."),
-		"",
-	}
+func (m Model) renderGradeSidePanel(class gradeClassData, width, height int) string {
+	lines := []string{ui.Section.Render("LEGEND")}
 	for _, cohort := range class.Cohorts {
 		swatch := lipgloss.NewStyle().Background(gradeColorFor(cohort.ColorIndex).Background).Render("  ")
-		line := swatch + " " + ui.Text.Render(cohort.Class+"/"+cohort.Name)
-		if cohort.MainTest != "" {
-			line += "  " + ui.DimStyle.Render(cohort.MainTest)
-		}
+		line := swatch + " " + ui.Text.Render(truncateGradeCells(cohort.Name, max(1, width-14)))
 		lines = append(lines, line)
+		if cohort.MainTest != "" {
+			lines = append(lines, "   "+ui.DimStyle.Render(truncateGradeCells(cohort.MainTest, max(1, width-8))))
+		}
 	}
 	override := lipgloss.NewStyle().Foreground(gradeOverrideColor).Bold(true).Render("▎")
-	lines = append(lines,
-		"",
-		override+" "+ui.DimStyle.Render("test from correction.json override"),
-		"",
-		ui.DimStyle.Render("l or esc closes this legend"),
-	)
-	return &Overlay{Title: "Legend · " + class.Name, Lines: lines}
-}
+	lines = append(lines, override+" "+ui.DimStyle.Render("override test"), "")
 
-func (m Model) renderGradeStats(class gradeClassData, width, height int) string {
 	student, ok := m.selectedGradeStudent()
 	if !ok {
-		return ui.Pane("Stats", []string{ui.DimStyle.Render("No student selected")}, width, height, false)
+		lines = append(lines, ui.DimStyle.Render("No student selected"))
+		return ui.Pane("Legend & Stats", lines, width, height, false)
 	}
 	events := make([]gradeEvent, 0)
 	for _, month := range m.gradeMonths(class) {
@@ -552,14 +538,14 @@ func (m Model) renderGradeStats(class gradeClassData, width, height int) string 
 	}
 	stats := computeGradeStats(events)
 
-	lines := []string{
+	lines = append(lines,
 		ui.AppTitle.Render(truncateGradeCells(student.Name, max(1, width-6))),
 		ui.DimStyle.Render(truncateGradeCells(class.Name+" · "+student.Slug, max(1, width-6))),
 		"",
 		ui.Section.Render("STUDENT STATS"),
-	}
+	)
 	if stats.Count == 0 {
-		lines = append(lines, ui.DimStyle.Render("No normalized grades"))
+		lines = append(lines, ui.DimStyle.Render("No grades"))
 	} else {
 		lines = append(lines,
 			"Tests      "+fmt.Sprintf("%d", stats.Count),
@@ -583,10 +569,9 @@ func (m Model) renderGradeStats(class gradeClassData, width, height int) string 
 			"Grade      "+formatGradeEvent(event)+"/10",
 		)
 		if event.Override {
-			override := lipgloss.NewStyle().Foreground(gradeOverrideColor).Bold(true).Render("▎")
 			lines = append(lines, override+" "+ui.DimStyle.Render("override test"))
 		}
 	}
 
-	return ui.Pane("Stats", lines, width, height, false)
+	return ui.Pane("Legend & Stats", lines, width, height, false)
 }

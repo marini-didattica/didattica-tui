@@ -97,25 +97,11 @@ func TestGradesViewRenders(t *testing.T) {
 	out := m.View()
 	for _, expected := range []string{
 		"3 grades", "CLASSES", "Grades · 2c", "STUDENT",
-		"Mezzena Nicolò", "STUDENT STATS", "Average",
+		"Mezzena Nicolò", "LEGEND", "STUDENT STATS", "Average",
 	} {
 		if !strings.Contains(out, expected) {
 			t.Fatalf("grades view does not contain %q\n%s", expected, out)
 		}
-	}
-
-	next, _ := m.Update(key("l"))
-	m = next.(Model)
-	if m.overlay == nil {
-		t.Fatal("l should open the legend")
-	}
-	if !strings.Contains(m.View(), "Legend · 2c") {
-		t.Fatalf("legend overlay missing\n%s", m.View())
-	}
-	next, _ = m.Update(key("l"))
-	m = next.(Model)
-	if m.overlay != nil {
-		t.Fatal("l should close the legend too")
 	}
 }
 
@@ -160,7 +146,7 @@ func TestGradesViewSurvivesSizes(t *testing.T) {
 		if strings.TrimSpace(m.View()) == "" {
 			t.Fatalf("empty grades view at %dx%d", size[0], size[1])
 		}
-		m.gradesStatsOpen = false
+		m.gradesPanelOpen = false
 		if strings.TrimSpace(m.View()) == "" {
 			t.Fatalf("empty grades view without stats at %dx%d", size[0], size[1])
 		}
@@ -190,21 +176,22 @@ func TestGradesCalendarLinesStayAligned(t *testing.T) {
 	}
 }
 
-func TestGradesStatsPanelToggle(t *testing.T) {
+func TestGradesSidePanelToggle(t *testing.T) {
 	m := navigationModel()
 	m.mode = ModeGrades
 	m.clampGradeCursors()
 
-	if !m.gradesStatsOpen {
-		t.Fatal("stats panel should start open")
+	if !m.gradesPanelOpen {
+		t.Fatal("side panel should start open")
 	}
 	next, _ := m.Update(key("s"))
 	m = next.(Model)
-	if m.gradesStatsOpen {
-		t.Fatal("stats panel should close")
+	if m.gradesPanelOpen {
+		t.Fatal("side panel should close")
 	}
-	if strings.Contains(m.View(), "STUDENT STATS") {
-		t.Fatal("closed stats panel should not render")
+	out := m.View()
+	if strings.Contains(out, "STUDENT STATS") || strings.Contains(out, "LEGEND") {
+		t.Fatalf("closed side panel should not render\n%s", out)
 	}
 }
 

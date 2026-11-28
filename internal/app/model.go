@@ -60,7 +60,7 @@ type Model struct {
 	gradesRow       int
 	gradesMonth     int
 	gradesCard      int
-	gradesStatsOpen bool
+	gradesPanelOpen bool
 	gradesShowEmpty bool
 
 	historyBack    []location
@@ -137,7 +137,7 @@ func New(cfg config.Config, root string, r *runner.Runner) Model {
 		mode:            ModeCorrections,
 		focus:           FocusLeft,
 		status:          "loading…",
-		gradesStatsOpen: true,
+		gradesPanelOpen: true,
 		gradesShowEmpty: true,
 	}
 }

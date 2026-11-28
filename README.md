@@ -169,14 +169,14 @@ The tests left pane intentionally has no `s` / `t` shortcuts; it has `c` instead
 | `←/→` | previous / next month |
 | `↑/↓`, `j/k` | previous / next student |
 | `tab` / `shift+tab` | cycle tests inside the selected month cell |
-| `l` | open the cohort/test legend |
 | `enter` | open the corresponding correction |
-| `s` | toggle the student stats panel |
+| `s` | toggle the legend + student stats panel |
 | `e` | toggle empty months |
 
 The grades view groups attempts by class → student → month. Cards are colored
-by cohort; press `l` for the cohort/manifest-test legend. A small `▎` stripe
-marks a student who took an override test from `correction.json`.
+by cohort; the right panel shows the cohort/manifest-test legend together with
+the selected student’s stats. A small `▎` stripe marks a student who took an
+override test from `correction.json`.
 Grades use the same linear compression as `calcola-voto`: the raw score is
 mapped from `0..laude-threshold` onto the set’s `grade-min..grade-max`. Honours
 are shown as `10L`.
@@ -202,10 +202,10 @@ detail box shows set, total/max, grade and overrides.
 
 **Grades:** a class calendar with students as rows and months as columns. Each
 colored card is one test taken by that student; the color identifies the cohort.
-Press `l` to open the cohort/manifest-test legend. Override tests carry a `▎`
-stripe. Month columns widen when a month contains more tests. The optional stats
-panel shows the selected student's normalized average, standard deviation and
-min/max.
+The collapsible right panel contains the cohort/manifest-test legend and the
+selected student's stats. Override tests carry a `▎` stripe. Grades are aligned
+under their cohort inside each month, and month columns widen when a month
+contains more tests.
 
 ## How compilation works
 

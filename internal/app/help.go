@@ -110,9 +110,8 @@ func (m Model) helpOverlay() *Overlay {
 			{"←/→", "previous / next month"},
 			{"↑/↓ j/k", "previous / next student"},
 			{"tab", "cycle tests inside the selected month cell"},
-			{"l", "open the cohort/test legend"},
 			{"enter", "open the corresponding correction"},
-			{"s", "toggle the stats panel"},
+			{"s", "toggle the legend + stats panel"},
 			{"e", "toggle empty months"},
 		},
 	}
