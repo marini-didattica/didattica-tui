@@ -642,6 +642,70 @@ func (m *Model) moveGradeMonth(delta int) {
 	m.clampGradeCursors()
 }
 
+func (m *Model) moveGradeSelection(delta int) {
+	class, ok := m.selectedGradeClass()
+	if !ok {
+		return
+	}
+	student, ok := m.selectedGradeStudent()
+	if !ok {
+		return
+	}
+	months := m.gradeMonths(class)
+	type gradePosition struct {
+		month int
+		card  int
+	}
+	positions := make([]gradePosition, 0)
+	for monthIndex, month := range months {
+		for cardIndex := range m.gradeEvents(student, month.Key) {
+			positions = append(positions, gradePosition{month: monthIndex, card: cardIndex})
+		}
+	}
+	if len(positions) == 0 {
+		m.gradesCard = 0
+		return
+	}
+
+	current := -1
+	for index, position := range positions {
+		if position.month == m.gradesMonth && position.card == m.gradesCard {
+			current = index
+			break
+		}
+	}
+	if current < 0 {
+		if delta >= 0 {
+			current = len(positions)
+			for index, position := range positions {
+				if position.month >= m.gradesMonth {
+					current = index - 1
+					break
+				}
+			}
+		} else {
+			current = -1
+			for index := len(positions) - 1; index >= 0; index-- {
+				if positions[index].month <= m.gradesMonth {
+					current = index + 1
+					break
+				}
+			}
+		}
+	}
+
+	next := current + delta
+	if next < 0 {
+		next = 0
+	}
+	if next >= len(positions) {
+		next = len(positions) - 1
+	}
+	m.gradesMonth = positions[next].month
+	m.gradesCard = positions[next].card
+	m.clampGradeCursors()
+}
+
 func (m *Model) cycleGradeCard(delta int) {
 	events := m.selectedGradeEvents()
 	if len(events) == 0 {

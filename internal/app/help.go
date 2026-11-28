@@ -107,8 +107,10 @@ func (m Model) helpOverlay() *Overlay {
 		title: "Grades",
 		hints: []keyHint{
 			{"[ / ]", "previous / next class"},
-			{"←/→", "previous / next month"},
+			{"H / L", "previous / next month"},
+			{"←/→ h/l", "previous / next grade (same student)"},
 			{"↑/↓ j/k", "previous / next student"},
+			{"K / J", "move 5 students up / down"},
 			{"tab", "cycle tests inside the selected month cell"},
 			{"enter", "open the corresponding correction"},
 			{"s", "toggle the legend + stats panel"},

@@ -195,6 +195,87 @@ func TestGradesSidePanelToggle(t *testing.T) {
 	}
 }
 
+func TestGradesNavigationKeys(t *testing.T) {
+	state := sampleState()
+	for index := 1; index <= 7; index++ {
+		state.Cohorts[0].Students = append(state.Cohorts[0].Students, materialeStudent(
+			"student-"+string(rune('a'+index)),
+			"Studente "+string(rune('A'+index)),
+			"2c",
+			"prova-1",
+		))
+	}
+	state.Cohorts = append(state.Cohorts, materiale.Cohort{
+		Class:        "2c",
+		Name:         "prova-2",
+		Valid:        true,
+		Manifest:     &materiale.Manifest{Date: strptr("2 dicembre 2026")},
+		TestName:     strptr("2-prova-2"),
+		ManifestPath: "manifest.json",
+		Students: []materiale.Student{
+			materialeStudent("mezzena-nicolò", "Mezzena Nicolò", "2c", "prova-2"),
+		},
+	})
+	state.Tests = append(state.Tests, materiale.Test{
+		Name:  "2-prova-2",
+		Valid: true,
+		Sets: []materiale.Set{{
+			Name:           "default",
+			MaxPoints:      110,
+			LaudeThreshold: 110,
+			GradeMin:       3,
+			GradeMax:       10,
+		}},
+		Attempts: []materiale.Attempt{{
+			Class:       "2c",
+			Cohort:      "prova-2",
+			Slug:        "mezzena-nicolò",
+			DisplayName: "Mezzena Nicolò",
+			Set:         strptr("default"),
+			Total:       f64ptr(55),
+			MaxPoints:   f64ptr(110),
+			GradeMax:    f64ptr(10),
+			Valid:       true,
+			Via:         "manifest",
+		}},
+	})
+
+	m := New(config.Default(), "/tmp/materiale", nil)
+	m.state = state
+	m.loaded = true
+	m.width = 140
+	m.height = 45
+	m.mode = ModeGrades
+	m.clampGradeCursors()
+	selectGradesStudent(&m, "mezzena-nicolò")
+	m.clampGradeCursors()
+
+	m = update(m, key("L"))
+	if m.gradesMonth != 1 {
+		t.Fatalf("month after L = %d, want 1", m.gradesMonth)
+	}
+	m = update(m, key("l"))
+	class, _ := m.selectedGradeClass()
+	months := m.gradeMonths(class)
+	if months[m.gradesMonth].Key != "2026-12" {
+		t.Fatalf("month after l = %s, want 2026-12", months[m.gradesMonth].Key)
+	}
+	m = update(m, key("h"))
+	if months[m.gradesMonth].Key != "2026-10" {
+		t.Fatalf("month after h = %s, want 2026-10", months[m.gradesMonth].Key)
+	}
+
+	m.gradesRow = 0
+	m = update(m, key("J"))
+	if m.gradesRow != 5 {
+		t.Fatalf("row after J = %d, want 5", m.gradesRow)
+	}
+	m = update(m, key("K"))
+	if m.gradesRow != 0 {
+		t.Fatalf("row after K = %d, want 0", m.gradesRow)
+	}
+}
+
 func TestGradesJumpToCorrection(t *testing.T) {
 	m := navigationModel()
 	m.mode = ModeGrades

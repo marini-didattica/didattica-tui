@@ -166,8 +166,10 @@ The tests left pane intentionally has no `s` / `t` shortcuts; it has `c` instead
 | key | action |
 |---|---|
 | `[` / `]` | previous / next class |
-| `←/→` | previous / next month |
+| `H` / `L` | previous / next month |
+| `←/→`, `h/l` | previous / next grade for the selected student |
 | `↑/↓`, `j/k` | previous / next student |
+| `K` / `J` | move 5 students up / down |
 | `tab` / `shift+tab` | cycle tests inside the selected month cell |
 | `enter` | open the corresponding correction |
 | `s` | toggle the legend + student stats panel |

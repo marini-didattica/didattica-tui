@@ -335,20 +335,30 @@ func (m Model) handleTestsKey(key string) (tea.Model, tea.Cmd) {
 
 func (m Model) handleGradesKey(key string) (tea.Model, tea.Cmd) {
 	switch key {
-	case "[", "H":
+	case "[":
 		m.moveGradeClass(-1)
 		m.setStatus("class · "+m.gradeClassName(), false)
-	case "]", "L":
+	case "]":
 		m.moveGradeClass(1)
 		m.setStatus("class · "+m.gradeClassName(), false)
-	case "left":
+	case "H":
 		m.moveGradeMonth(-1)
-	case "right":
+		m.setStatus("month · "+m.gradeMonthName(), false)
+	case "L":
 		m.moveGradeMonth(1)
+		m.setStatus("month · "+m.gradeMonthName(), false)
+	case "left", "h":
+		m.moveGradeSelection(-1)
+	case "right", "l":
+		m.moveGradeSelection(1)
 	case "up", "k":
 		m.moveGradeStudent(-1)
 	case "down", "j":
 		m.moveGradeStudent(1)
+	case "K":
+		m.moveGradeStudent(-5)
+	case "J":
+		m.moveGradeStudent(5)
 	case "pgup", "ctrl+u":
 		m.moveGradeStudent(-6)
 	case "pgdown", "ctrl+d":
@@ -399,6 +409,18 @@ func (m Model) gradeClassName() string {
 		return "—"
 	}
 	return class.Name
+}
+
+func (m Model) gradeMonthName() string {
+	class, ok := m.selectedGradeClass()
+	if !ok {
+		return "—"
+	}
+	months := m.gradeMonths(class)
+	if m.gradesMonth < 0 || m.gradesMonth >= len(months) {
+		return "—"
+	}
+	return months[m.gradesMonth].Label
 }
 
 func (m Model) openGradeCorrection() (tea.Model, tea.Cmd) {
