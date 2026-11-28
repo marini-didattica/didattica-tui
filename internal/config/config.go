@@ -27,15 +27,16 @@ type Terminal struct {
 
 // Config is the on-disk configuration.
 type Config struct {
-	Editor             string   `toml:"editor"`
-	Shell              string   `toml:"shell"`
-	Explorer           string   `toml:"explorer"`
-	Typst              string   `toml:"typst"`
-	Zathura            string   `toml:"zathura"`
-	Bun                string   `toml:"bun"`
-	CacheDir           string   `toml:"cache_dir"`
-	RefreshAfterEditor bool     `toml:"refresh_after_editor"`
-	Terminal           Terminal `toml:"terminal"`
+	Editor               string   `toml:"editor"`
+	Shell                string   `toml:"shell"`
+	Explorer             string   `toml:"explorer"`
+	Typst                string   `toml:"typst"`
+	Zathura              string   `toml:"zathura"`
+	Bun                  string   `toml:"bun"`
+	CacheDir             string   `toml:"cache_dir"`
+	RefreshAfterEditor   bool     `toml:"refresh_after_editor"`
+	HighlightSelectedRow bool     `toml:"highlight_selected_row"`
+	Terminal             Terminal `toml:"terminal"`
 }
 
 // DefaultPath returns $XDG_CONFIG_HOME/didattica-tui/config.toml (or the
@@ -51,14 +52,15 @@ func DefaultPath() (string, error) {
 // Default returns the built-in defaults.
 func Default() Config {
 	return Config{
-		Editor:             "nvim",
-		Shell:              "",
-		Explorer:           "xdg-open",
-		Typst:              "typst",
-		Zathura:            "zathura",
-		Bun:                "bun",
-		CacheDir:           ".didattica-tui",
-		RefreshAfterEditor: true,
+		Editor:               "nvim",
+		Shell:                "",
+		Explorer:             "xdg-open",
+		Typst:                "typst",
+		Zathura:              "zathura",
+		Bun:                  "bun",
+		CacheDir:             ".didattica-tui",
+		RefreshAfterEditor:   true,
+		HighlightSelectedRow: true,
 		Terminal: Terminal{
 			Mode:    TerminalCurrent,
 			Command: "",
@@ -165,6 +167,7 @@ zathura = "zathura"
 bun = "bun"                    # executable; runs materiale/scripts/tui.ts
 cache_dir = ".didattica-tui"   # relative to materiale root; keep it inside the root
 refresh_after_editor = true    # reload the snapshot after nvim exits
+highlight_selected_row = true  # highlight the selected Grades calendar row
 
 [terminal]
 # "current": suspend the TUI and open the shell in the current terminal.

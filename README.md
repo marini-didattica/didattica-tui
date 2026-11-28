@@ -71,6 +71,7 @@ zathura = "zathura"
 bun = "bun"                    # executable
 cache_dir = ".didattica-tui"   # relative to materiale root; keep it inside the root
 refresh_after_editor = true
+highlight_selected_row = true  # highlight the selected Grades calendar row
 
 [terminal]
 # "current": suspend the TUI and open the shell in this terminal

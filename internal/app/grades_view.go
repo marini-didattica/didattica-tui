@@ -255,22 +255,43 @@ func (m Model) renderGradeCalendar(class gradeClassData, width, height int) stri
 	for row := layout.rowStart; row < layout.rowEnd; row++ {
 		student := class.Students[row]
 		selectedRow := row == m.gradesRow
+		highlightRow := selectedRow && m.cfg.HighlightSelectedRow
 		name := truncateGradeCells(student.Name, max(1, nameWidth-2))
-		if selectedRow {
+		markerText := marker(selectedRow)
+		if highlightRow {
+			markerText = lipgloss.NewStyle().
+				Foreground(ui.Accent).
+				Bold(true).
+				Background(ui.SelBg).
+				Render("▌ ")
+			name = lipgloss.NewStyle().
+				Foreground(ui.Accent).
+				Bold(true).
+				Background(ui.SelBg).
+				Render(name)
+		} else if selectedRow {
 			name = ui.Selected.Render(name)
 		} else {
 			name = ui.Text.Render(name)
 		}
-		line := gradePadLeft(marker(selectedRow)+name, nameWidth) + ui.DimStyle.Render(" │ ")
+		nameCell := markerText + name
+		nameCell += gradeRowFill(nameWidth-lipgloss.Width(nameCell), highlightRow)
+		divider := " │ "
+		if highlightRow {
+			divider = lipgloss.NewStyle().Foreground(ui.Dim).Background(ui.SelBg).Render(divider)
+		} else {
+			divider = ui.DimStyle.Render(divider)
+		}
+		line := nameCell + divider
 		for columnIndex, column := range columns {
 			if columnIndex > 0 {
-				line += strings.Repeat(" ", gradeMonthGap)
+				line += gradeRowFill(gradeMonthGap, highlightRow)
 			}
 			events := m.gradeEvents(student, column.month.Key)
 			cell := ""
 			for cohortIndex, cohortColumn := range column.cohorts {
 				if cohortIndex > 0 {
-					cell += strings.Repeat(" ", gradeCohortGap)
+					cell += gradeRowFill(gradeCohortGap, highlightRow)
 				}
 				cards := ""
 				first := true
@@ -279,13 +300,13 @@ func (m Model) renderGradeCalendar(class gradeClassData, width, height int) stri
 						continue
 					}
 					if !first {
-						cards += strings.Repeat(" ", gradeCardGap)
+						cards += gradeRowFill(gradeCardGap, highlightRow)
 					}
 					selected := selectedRow && column.index == m.gradesMonth && cardIndex == m.gradesCard
 					cards += renderGradeCard(event, cohortColumn.cohort.ColorIndex, gradeCardWidth, selected)
 					first = false
 				}
-				cell += centerGradeText(cards, cohortColumn.width)
+				cell += gradeCenterCell(cards, cohortColumn.width, highlightRow)
 			}
 			left := (column.width - column.groupWidth) / 2
 			if left < 0 {
@@ -295,7 +316,7 @@ func (m Model) renderGradeCalendar(class gradeClassData, width, height int) stri
 			if right < 0 {
 				right = 0
 			}
-			line += strings.Repeat(" ", left) + cell + strings.Repeat(" ", right)
+			line += gradeRowFill(left, highlightRow) + cell + gradeRowFill(right, highlightRow)
 		}
 		lines = append(lines, line)
 	}
@@ -537,6 +558,27 @@ func gradePadLeft(value string, width int) string {
 		return value
 	}
 	return value + strings.Repeat(" ", width-visible)
+}
+
+func gradeRowFill(width int, highlighted bool) string {
+	if width <= 0 {
+		return ""
+	}
+	fill := strings.Repeat(" ", width)
+	if !highlighted {
+		return fill
+	}
+	return lipgloss.NewStyle().Background(ui.SelBg).Render(fill)
+}
+
+func gradeCenterCell(value string, width int, highlighted bool) string {
+	visible := lipgloss.Width(value)
+	if visible >= width {
+		return value
+	}
+	left := (width - visible) / 2
+	right := width - visible - left
+	return gradeRowFill(left, highlighted) + value + gradeRowFill(right, highlighted)
 }
 
 func (m Model) renderGradeSidePanel(class gradeClassData, width, height int) string {
