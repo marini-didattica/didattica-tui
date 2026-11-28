@@ -1,14 +1,17 @@
 package app
 
 import (
+	"time"
+
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 )
 
 const (
-	appHeaderHeight = 2
-	appFooterHeight = 2
-	mouseWheelStep  = 1
+	appHeaderHeight    = 2
+	appFooterHeight    = 2
+	mouseWheelStep     = 1
+	mouseWheelCoalesce = 50 * time.Millisecond
 )
 
 func (m Model) bodyTop() int {
@@ -25,10 +28,18 @@ func (m Model) bodyHeightForMouse() int {
 
 func (m Model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	if msg.Button == tea.MouseButtonWheelUp {
-		return m.handleMouseWheel(-1, msg)
+		next, ok := m.acceptWheel(-1)
+		if !ok {
+			return m, nil
+		}
+		return next.handleMouseWheel(-1, msg)
 	}
 	if msg.Button == tea.MouseButtonWheelDown {
-		return m.handleMouseWheel(1, msg)
+		next, ok := m.acceptWheel(1)
+		if !ok {
+			return m, nil
+		}
+		return next.handleMouseWheel(1, msg)
 	}
 	if msg.Action != tea.MouseActionPress || msg.Button != tea.MouseButtonLeft {
 		return m, nil
@@ -50,6 +61,19 @@ func (m Model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		return m.handleGradesMouse(msg)
 	}
 	return m.handleListMouse(msg)
+}
+
+// acceptWheel coalesces the burst of wheel events some terminals emit for a
+// single physical notch. Without this, one notch can advance several rows.
+func (m Model) acceptWheel(direction int) (Model, bool) {
+	now := time.Now()
+	if direction == m.lastWheelDir && !m.lastWheelAt.IsZero() &&
+		now.Sub(m.lastWheelAt) < mouseWheelCoalesce {
+		return m, false
+	}
+	m.lastWheelAt = now
+	m.lastWheelDir = direction
+	return m, true
 }
 
 func (m Model) handleMouseWheel(delta int, msg tea.MouseMsg) (tea.Model, tea.Cmd) {

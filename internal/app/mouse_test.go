@@ -137,4 +137,14 @@ func TestMouseWheelMovesFocusedList(t *testing.T) {
 	if m.leftCursor != 1 {
 		t.Fatalf("leftCursor = %d, want 1", m.leftCursor)
 	}
+	next, _ = m.Update(tea.MouseMsg{
+		Action: tea.MouseActionPress,
+		Button: tea.MouseButtonWheelDown,
+		X:      2,
+		Y:      4,
+	})
+	m = next.(Model)
+	if m.leftCursor != 1 {
+		t.Fatalf("wheel burst moved cursor to %d, want 1", m.leftCursor)
+	}
 }

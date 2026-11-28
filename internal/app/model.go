@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 
@@ -45,6 +46,9 @@ type Model struct {
 	rightCursor int
 
 	pendingG bool
+
+	lastWheelAt  time.Time
+	lastWheelDir int
 
 	status    string
 	statusErr bool
