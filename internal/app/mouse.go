@@ -1,6 +1,9 @@
 package app
 
-import tea "github.com/charmbracelet/bubbletea"
+import (
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+)
 
 const (
 	appHeaderHeight = 2
@@ -75,7 +78,7 @@ func (m Model) handleMouseWheel(delta int, msg tea.MouseMsg) (tea.Model, tea.Cmd
 		return m, nil
 	}
 	if m.mode == ModeGrades {
-		return m.handleGradesWheel(delta)
+		return m.handleGradesWheel(delta, msg)
 	}
 
 	leftWidth, _ := m.normalPaneWidths()
@@ -298,9 +301,194 @@ func selectableItemAt(items []viewItem, cursor, height, row int) int {
 }
 
 func (m Model) handleGradesMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
+	data := m.gradeData()
+	if len(data.Classes) == 0 {
+		return m, nil
+	}
+	class := data.Classes[0]
+	if m.gradesClass >= 0 && m.gradesClass < len(data.Classes) {
+		class = data.Classes[m.gradesClass]
+	}
+	bar := m.renderGradeClassBar(data.Classes, class.Name, m.width)
+	barHeight := lipgloss.Height(bar)
+	if msg.Y == m.bodyTop() {
+		if index, ok := gradeClassAtX(data.Classes, class.Name, msg.X); ok {
+			if index != m.gradesClass {
+				m.gradesClass = index
+				m.gradesRow = 0
+				m.gradesMonth = 0
+				m.gradesCard = 0
+				m.clampGradeCursors()
+				m.setStatus("class · "+m.gradeClassName(), false)
+			}
+		}
+		return m, nil
+	}
+
+	calendarHeight := m.bodyHeightForMouse() - barHeight
+	if calendarHeight < 6 {
+		calendarHeight = 6
+	}
+	statsWidth := 0
+	if m.gradesPanelOpen && m.width >= 72 {
+		statsWidth = 30
+		if m.width < 100 {
+			statsWidth = 25
+		}
+	}
+	calendarWidth := m.width
+	if statsWidth > 0 {
+		calendarWidth = m.width - statsWidth - 1
+		if calendarWidth < 40 {
+			calendarWidth = m.width
+			statsWidth = 0
+		}
+	}
+	calendarY := m.bodyTop() + barHeight
+	if msg.X >= calendarWidth || msg.Y < calendarY || msg.Y >= calendarY+calendarHeight {
+		return m, nil
+	}
+	return m.handleGradeCalendarClick(class, calendarWidth, calendarHeight, calendarY, msg)
+}
+
+func (m Model) handleGradeCalendarClick(class gradeClassData, width, height, originY int, msg tea.MouseMsg) (tea.Model, tea.Cmd) {
+	layout, ok := m.gradeCalendarLayout(class, width, height)
+	if !ok {
+		return m, nil
+	}
+	contentX := 2
+	contentY := originY + 2
+	if msg.X < contentX || msg.X >= contentX+layout.innerWidth {
+		return m, nil
+	}
+	row := msg.Y - contentY
+	if row < 2 {
+		return m, nil
+	}
+	studentRow := layout.rowStart + (row - 2)
+	if studentRow < layout.rowStart || studentRow >= layout.rowEnd {
+		return m, nil
+	}
+
+	relativeX := msg.X - contentX
+	if relativeX < layout.nameWidth {
+		m.gradesRow = studentRow
+		m.gradesCard = 0
+		m.clampGradeCursors()
+		return m, nil
+	}
+	monthX := relativeX - layout.nameWidth - gradeNameGap
+	if monthX < 0 {
+		return m, nil
+	}
+	cursor := 0
+	for _, column := range layout.columns {
+		if monthX >= cursor && monthX < cursor+column.width {
+			events := m.gradeEvents(class.Students[studentRow], column.month.Key)
+			cardIndex := -1
+			groupLeft := (column.width - column.groupWidth) / 2
+			if groupLeft < 0 {
+				groupLeft = 0
+			}
+			groupX := monthX - cursor
+			if groupX >= groupLeft && groupX < groupLeft+column.groupWidth {
+				subX := groupX - groupLeft
+				subCursor := 0
+				for cohortIndex, cohortColumn := range column.cohorts {
+					if cohortIndex > 0 {
+						subCursor += gradeCohortGap
+					}
+					if subX >= subCursor && subX < subCursor+cohortColumn.width {
+						indexes := make([]int, 0)
+						for eventIndex, event := range events {
+							if gradeCohortKey(event.Class, event.Cohort) == cohortColumn.cohort.Key {
+								indexes = append(indexes, eventIndex)
+							}
+						}
+						cardsWidth := len(indexes)*gradeCardWidth + (len(indexes)-1)*gradeCardGap
+						leftPad := (cohortColumn.width - cardsWidth) / 2
+						if leftPad < 0 {
+							leftPad = 0
+						}
+						cardX := subX - subCursor - leftPad
+						if cardX >= 0 && cardX < cardsWidth {
+							slot := cardX / (gradeCardWidth + gradeCardGap)
+							offset := cardX % (gradeCardWidth + gradeCardGap)
+							if offset < gradeCardWidth && slot < len(indexes) {
+								cardIndex = indexes[slot]
+							}
+						}
+						break
+					}
+					subCursor += cohortColumn.width
+				}
+			}
+
+			selected := studentRow == m.gradesRow &&
+				column.index == m.gradesMonth &&
+				cardIndex >= 0 &&
+				cardIndex == m.gradesCard
+			if selected {
+				return m.openGradeCorrection()
+			}
+			m.gradesRow = studentRow
+			m.gradesMonth = column.index
+			if cardIndex >= 0 {
+				m.gradesCard = cardIndex
+			} else {
+				m.gradesCard = 0
+			}
+			m.clampGradeCursors()
+			return m, nil
+		}
+		cursor += column.width + gradeMonthGap
+	}
+
+	m.gradesRow = studentRow
+	m.gradesCard = 0
+	m.clampGradeCursors()
 	return m, nil
 }
 
-func (m Model) handleGradesWheel(delta int) (tea.Model, tea.Cmd) {
+func (m Model) handleGradesWheel(delta int, msg tea.MouseMsg) (tea.Model, tea.Cmd) {
+	data := m.gradeData()
+	if len(data.Classes) == 0 {
+		return m, nil
+	}
+	class := data.Classes[0]
+	if m.gradesClass >= 0 && m.gradesClass < len(data.Classes) {
+		class = data.Classes[m.gradesClass]
+	}
+	barHeight := lipgloss.Height(m.renderGradeClassBar(data.Classes, class.Name, m.width))
+	statsWidth := 0
+	if m.gradesPanelOpen && m.width >= 72 {
+		statsWidth = 30
+		if m.width < 100 {
+			statsWidth = 25
+		}
+	}
+	if statsWidth > 0 && msg.X >= m.width-statsWidth {
+		return m, nil
+	}
+	if msg.Y < m.bodyTop()+barHeight {
+		return m, nil
+	}
+	m.moveGradeStudent(delta * mouseWheelStep)
 	return m, nil
+}
+
+func gradeClassAtX(classes []gradeClassData, selected string, x int) (int, bool) {
+	cursor := len([]rune("CLASSES"))
+	for index, class := range classes {
+		cursor += 2
+		width := len([]rune(class.Name))
+		if class.Name == selected {
+			width += 2
+		}
+		if x >= cursor && x < cursor+width {
+			return index, true
+		}
+		cursor += width
+	}
+	return 0, false
 }

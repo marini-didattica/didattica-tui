@@ -166,33 +166,74 @@ type gradeMonthColumn struct {
 	width      int
 }
 
-func (m Model) renderGradeCalendar(class gradeClassData, width, height int) string {
-	title := "Grades · " + class.Name
-	bodyHeight := height - 3
-	if bodyHeight < 2 {
-		bodyHeight = 2
+type gradeCalendarLayout struct {
+	bodyHeight int
+	innerWidth int
+	nameWidth  int
+	columns    []gradeMonthColumn
+	rowStart   int
+	rowEnd     int
+}
+
+func (m Model) gradeCalendarLayout(class gradeClassData, width, height int) (gradeCalendarLayout, bool) {
+	layout := gradeCalendarLayout{
+		bodyHeight: height - 3,
+		innerWidth: width - 4,
 	}
-	innerWidth := width - 4
-	if innerWidth < 10 {
-		innerWidth = 10
+	if layout.bodyHeight < 2 {
+		layout.bodyHeight = 2
+	}
+	if layout.innerWidth < 10 {
+		layout.innerWidth = 10
 	}
 
 	months := m.gradeMonths(class)
 	if len(months) == 0 || len(class.Students) == 0 {
-		return ui.Pane(title, []string{ui.DimStyle.Render("No grades in this class")}, width, height, true)
+		return layout, false
 	}
 
-	nameWidth := m.gradeNameWidth(class, innerWidth)
-	monthAvail := innerWidth - nameWidth - gradeNameGap
+	layout.nameWidth = m.gradeNameWidth(class, layout.innerWidth)
+	monthAvail := layout.innerWidth - layout.nameWidth - gradeNameGap
 	if monthAvail < gradeCardWidth {
 		monthAvail = gradeCardWidth
 	}
 
-	columns := gradeMonthColumns(months, class.MonthCohorts, m.gradesMonth, monthAvail)
-	widths := allocateGradeColumnWidths(monthAvail, columns)
-	for index := range columns {
-		columns[index].width = widths[index]
+	layout.columns = gradeMonthColumns(months, class.MonthCohorts, m.gradesMonth, monthAvail)
+	widths := allocateGradeColumnWidths(monthAvail, layout.columns)
+	for index := range layout.columns {
+		layout.columns[index].width = widths[index]
 	}
+
+	rowHeight := layout.bodyHeight - 2
+	start := 0
+	if rowHeight > 0 && m.gradesRow >= rowHeight {
+		start = m.gradesRow - rowHeight + 1
+	}
+	if start+rowHeight > len(class.Students) {
+		start = len(class.Students) - rowHeight
+	}
+	if start < 0 {
+		start = 0
+	}
+	end := start + rowHeight
+	if end > len(class.Students) {
+		end = len(class.Students)
+	}
+	layout.rowStart = start
+	layout.rowEnd = end
+	return layout, true
+}
+
+func (m Model) renderGradeCalendar(class gradeClassData, width, height int) string {
+	title := "Grades · " + class.Name
+	layout, ok := m.gradeCalendarLayout(class, width, height)
+	if !ok {
+		return ui.Pane(title, []string{ui.DimStyle.Render("No grades in this class")}, width, height, true)
+	}
+	bodyHeight := layout.bodyHeight
+	innerWidth := layout.innerWidth
+	nameWidth := layout.nameWidth
+	columns := layout.columns
 
 	lines := make([]string, 0, bodyHeight)
 	header := gradePadLeft(ui.Section.Render("STUDENT"), nameWidth) + ui.DimStyle.Render(" │ ")
@@ -211,23 +252,7 @@ func (m Model) renderGradeCalendar(class gradeClassData, width, height int) stri
 	lines = append(lines, header)
 	lines = append(lines, ui.DimStyle.Render(strings.Repeat("─", innerWidth)))
 
-	rowHeight := bodyHeight - 2
-	start := 0
-	if rowHeight > 0 && m.gradesRow >= rowHeight {
-		start = m.gradesRow - rowHeight + 1
-	}
-	if start+rowHeight > len(class.Students) {
-		start = len(class.Students) - rowHeight
-	}
-	if start < 0 {
-		start = 0
-	}
-	end := start + rowHeight
-	if end > len(class.Students) {
-		end = len(class.Students)
-	}
-
-	for row := start; row < end; row++ {
+	for row := layout.rowStart; row < layout.rowEnd; row++ {
 		student := class.Students[row]
 		selectedRow := row == m.gradesRow
 		name := truncateGradeCells(student.Name, max(1, nameWidth-2))
