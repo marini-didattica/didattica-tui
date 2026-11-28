@@ -25,14 +25,14 @@ func TestNormalizeGrade(t *testing.T) {
 		total float64
 		want  float64
 	}{
-		{0, 1},
-		{27.5, 3.25},
-		{55, 5.5},
+		{0, 3},
+		{27.5, 4.75},
+		{55, 6.5},
 		{110, 10},
 		{200, 10},
 	}
 	for _, test := range cases {
-		got, ok := normalizeGrade(f64ptr(test.total), 110)
+		got, ok := normalizeGrade(f64ptr(test.total), 110, 3, 10)
 		if !ok {
 			t.Fatalf("normalizeGrade(%v) not ok", test.total)
 		}
@@ -40,7 +40,7 @@ func TestNormalizeGrade(t *testing.T) {
 			t.Fatalf("normalizeGrade(%v) = %v, want %v", test.total, got, test.want)
 		}
 	}
-	if _, ok := normalizeGrade(nil, 110); ok {
+	if _, ok := normalizeGrade(nil, 110, 3, 10); ok {
 		t.Fatal("nil total should not produce a grade")
 	}
 }
@@ -145,8 +145,8 @@ func TestGradesDataMarksOverrideAndDate(t *testing.T) {
 	if !events[0].Override {
 		t.Fatal("expected the override marker")
 	}
-	if got := formatGradeEvent(events[0]); got != "4.3" {
-		t.Fatalf("grade = %q, want 4.3", got)
+	if got := formatGradeEvent(events[0]); got != "5.5" {
+		t.Fatalf("grade = %q, want 5.5", got)
 	}
 }
 

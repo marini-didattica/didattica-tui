@@ -362,7 +362,22 @@ func attemptGradeBase(attempt *materiale.Attempt, set *materiale.Set) float64 {
 	return 0
 }
 
-func normalizeGrade(total *float64, base float64) (float64, bool) {
+func gradeRange(set *materiale.Set) (float64, float64) {
+	minimum := 3.0
+	maximum := 10.0
+	if set != nil {
+		minimum = set.GradeMin
+		maximum = set.GradeMax
+	}
+	if maximum <= minimum {
+		maximum = minimum + 1
+	}
+	return minimum, maximum
+}
+
+// normalizeGrade mirrors calcola-voto: 0..base is linearly compressed onto
+// grade-min..grade-max, and scores above the base are capped at grade-max.
+func normalizeGrade(total *float64, base, minimum, maximum float64) (float64, bool) {
 	if total == nil || base <= 0 {
 		return 0, false
 	}
@@ -373,29 +388,26 @@ func normalizeGrade(total *float64, base float64) (float64, bool) {
 	if value > base {
 		value = base
 	}
-	return 1 + (value/base)*9, true
+	return minimum + (value/base)*(maximum-minimum), true
 }
 
 func normalizeAttemptGrade(attempt *materiale.Attempt, set *materiale.Set, base float64) (float64, bool) {
-	if grade, ok := normalizeGrade(attempt.Total, base); ok {
+	minimum, maximum := gradeRange(set)
+	if grade, ok := normalizeGrade(attempt.Total, base, minimum, maximum); ok {
 		return grade, true
 	}
 	if attempt.Grade == nil {
 		return 0, false
 	}
-	if set != nil && set.GradeMax > set.GradeMin {
-		grade := 1 + ((*attempt.Grade-set.GradeMin)/(set.GradeMax-set.GradeMin))*9
-		return clampGrade(grade), true
-	}
-	return clampGrade(*attempt.Grade), true
+	return clampGradeRange(*attempt.Grade, minimum, maximum), true
 }
 
-func clampGrade(value float64) float64 {
-	if value < 1 {
-		return 1
+func clampGradeRange(value, minimum, maximum float64) float64 {
+	if value < minimum {
+		return minimum
 	}
-	if value > 10 {
-		return 10
+	if value > maximum {
+		return maximum
 	}
 	return value
 }

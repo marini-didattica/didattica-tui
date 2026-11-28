@@ -177,9 +177,9 @@ The tests left pane intentionally has no `s` / `t` shortcuts; it has `c` instead
 The grades view groups attempts by class → student → month. Cards are colored
 by cohort; press `l` for the cohort/manifest-test legend. A small `▎` stripe
 marks a student who took an override test from `correction.json`.
-Grades are normalized to 1–10 with the same linear compression used by
-`calcola-voto`, using the set’s `laude-threshold` as the base. Honours are shown
-as `10L`.
+Grades use the same linear compression as `calcola-voto`: the raw score is
+mapped from `0..laude-threshold` onto the set’s `grade-min..grade-max`. Honours
+are shown as `10L`.
 
 ## What the panes show
 
