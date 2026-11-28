@@ -57,6 +57,7 @@ func Chip(text string, bg, fg lipgloss.TerminalColor) string {
 // ChipGreen, ChipYellow, ChipMagenta and ChipDim are common badges.
 func ChipAccent(text string) string  { return Chip(text, Accent, lipgloss.Color("#ffffff")) }
 func ChipGreen(text string) string   { return Chip(text, Green, lipgloss.Color("#ffffff")) }
+func ChipRed(text string) string     { return Chip(text, Red, lipgloss.Color("#ffffff")) }
 func ChipYellow(text string) string  { return Chip(text, Yellow, lipgloss.Color("#1f2328")) }
 func ChipMagenta(text string) string { return Chip(text, Magenta, lipgloss.Color("#ffffff")) }
 func ChipDim(text string) string     { return Chip(text, Dim, lipgloss.Color("#ffffff")) }

@@ -65,18 +65,19 @@ func sampleState() materiale.State {
 			StudentsCount: 1,
 			ClassCount:    1,
 			Attempts: []materiale.Attempt{{
-				Class:        "2c",
-				Cohort:       "prova-1",
-				Slug:         "mezzena-nicolò",
-				DisplayName:  "Mezzena Nicolò",
-				Set:          strptr("default"),
-				Total:        f64ptr(40),
-				MaxPoints:    f64ptr(110),
-				Grade:        f64ptr(5.545),
-				GradeMax:     f64ptr(10),
-				Valid:        true,
-				Via:          "override",
-				TestOverride: true,
+				Class:         "2c",
+				Cohort:        "prova-1",
+				Slug:          "mezzena-nicolò",
+				DisplayName:   "Mezzena Nicolò",
+				HasCorrection: true,
+				Set:           strptr("default"),
+				Total:         f64ptr(40),
+				MaxPoints:     f64ptr(110),
+				Grade:         f64ptr(5.545),
+				GradeMax:      f64ptr(10),
+				Valid:         true,
+				Via:           "override",
+				TestOverride:  true,
 				Overrides: []materiale.Override{{
 					Field:           "test",
 					ManifestValue:   "2-prova-1",
@@ -97,7 +98,7 @@ func TestCorrectionsViewRenders(t *testing.T) {
 	out := m.View()
 	for _, expected := range []string{
 		"Corrections", "2c / prova-1", "publish on", "Mezzena Nicolò",
-		"SENZA CORREZIONE", "2-prova-1-recupero", "override",
+		"SENZA CORREZIONE", "2-prova-1-recupero", "override", "voto 5.5/10",
 	} {
 		if !strings.Contains(out, expected) {
 			t.Fatalf("view does not contain %q\n%s", expected, out)
@@ -117,7 +118,7 @@ func TestTestsViewRenders(t *testing.T) {
 	out := m.View()
 	for _, expected := range []string{
 		"Tests", "2-prova-1-recupero", "sets: default", "max 110",
-		"lode 110", "Students · 2-prova-1-recupero",
+		"lode 110", "Students · 2-prova-1-recupero", "voto 5.5/10",
 	} {
 		if !strings.Contains(out, expected) {
 			t.Fatalf("view does not contain %q\n%s", expected, out)

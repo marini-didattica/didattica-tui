@@ -209,17 +209,19 @@ are shown as `10L`.
 entries are dimmed and carry a `⚠` count.
 
 **Corrections right:** students with a correction first, then answer-only
-students muted. The detail box shows the set, effective test, total/max, grade,
-lode, and every manifest field overridden by the correction. Overrides are
-marked with `⚑` / `override`.
+students muted. Each student row shows a coloured `voto x/10` tag under the
+name. The detail box shows the set, effective test, total/max, grade, lode, and
+every manifest field overridden by the correction. Overrides are marked with
+`⚑` / `override`.
 
 **Tests left:** each test's sets, per-set `max-points` and `laude-threshold`,
 student/class counts. Invalid tests are dimmed.
 
 **Tests right:** students who took the test in a cohort whose manifest points to
 it, grouped by `CLASS · cohort`; then students who took it through a per-student
-`"test"` override in their correction JSON, again grouped by their cohort. The
-detail box shows set, total/max, grade and overrides.
+`"test"` override in their correction JSON, again grouped by their cohort. Each
+attempt row also shows a `voto x/10` tag under the student name. The detail box
+shows set, total/max, grade and overrides.
 
 **Grades:** a class calendar with students as rows and months as columns. Each
 colored card is one test taken by that student; the color identifies the cohort.

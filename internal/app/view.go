@@ -410,17 +410,17 @@ func (m Model) studentItem(student materiale.Student, selected bool) viewItem {
 
 	line2 := ""
 	if student.HasCorrection {
-		line2 = fmt.Sprintf(
-			"set %s · %s · %s",
+		details := fmt.Sprintf(
+			"set %s · %s",
 			dash(pointerString(student.Set)),
 			totalLabel(student.Total, student.MaxPoints),
-			gradeLabel(student.Grade, student.GradeMax, student.Lode),
 		)
+		line2 = gradeTagLine(student.Grade, student.GradeMax, student.Lode, details)
 	} else {
-		line2 = "no correction · answers only"
+		line2 = ui.DimStyle.Render("no correction · answers only")
 	}
 
-	lines := []string{line1, marker(selected) + ui.DimStyle.Render(line2)}
+	lines := []string{line1, marker(selected) + line2}
 	return viewItem{lines: lines, selectable: true}
 }
 
@@ -505,17 +505,17 @@ func (m Model) attemptItem(attempt materiale.Attempt, selected bool) viewItem {
 
 	line2 := ""
 	if attempt.Valid {
-		line2 = fmt.Sprintf(
-			"set %s · %s · %s",
+		details := fmt.Sprintf(
+			"set %s · %s",
 			dash(pointerString(attempt.Set)),
 			totalLabel(attempt.Total, attempt.MaxPoints),
-			gradeLabel(attempt.Grade, attempt.GradeMax, attempt.Lode),
 		)
+		line2 = gradeTagLine(attempt.Grade, attempt.GradeMax, attempt.Lode, details)
 	} else {
-		line2 = "correction invalid"
+		line2 = ui.DimStyle.Render("correction invalid")
 	}
 
-	lines := []string{line1, marker(selected) + "  " + ui.DimStyle.Render(line2)}
+	lines := []string{line1, marker(selected) + "  " + line2}
 	return viewItem{lines: lines, selectable: true}
 }
 
@@ -773,4 +773,23 @@ func gradeLabel(grade, gradeMax *float64, lode *bool) string {
 		label += " e lode"
 	}
 	return label
+}
+
+func gradeTag(grade, gradeMax *float64, lode *bool) string {
+	if grade == nil {
+		return ""
+	}
+	label := "voto " + gradeLabel(grade, gradeMax, lode)
+	if *grade < 6 {
+		return ui.ChipRed(label)
+	}
+	return ui.ChipGreen(label)
+}
+
+func gradeTagLine(grade, gradeMax *float64, lode *bool, details string) string {
+	tag := gradeTag(grade, gradeMax, lode)
+	if tag == "" {
+		return ui.DimStyle.Render(details)
+	}
+	return tag + " " + ui.DimStyle.Render(details)
 }
