@@ -24,8 +24,11 @@ func TestMouseHeaderSwitchesMode(t *testing.T) {
 }
 
 func TestMouseSelectsAndOpensGrade(t *testing.T) {
+	state := sampleState()
+	state.Cohorts[0].Students[0].CorrectionPath = strptr("correction.json")
+	state.Cohorts[0].Students[0].CorrectionSource = strptr("correction source")
 	m := New(config.Default(), "/tmp/materiale", nil)
-	m.state = sampleState()
+	m.state = state
 	m.loaded = true
 	m.width = 150
 	m.height = 45
@@ -68,10 +71,13 @@ func TestMouseSelectsAndOpensGrade(t *testing.T) {
 	if m.gradesRow != row {
 		t.Fatalf("clicked row = %d, want %d", m.gradesRow, row)
 	}
-	next, _ = m.Update(click)
+	next, cmd := m.Update(click)
 	m = next.(Model)
-	if m.mode != ModeCorrections {
-		t.Fatalf("second click mode = %v, want corrections", m.mode)
+	if cmd == nil {
+		t.Fatalf("second click should open the correction, status = %q", m.status)
+	}
+	if m.mode != ModeGrades {
+		t.Fatalf("second click mode = %v, want grades", m.mode)
 	}
 }
 

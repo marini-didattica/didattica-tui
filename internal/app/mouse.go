@@ -527,7 +527,7 @@ func (m Model) handleGradeCalendarClick(class gradeClassData, width, height, ori
 				cardIndex >= 0 &&
 				cardIndex == m.gradesCard
 			if selected {
-				return m.openGradeCorrection()
+				return m.openGradeCorrectionFile()
 			}
 			m.gradesRow = studentRow
 			m.gradesMonth = column.index

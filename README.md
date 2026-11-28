@@ -186,9 +186,13 @@ The tests left pane intentionally has no `s` / `t` shortcuts; it has `c` instead
 | `↑/↓`, `j/k` | previous / next student |
 | `K` / `J` | move 5 students up / down |
 | `tab` / `shift+tab` | cycle tests inside the selected month cell |
-| `enter` | open the corresponding correction |
+| `/` | fuzzy find a student in the selected class |
+| `enter` | compile/watch the correction, open zathura, then nvim on the JSON |
+| `e` | edit the correction JSON |
+| `t` | open the corresponding test tab |
+| `c` | open the corresponding correction tab |
 | `s` | toggle the legend + student stats panel |
-| `e` | toggle empty months |
+| `x` | toggle empty months |
 
 The grades view groups attempts by class → student → month. Cards are colored
 by cohort; the right panel shows the cohort/manifest-test legend together with
@@ -222,7 +226,9 @@ colored card is one test taken by that student; the color identifies the cohort.
 The collapsible right panel contains the cohort/manifest-test legend and the
 selected student's stats. Override tests carry a `▎` stripe. Grades are aligned
 under their cohort inside each month, and month columns widen when a month
-contains more tests.
+contains more tests. From a selected grade, `enter` opens the correction as
+usual, `e` edits its JSON, `t` jumps to the test view and `c` to the correction
+view. `/` searches students in the current class.
 
 ## How compilation works
 

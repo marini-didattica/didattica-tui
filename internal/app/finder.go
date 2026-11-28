@@ -60,6 +60,22 @@ func (m Model) finderEntries(target Focus) []finderEntry {
 		return entries
 	}
 
+	if m.mode == ModeGrades {
+		class, ok := m.selectedGradeClass()
+		if !ok {
+			return entries
+		}
+		for position, student := range class.Students {
+			label := fmt.Sprintf("%s · %s", student.Name, class.Name)
+			entries = append(entries, finderEntry{
+				position: position,
+				label:    label,
+				search:   student.Name + " " + student.Slug + " " + class.Name,
+			})
+		}
+		return entries
+	}
+
 	switch m.mode {
 	case ModeTests:
 		for position := 0; position < m.rightCount(); position++ {
@@ -93,10 +109,14 @@ func (m Model) finderEntries(target Focus) []finderEntry {
 
 func (m *Model) openFinder() {
 	cursor := m.rightCursor
-	if m.focus == FocusLeft {
+	target := m.focus
+	if m.mode == ModeGrades {
+		cursor = m.gradesRow
+		target = FocusRight
+	} else if m.focus == FocusLeft {
 		cursor = m.leftCursor
 	}
-	m.finder = &Finder{Target: m.focus, Cursor: cursor}
+	m.finder = &Finder{Target: target, Cursor: cursor}
 	m.refreshFinder(true)
 }
 

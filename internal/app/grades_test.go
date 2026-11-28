@@ -284,6 +284,66 @@ func TestGradesNavigationKeys(t *testing.T) {
 	}
 }
 
+func TestGradeActions(t *testing.T) {
+	m := navigationModel()
+	m.mode = ModeGrades
+	m.clampGradeCursors()
+	selectGradesStudent(&m, "mezzena-nicolò")
+	m.clampGradeCursors()
+	m.state.Cohorts[0].Students[0].CorrectionPath = strptr("correction.json")
+	m.state.Cohorts[0].Students[0].CorrectionSource = strptr("correction source")
+
+	next, cmd := m.Update(key("enter"))
+	m = next.(Model)
+	if cmd == nil || !strings.Contains(m.status, "compiling correction") {
+		t.Fatalf("enter should open the correction, status = %q", m.status)
+	}
+
+	next, cmd = m.Update(key("e"))
+	m = next.(Model)
+	if cmd == nil {
+		t.Fatal("e should open the correction JSON")
+	}
+
+	next, _ = m.Update(key("t"))
+	m = next.(Model)
+	if m.mode != ModeTests {
+		t.Fatalf("t mode = %v, want tests", m.mode)
+	}
+	if test := m.selectedTest(); test == nil || test.Name != "2-prova-1-recupero" {
+		t.Fatalf("t selected test = %+v", test)
+	}
+
+	m.mode = ModeGrades
+	m.clampGradeCursors()
+	selectGradesStudent(&m, "mezzena-nicolò")
+	m.clampGradeCursors()
+	next, _ = m.Update(key("c"))
+	m = next.(Model)
+	if m.mode != ModeCorrections {
+		t.Fatalf("c mode = %v, want corrections", m.mode)
+	}
+}
+
+func TestGradeFinderSelectsStudent(t *testing.T) {
+	m := navigationModel()
+	m.mode = ModeGrades
+	m.clampGradeCursors()
+	m = update(m, key("/"))
+	if m.finder == nil {
+		t.Fatal("expected the grade finder")
+	}
+	m = press(m, "m", "e", "z", "z", "e", "n", "a")
+	m = update(m, key("enter"))
+	if m.finder != nil {
+		t.Fatal("finder should close after selecting a student")
+	}
+	student, ok := m.selectedGradeStudent()
+	if !ok || student.Slug != "mezzena-nicolò" {
+		t.Fatalf("selected student = %+v", student)
+	}
+}
+
 func TestGradesJumpToCorrection(t *testing.T) {
 	m := navigationModel()
 	m.mode = ModeGrades
@@ -301,7 +361,7 @@ func TestGradesJumpToCorrection(t *testing.T) {
 	}
 	m.clampGradeCursors()
 
-	next, _ := m.Update(key("enter"))
+	next, _ := m.Update(key("c"))
 	m = next.(Model)
 	if m.mode != ModeCorrections {
 		t.Fatalf("mode = %v, want corrections", m.mode)

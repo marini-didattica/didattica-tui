@@ -139,10 +139,6 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.overlay = m.helpOverlay()
 		return m, nil
 	case "/":
-		if m.mode == ModeGrades {
-			m.setStatus("grades: use [ ] for classes and arrows for students/months", false)
-			return m, nil
-		}
 		m.openFinder()
 		return m, nil
 	case ",":
@@ -388,15 +384,21 @@ func (m Model) handleGradesKey(key string) (tea.Model, tea.Cmd) {
 	case "shift+tab":
 		m.cycleGradeCard(-1)
 	case "enter":
+		return m.openGradeCorrectionFile()
+	case "e":
+		return m.editGradeCorrection()
+	case "t":
+		return m.gotoGradeTest()
+	case "c":
 		return m.openGradeCorrection()
 	case "s":
 		m.gradesPanelOpen = !m.gradesPanelOpen
 		if m.gradesPanelOpen {
-			m.setStatus("stats panel opened", false)
+			m.setStatus("legend + stats panel opened", false)
 		} else {
-			m.setStatus("stats panel closed", false)
+			m.setStatus("legend + stats panel closed", false)
 		}
-	case "e":
+	case "x":
 		m.gradesShowEmpty = !m.gradesShowEmpty
 		m.clampGradeCursors()
 		if m.gradesShowEmpty {
@@ -449,6 +451,84 @@ func (m Model) openGradeCorrection() (tea.Model, tea.Cmd) {
 	m.clampCursors()
 	m.setStatus(fmt.Sprintf("correction · %s/%s · %s", event.Class, event.Cohort, event.StudentName), false)
 	return m, nil
+}
+
+func (m Model) openGradeCorrectionFile() (tea.Model, tea.Cmd) {
+	event, ok := m.selectedGradeEvent()
+	if !ok {
+		m.setStatus("no grade selected", false)
+		return m, nil
+	}
+	path, source, ok := m.correctionFilesForEvent(event)
+	if !ok {
+		m.setStatus("this student has no correction", false)
+		return m, nil
+	}
+	key := fmt.Sprintf("corrections/%s/%s/%s", event.Class, event.Cohort, event.StudentSlug)
+	label := "correction · " + event.StudentName
+	m.setStatus("compiling correction…", false)
+	return m, m.prepareCmd(
+		prepareKindCorrection, key, source, "correzione.typ", "correzione.pdf", path, label,
+	)
+}
+
+func (m Model) editGradeCorrection() (tea.Model, tea.Cmd) {
+	event, ok := m.selectedGradeEvent()
+	if !ok {
+		m.setStatus("no grade selected", false)
+		return m, nil
+	}
+	path, _, ok := m.correctionFilesForEvent(event)
+	if !ok {
+		m.setStatus("this student has no correction", false)
+		return m, nil
+	}
+	return m.editPath(path, "correction")
+}
+
+func (m Model) gotoGradeTest() (tea.Model, tea.Cmd) {
+	event, ok := m.selectedGradeEvent()
+	if !ok {
+		m.setStatus("no grade selected", false)
+		return m, nil
+	}
+	index := m.testIndex(event.TestName)
+	if index < 0 {
+		m.setStatus("test not found: "+event.TestName, true)
+		return m, nil
+	}
+	m.pushHistory()
+	m.mode = ModeTests
+	m.focus = FocusLeft
+	m.leftCursor = index
+	m.rightCursor = 0
+	m.clampCursors()
+	if attempt := m.attemptIndex(event.StudentSlug, event.Cohort); attempt >= 0 {
+		m.focus = FocusRight
+		m.rightCursor = attempt
+	}
+	m.setStatus("tests · "+event.TestName, false)
+	return m, nil
+}
+
+func (m Model) correctionFilesForEvent(event gradeEvent) (string, string, bool) {
+	for cohortIndex := range m.state.Cohorts {
+		cohort := &m.state.Cohorts[cohortIndex]
+		if cohort.Class != event.Class || cohort.Name != event.Cohort {
+			continue
+		}
+		for studentIndex := range cohort.Students {
+			student := &cohort.Students[studentIndex]
+			if student.Slug != event.StudentSlug {
+				continue
+			}
+			if !student.HasCorrection || student.CorrectionPath == nil || student.CorrectionSource == nil {
+				return "", "", false
+			}
+			return *student.CorrectionPath, *student.CorrectionSource, true
+		}
+	}
+	return "", "", false
 }
 
 // watchAttemptTest compiles and watches the set taken by the selected student
@@ -652,6 +732,13 @@ func (m Model) confirmFinder() (tea.Model, tea.Cmd) {
 	label := m.finderLabel(target, position)
 	m.pushHistory()
 	m.finder = nil
+	if m.mode == ModeGrades {
+		m.gradesRow = position
+		m.gradesCard = 0
+		m.clampGradeCursors()
+		m.setStatus("jump · "+label, false)
+		return m, nil
+	}
 	m.focus = target
 	if target == FocusLeft {
 		m.leftCursor = position

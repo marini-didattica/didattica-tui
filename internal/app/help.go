@@ -42,7 +42,7 @@ func (m Model) helpOverlay() *Overlay {
 		hints: []keyHint{
 			{"↑/↓ j/k", "move the cursor"},
 			{"tab", "switch pane"},
-			{"/", "fuzzy find in the focused pane"},
+			{"/", "fuzzy find in the focused pane (students in Grades)"},
 			{",", "sort the focused list"},
 			{"ctrl+o", "go back to the previous view/location"},
 			{"ctrl+i", "go forward (ctrl+n also works; most terminals send ctrl+i as tab)"},
@@ -114,9 +114,12 @@ func (m Model) helpOverlay() *Overlay {
 			{"↑/↓ j/k", "previous / next student"},
 			{"K / J", "move 5 students up / down"},
 			{"tab", "cycle tests inside the selected month cell"},
-			{"enter", "open the corresponding correction"},
+			{"enter", "compile/watch correction + zathura + nvim JSON"},
+			{"e", "edit correction.json"},
+			{"t", "open the corresponding test tab"},
+			{"c", "open the corresponding correction tab"},
 			{"s", "toggle the legend + stats panel"},
-			{"e", "toggle empty months"},
+			{"x", "toggle empty months"},
 		},
 	}
 
