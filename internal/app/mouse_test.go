@@ -134,7 +134,7 @@ func TestMouseWheelMovesFocusedList(t *testing.T) {
 		Y:      4,
 	})
 	m = next.(Model)
-	if m.leftCursor == 0 {
-		t.Fatal("wheel should move the list cursor")
+	if m.leftCursor != 1 {
+		t.Fatalf("leftCursor = %d, want 1", m.leftCursor)
 	}
 }

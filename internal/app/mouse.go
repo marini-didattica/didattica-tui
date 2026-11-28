@@ -8,7 +8,7 @@ import (
 const (
 	appHeaderHeight = 2
 	appFooterHeight = 2
-	mouseWheelStep  = 3
+	mouseWheelStep  = 1
 )
 
 func (m Model) bodyTop() int {
