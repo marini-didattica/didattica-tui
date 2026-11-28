@@ -46,13 +46,19 @@ type gradeCohortInfo struct {
 	ColorIndex int
 }
 
+type gradeMonthCohort struct {
+	Key        string
+	ColorIndex int
+	Slots      int
+}
+
 type gradeClassData struct {
-	Name       string
-	Cohorts    []gradeCohortInfo
-	Students   []gradeStudentData
-	Months     []gradeMonth
-	AllMonths  []gradeMonth
-	MonthSlots map[string]int
+	Name         string
+	Cohorts      []gradeCohortInfo
+	Students     []gradeStudentData
+	Months       []gradeMonth
+	AllMonths    []gradeMonth
+	MonthCohorts map[string][]gradeMonthCohort
 }
 
 type gradeData struct {
@@ -240,25 +246,64 @@ func (m Model) gradeData() gradeData {
 	for _, name := range classNames {
 		builder := builders[name]
 		class := gradeClassData{
-			Name:       builder.name,
-			Cohorts:    builder.cohorts,
-			MonthSlots: make(map[string]int),
+			Name:         builder.name,
+			Cohorts:      builder.cohorts,
+			MonthCohorts: make(map[string][]gradeMonthCohort),
 		}
 		sort.SliceStable(class.Cohorts, func(i, j int) bool {
 			return strings.ToLower(class.Cohorts[i].Name) < strings.ToLower(class.Cohorts[j].Name)
 		})
 
 		for _, student := range builder.students {
-			class.Students = append(class.Students, *student)
 			for monthKey, events := range student.Events {
-				if len(events) > class.MonthSlots[monthKey] {
-					class.MonthSlots[monthKey] = len(events)
-				}
+				sort.SliceStable(events, func(i, j int) bool {
+					left := gradeCohortKey(events[i].Class, events[i].Cohort)
+					right := gradeCohortKey(events[j].Class, events[j].Cohort)
+					if left != right {
+						return left < right
+					}
+					return events[i].TestName < events[j].TestName
+				})
+				student.Events[monthKey] = events
 			}
+			class.Students = append(class.Students, *student)
 		}
 		sort.SliceStable(class.Students, func(i, j int) bool {
 			return strings.ToLower(class.Students[i].Name) < strings.ToLower(class.Students[j].Name)
 		})
+
+		colorByCohort := make(map[string]int, len(class.Cohorts))
+		for _, cohort := range class.Cohorts {
+			colorByCohort[cohort.Key] = cohort.ColorIndex
+		}
+		for monthKey := range builder.months {
+			slotsByCohort := make(map[string]int)
+			for _, student := range class.Students {
+				counts := make(map[string]int)
+				for _, event := range student.Events[monthKey] {
+					counts[gradeCohortKey(event.Class, event.Cohort)]++
+				}
+				for key, count := range counts {
+					if count > slotsByCohort[key] {
+						slotsByCohort[key] = count
+					}
+				}
+			}
+			keys := make([]string, 0, len(slotsByCohort))
+			for key := range slotsByCohort {
+				keys = append(keys, key)
+			}
+			sort.Strings(keys)
+			cohorts := make([]gradeMonthCohort, 0, len(keys))
+			for _, key := range keys {
+				cohorts = append(cohorts, gradeMonthCohort{
+					Key:        key,
+					ColorIndex: colorByCohort[key],
+					Slots:      slotsByCohort[key],
+				})
+			}
+			class.MonthCohorts[monthKey] = cohorts
+		}
 
 		for _, month := range builder.months {
 			class.Months = append(class.Months, month)

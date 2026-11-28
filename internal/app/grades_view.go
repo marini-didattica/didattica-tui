@@ -12,6 +12,7 @@ import (
 const (
 	gradeCardWidth          = 5
 	gradeCardGap            = 2
+	gradeCohortGap          = 2
 	gradeMonthGap           = 2
 	gradeNameGap            = 3 // " │ "
 	gradeNameMax            = 28
@@ -152,11 +153,17 @@ func (m Model) renderGradeClassBar(classes []gradeClassData, selected string, wi
 	return lipgloss.NewStyle().MaxWidth(width).Render(line)
 }
 
+type gradeMonthCohortColumn struct {
+	cohort gradeMonthCohort
+	width  int
+}
+
 type gradeMonthColumn struct {
-	month gradeMonth
-	index int
-	slots int
-	width int
+	month      gradeMonth
+	index      int
+	cohorts    []gradeMonthCohortColumn
+	groupWidth int
+	width      int
 }
 
 func (m Model) renderGradeCalendar(class gradeClassData, width, height int) string {
@@ -181,7 +188,7 @@ func (m Model) renderGradeCalendar(class gradeClassData, width, height int) stri
 		monthAvail = gradeCardWidth
 	}
 
-	columns := gradeMonthColumns(months, class.MonthSlots, m.gradesMonth, monthAvail)
+	columns := gradeMonthColumns(months, class.MonthCohorts, m.gradesMonth, monthAvail)
 	widths := allocateGradeColumnWidths(monthAvail, columns)
 	for index := range columns {
 		columns[index].width = widths[index]
@@ -220,11 +227,6 @@ func (m Model) renderGradeCalendar(class gradeClassData, width, height int) stri
 		end = len(class.Students)
 	}
 
-	colors := make(map[string]int, len(class.Cohorts))
-	for _, cohort := range class.Cohorts {
-		colors[gradeCohortKey(cohort.Class, cohort.Name)] = cohort.ColorIndex
-	}
-
 	for row := start; row < end; row++ {
 		student := class.Students[row]
 		selectedRow := row == m.gradesRow
@@ -240,16 +242,35 @@ func (m Model) renderGradeCalendar(class gradeClassData, width, height int) stri
 				line += strings.Repeat(" ", gradeMonthGap)
 			}
 			events := m.gradeEvents(student, column.month.Key)
-			group := ""
-			for cardIndex, event := range events {
-				if cardIndex > 0 {
-					group += strings.Repeat(" ", gradeCardGap)
+			cell := ""
+			for cohortIndex, cohortColumn := range column.cohorts {
+				if cohortIndex > 0 {
+					cell += strings.Repeat(" ", gradeCohortGap)
 				}
-				colorIndex := colors[gradeCohortKey(event.Class, event.Cohort)]
-				selected := selectedRow && column.index == m.gradesMonth && cardIndex == m.gradesCard
-				group += renderGradeCard(event, colorIndex, gradeCardWidth, selected)
+				cards := ""
+				first := true
+				for cardIndex, event := range events {
+					if gradeCohortKey(event.Class, event.Cohort) != cohortColumn.cohort.Key {
+						continue
+					}
+					if !first {
+						cards += strings.Repeat(" ", gradeCardGap)
+					}
+					selected := selectedRow && column.index == m.gradesMonth && cardIndex == m.gradesCard
+					cards += renderGradeCard(event, cohortColumn.cohort.ColorIndex, gradeCardWidth, selected)
+					first = false
+				}
+				cell += centerGradeText(cards, cohortColumn.width)
 			}
-			line += centerGradeText(group, column.width)
+			left := (column.width - column.groupWidth) / 2
+			if left < 0 {
+				left = 0
+			}
+			right := column.width - left - column.groupWidth
+			if right < 0 {
+				right = 0
+			}
+			line += strings.Repeat(" ", left) + cell + strings.Repeat(" ", right)
 		}
 		lines = append(lines, line)
 	}
@@ -280,19 +301,44 @@ func (m Model) gradeNameWidth(class gradeClassData, innerWidth int) int {
 	return nameWidth
 }
 
-func gradeMonthColumns(months []gradeMonth, slots map[string]int, selected, avail int) []gradeMonthColumn {
+func gradeMonthCohortLayouts(cohorts []gradeMonthCohort) []gradeMonthCohortColumn {
+	columns := make([]gradeMonthCohortColumn, 0, len(cohorts))
+	for _, cohort := range cohorts {
+		slots := cohort.Slots
+		if slots < 1 {
+			slots = 1
+		}
+		columns = append(columns, gradeMonthCohortColumn{
+			cohort: cohort,
+			width:  slots*gradeCardWidth + (slots-1)*gradeCardGap,
+		})
+	}
+	return columns
+}
+
+func gradeMonthGroupWidth(cohorts []gradeMonthCohortColumn) int {
+	width := 0
+	for index, cohort := range cohorts {
+		if index > 0 {
+			width += gradeCohortGap
+		}
+		width += cohort.width
+	}
+	return width
+}
+
+func gradeMonthMinWidth(month gradeMonth, cohorts []gradeMonthCohortColumn) int {
+	labelWidth := lipgloss.Width(month.Label)
+	if labelWidth < gradeMonthLabelMinWidth {
+		labelWidth = gradeMonthLabelMinWidth
+	}
+	return max(labelWidth, gradeMonthGroupWidth(cohorts))
+}
+
+func gradeMonthColumns(months []gradeMonth, cohortsByMonth map[string][]gradeMonthCohort, selected, avail int) []gradeMonthColumn {
 	minWidths := make([]int, len(months))
 	for index, month := range months {
-		monthSlots := slots[month.Key]
-		if monthSlots < 1 {
-			monthSlots = 1
-		}
-		cardWidth := monthSlots*gradeCardWidth + (monthSlots-1)*gradeCardGap
-		labelWidth := lipgloss.Width(month.Label)
-		if labelWidth < gradeMonthLabelMinWidth {
-			labelWidth = gradeMonthLabelMinWidth
-		}
-		minWidths[index] = max(cardWidth, labelWidth)
+		minWidths[index] = gradeMonthMinWidth(month, gradeMonthCohortLayouts(cohortsByMonth[month.Key]))
 	}
 
 	start, end := 0, len(months)
@@ -329,14 +375,12 @@ func gradeMonthColumns(months []gradeMonth, slots map[string]int, selected, avai
 
 	columns := make([]gradeMonthColumn, 0, end-start)
 	for index := start; index < end; index++ {
-		monthSlots := slots[months[index].Key]
-		if monthSlots < 1 {
-			monthSlots = 1
-		}
+		cohorts := gradeMonthCohortLayouts(cohortsByMonth[months[index].Key])
 		columns = append(columns, gradeMonthColumn{
-			month: months[index],
-			index: index,
-			slots: monthSlots,
+			month:      months[index],
+			index:      index,
+			cohorts:    cohorts,
+			groupWidth: gradeMonthGroupWidth(cohorts),
 		})
 	}
 	return columns
@@ -350,12 +394,7 @@ func allocateGradeColumnWidths(total int, columns []gradeMonthColumn) []int {
 	used := (len(columns) - 1) * gradeMonthGap
 	sumMinimum := 0
 	for index, column := range columns {
-		cardWidth := column.slots*gradeCardWidth + (column.slots-1)*gradeCardGap
-		labelWidth := lipgloss.Width(column.month.Label)
-		if labelWidth < gradeMonthLabelMinWidth {
-			labelWidth = gradeMonthLabelMinWidth
-		}
-		minWidths[index] = max(cardWidth, labelWidth)
+		minWidths[index] = gradeMonthMinWidth(column.month, column.cohorts)
 		sumMinimum += minWidths[index]
 	}
 	widths := append([]int(nil), minWidths...)
@@ -363,13 +402,22 @@ func allocateGradeColumnWidths(total int, columns []gradeMonthColumn) []int {
 	if extra <= 0 {
 		return widths
 	}
+	weights := make([]int, len(columns))
 	sumWeights := 0
-	for _, column := range columns {
-		sumWeights += max(1, column.slots)
+	for index, column := range columns {
+		weight := 0
+		for _, cohort := range column.cohorts {
+			weight += max(1, cohort.cohort.Slots)
+		}
+		if weight == 0 {
+			weight = 1
+		}
+		weights[index] = weight
+		sumWeights += weight
 	}
 	distributed := 0
-	for index, column := range columns {
-		share := extra * max(1, column.slots) / sumWeights
+	for index := range columns {
+		share := extra * weights[index] / sumWeights
 		widths[index] += share
 		distributed += share
 	}
