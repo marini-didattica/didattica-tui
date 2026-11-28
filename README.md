@@ -94,7 +94,7 @@ used when the corresponding field is empty.
 | `,` | choose how to sort the focused list |
 | `ctrl+o` | go back to the previous view/location |
 | `ctrl+i` | go forward (also `ctrl+n`; most terminals send `ctrl+i` as `tab`) |
-| `1` / `2` | corrections / tests |
+| `1` / `2` / `3` | corrections / tests / grades |
 | `r` | reload the snapshot |
 | `g` | prefix: `g s` shell, `g x` explorer, `g t` tests, `g g` top |
 | `?` | keybindings for the current context |
@@ -161,6 +161,26 @@ under the cursor); `ctrl+i` (or `ctrl+n`) moves forward again after going back.
 
 The tests left pane intentionally has no `s` / `t` shortcuts; it has `c` instead.
 
+### Grades · calendar
+
+| key | action |
+|---|---|
+| `[` / `]` | previous / next class |
+| `←/→` | previous / next month |
+| `↑/↓`, `j/k` | previous / next student |
+| `tab` / `shift+tab` | cycle tests inside the selected month cell |
+| `l` | open the cohort/test legend |
+| `enter` | open the corresponding correction |
+| `s` | toggle the student stats panel |
+| `e` | toggle empty months |
+
+The grades view groups attempts by class → student → month. Cards are colored
+by cohort; press `l` for the cohort/manifest-test legend. A small `▎` stripe
+marks a student who took an override test from `correction.json`.
+Grades are normalized to 1–10 with the same linear compression used by
+`calcola-voto`, using the set’s `laude-threshold` as the base. Honours are shown
+as `10L`.
+
 ## What the panes show
 
 **Corrections left:** `class / cohort`, manifest `test`, `date`, `publish`,
@@ -179,6 +199,13 @@ student/class counts. Invalid tests are dimmed.
 it, grouped by `CLASS · cohort`; then students who took it through a per-student
 `"test"` override in their correction JSON, again grouped by their cohort. The
 detail box shows set, total/max, grade and overrides.
+
+**Grades:** a class calendar with students as rows and months as columns. Each
+colored card is one test taken by that student; the color identifies the cohort.
+Press `l` to open the cohort/manifest-test legend. Override tests carry a `▎`
+stripe. Month columns widen when a month contains more tests. The optional stats
+panel shows the selected student's normalized average, standard deviation and
+min/max.
 
 ## How compilation works
 

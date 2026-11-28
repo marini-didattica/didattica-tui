@@ -42,6 +42,8 @@ func (m Model) View() string {
 		}
 		body = lipgloss.Place(m.width, bodyHeight, lipgloss.Center, lipgloss.Center,
 			ui.DimStyle.Render(message))
+	} else if m.mode == ModeGrades {
+		body = m.renderGradesBody(m.width, bodyHeight)
 	} else {
 		leftWidth := m.width * 44 / 100
 		if leftWidth < 36 {
@@ -74,10 +76,17 @@ func (m Model) headerView() string {
 	title := ui.AppTitle.Render("didattica-tui") + " " +
 		ui.DimStyle.Render("· "+filepath.Base(m.root))
 	top := ui.ChipAccent("tests")
+	switch m.mode {
+	case ModeCorrections:
+		top = ui.ChipAccent("corrections")
+	case ModeGrades:
+		top = ui.ChipAccent("grades")
+	}
 	line1 := ui.Spread(title, top, m.width)
 
 	corrections := "1 corrections"
 	tests := "2 tests"
+	grades := "3 grades"
 	if m.mode == ModeCorrections {
 		corrections = ui.ChipAccent("1 corrections")
 	} else {
@@ -88,13 +97,21 @@ func (m Model) headerView() string {
 	} else {
 		tests = ui.DimStyle.Render("2 tests")
 	}
+	if m.mode == ModeGrades {
+		grades = ui.ChipAccent("3 grades")
+	} else {
+		grades = ui.DimStyle.Render("3 grades")
+	}
 
 	focus := "left"
 	if m.focus == FocusRight {
 		focus = "right"
 	}
 	focusChip := ui.ChipDim("focus: " + focus)
-	line2 := ui.Spread(corrections+"   "+tests, focusChip, m.width)
+	if m.mode == ModeGrades {
+		focusChip = ui.ChipDim("class: " + m.gradeClassName())
+	}
+	line2 := ui.Spread(corrections+"   "+tests+"   "+grades, focusChip, m.width)
 
 	return lipgloss.JoinVertical(lipgloss.Left, line1, line2)
 }
@@ -128,6 +145,8 @@ func (m Model) hintLine() string {
 		return "g…  s shell · x files · t tests · g top · esc cancel"
 	}
 	switch m.mode {
+	case ModeGrades:
+		return "[ ] class · ←→ month · ↑↓ student · ⇥ test · l legend · ⏎ correction · s stats · e months · ? help"
 	case ModeTests:
 		if m.focus == FocusLeft {
 			return "↑↓ · ⇥ focus · / find · , sort · c compile · e test json · gs shell · gx files · ? help · q quit"

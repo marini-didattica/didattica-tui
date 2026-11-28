@@ -22,6 +22,9 @@ func (m Model) contextName() string {
 }
 
 func (m Model) contextNameFor(focus Focus) string {
+	if m.mode == ModeGrades {
+		return "grades"
+	}
 	mode := "corrections"
 	if m.mode == ModeTests {
 		mode = "tests"
@@ -43,7 +46,7 @@ func (m Model) helpOverlay() *Overlay {
 			{",", "sort the focused list"},
 			{"ctrl+o", "go back to the previous view/location"},
 			{"ctrl+i", "go forward (ctrl+n also works; most terminals send ctrl+i as tab)"},
-			{"1 / 2", "corrections / tests"},
+			{"1 / 2 / 3", "corrections / tests / grades"},
 			{"r", "reload the snapshot"},
 			{"g", "prefix: s shell · x files · t tests · g top"},
 			{"?", "toggle this help"},
@@ -100,26 +103,43 @@ func (m Model) helpOverlay() *Overlay {
 		},
 	}
 
+	grades := keySection{
+		title: "Grades",
+		hints: []keyHint{
+			{"[ / ]", "previous / next class"},
+			{"←/→", "previous / next month"},
+			{"↑/↓ j/k", "previous / next student"},
+			{"tab", "cycle tests inside the selected month cell"},
+			{"l", "open the cohort/test legend"},
+			{"enter", "open the corresponding correction"},
+			{"s", "toggle the stats panel"},
+			{"e", "toggle empty months"},
+		},
+	}
+
 	// Current context first, then the rest, with global navigation at the top.
 	sections := []keySection{global}
 	current := keySection{}
 	others := []keySection{}
 	switch m.mode {
+	case ModeGrades:
+		current = grades
+		others = []keySection{correctionsLeft, correctionsRight, testsLeft, testsRight}
 	case ModeTests:
 		if m.focus == FocusLeft {
 			current = testsLeft
-			others = []keySection{testsRight, correctionsLeft, correctionsRight}
+			others = []keySection{testsRight, correctionsLeft, correctionsRight, grades}
 		} else {
 			current = testsRight
-			others = []keySection{testsLeft, correctionsLeft, correctionsRight}
+			others = []keySection{testsLeft, correctionsLeft, correctionsRight, grades}
 		}
 	default:
 		if m.focus == FocusLeft {
 			current = correctionsLeft
-			others = []keySection{correctionsRight, testsLeft, testsRight}
+			others = []keySection{correctionsRight, testsLeft, testsRight, grades}
 		} else {
 			current = correctionsRight
-			others = []keySection{correctionsLeft, testsLeft, testsRight}
+			others = []keySection{correctionsLeft, testsLeft, testsRight, grades}
 		}
 	}
 

@@ -1,0 +1,544 @@
+package app
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/charmbracelet/lipgloss"
+
+	"didattica-tui/internal/ui"
+)
+
+const (
+	gradeCardWidth          = 5
+	gradeCardGap            = 2
+	gradeMonthGap           = 2
+	gradeNameGap            = 3 // " │ "
+	gradeNameMax            = 28
+	gradeNameMin            = 12
+	gradeMonthLabelMinWidth = 8
+)
+
+type gradeColorStyle struct {
+	Background lipgloss.AdaptiveColor
+	Text       lipgloss.AdaptiveColor
+	Fail       lipgloss.AdaptiveColor
+}
+
+var gradePalette = []gradeColorStyle{
+	{
+		Background: lipgloss.AdaptiveColor{Light: "#cfe2ff", Dark: "#1e3a5f"},
+		Text:       lipgloss.AdaptiveColor{Light: "#0b2a4a", Dark: "#e6edf3"},
+		Fail:       lipgloss.AdaptiveColor{Light: "#a61b1b", Dark: "#ff8a80"},
+	},
+	{
+		Background: lipgloss.AdaptiveColor{Light: "#d1f2d8", Dark: "#1f4d2e"},
+		Text:       lipgloss.AdaptiveColor{Light: "#0f3d20", Dark: "#e6f4ea"},
+		Fail:       lipgloss.AdaptiveColor{Light: "#a61b1b", Dark: "#ff8a80"},
+	},
+	{
+		Background: lipgloss.AdaptiveColor{Light: "#fff3bf", Dark: "#5c4a00"},
+		Text:       lipgloss.AdaptiveColor{Light: "#4a3b00", Dark: "#fff4d6"},
+		Fail:       lipgloss.AdaptiveColor{Light: "#a61b1b", Dark: "#ff9e9e"},
+	},
+	{
+		Background: lipgloss.AdaptiveColor{Light: "#e6d6ff", Dark: "#3b2b5e"},
+		Text:       lipgloss.AdaptiveColor{Light: "#2e1b55", Dark: "#efe7ff"},
+		Fail:       lipgloss.AdaptiveColor{Light: "#a61b1b", Dark: "#ff8fa3"},
+	},
+	{
+		Background: lipgloss.AdaptiveColor{Light: "#cff4fc", Dark: "#0f4c5c"},
+		Text:       lipgloss.AdaptiveColor{Light: "#063a47", Dark: "#e0f7fa"},
+		Fail:       lipgloss.AdaptiveColor{Light: "#a61b1b", Dark: "#ff8a80"},
+	},
+	{
+		Background: lipgloss.AdaptiveColor{Light: "#ffe0c2", Dark: "#5a3200"},
+		Text:       lipgloss.AdaptiveColor{Light: "#4a2500", Dark: "#fff0e0"},
+		Fail:       lipgloss.AdaptiveColor{Light: "#a61b1b", Dark: "#ff9b9b"},
+	},
+	{
+		Background: lipgloss.AdaptiveColor{Light: "#c6f6e5", Dark: "#174a3a"},
+		Text:       lipgloss.AdaptiveColor{Light: "#063a2c", Dark: "#e0fff5"},
+		Fail:       lipgloss.AdaptiveColor{Light: "#a61b1b", Dark: "#ff8a80"},
+	},
+	{
+		Background: lipgloss.AdaptiveColor{Light: "#dcd6ff", Dark: "#2c2b6b"},
+		Text:       lipgloss.AdaptiveColor{Light: "#1f1b4d", Dark: "#e8e7ff"},
+		Fail:       lipgloss.AdaptiveColor{Light: "#a61b1b", Dark: "#ff9aa2"},
+	},
+	{
+		Background: lipgloss.AdaptiveColor{Light: "#f3e3c3", Dark: "#4a3a1e"},
+		Text:       lipgloss.AdaptiveColor{Light: "#3f2e0f", Dark: "#fff6e0"},
+		Fail:       lipgloss.AdaptiveColor{Light: "#a61b1b", Dark: "#ffb3b3"},
+	},
+	{
+		Background: lipgloss.AdaptiveColor{Light: "#ffd6e7", Dark: "#5a1f3a"},
+		Text:       lipgloss.AdaptiveColor{Light: "#4a1028", Dark: "#ffe6f0"},
+		Fail:       lipgloss.AdaptiveColor{Light: "#a61b1b", Dark: "#ffb0b0"},
+	},
+}
+
+var gradeOverrideColor = lipgloss.AdaptiveColor{Light: "#6b21a8", Dark: "#ffd166"}
+
+func gradeColorFor(index int) gradeColorStyle {
+	if len(gradePalette) == 0 {
+		return gradeColorStyle{
+			Background: ui.Accent,
+			Text:       ui.Ink,
+			Fail:       ui.Red,
+		}
+	}
+	index %= len(gradePalette)
+	if index < 0 {
+		index += len(gradePalette)
+	}
+	return gradePalette[index]
+}
+
+func (m Model) renderGradesBody(width, height int) string {
+	data := m.gradeData()
+	if len(data.Classes) == 0 {
+		return lipgloss.Place(width, height, lipgloss.Center, lipgloss.Center,
+			ui.DimStyle.Render("No grades"))
+	}
+
+	class := data.Classes[0]
+	if m.gradesClass >= 0 && m.gradesClass < len(data.Classes) {
+		class = data.Classes[m.gradesClass]
+	}
+
+	bar := m.renderGradeClassBar(data.Classes, class.Name, width)
+	topHeight := lipgloss.Height(bar)
+	calendarHeight := height - topHeight
+	if calendarHeight < 6 {
+		calendarHeight = 6
+	}
+
+	statsWidth := 0
+	if m.gradesStatsOpen && width >= 72 {
+		statsWidth = 30
+		if width < 100 {
+			statsWidth = 25
+		}
+	}
+	calendarWidth := width
+	if statsWidth > 0 {
+		calendarWidth = width - statsWidth - 1
+		if calendarWidth < 40 {
+			calendarWidth = width
+			statsWidth = 0
+		}
+	}
+
+	calendar := m.renderGradeCalendar(class, calendarWidth, calendarHeight)
+	if statsWidth == 0 {
+		return lipgloss.JoinVertical(lipgloss.Left, bar, calendar)
+	}
+	stats := m.renderGradeStats(class, statsWidth, calendarHeight)
+	panes := lipgloss.JoinHorizontal(lipgloss.Top, calendar, " ", stats)
+	return lipgloss.JoinVertical(lipgloss.Left, bar, panes)
+}
+
+func (m Model) renderGradeClassBar(classes []gradeClassData, selected string, width int) string {
+	parts := []string{ui.Section.Render("CLASSES")}
+	for _, class := range classes {
+		if class.Name == selected {
+			parts = append(parts, ui.ChipAccent(class.Name))
+		} else {
+			parts = append(parts, ui.DimStyle.Render(class.Name))
+		}
+	}
+	line := strings.Join(parts, "  ")
+	return lipgloss.NewStyle().MaxWidth(width).Render(line)
+}
+
+type gradeMonthColumn struct {
+	month gradeMonth
+	index int
+	slots int
+	width int
+}
+
+func (m Model) renderGradeCalendar(class gradeClassData, width, height int) string {
+	title := "Grades · " + class.Name
+	bodyHeight := height - 3
+	if bodyHeight < 2 {
+		bodyHeight = 2
+	}
+	innerWidth := width - 4
+	if innerWidth < 10 {
+		innerWidth = 10
+	}
+
+	months := m.gradeMonths(class)
+	if len(months) == 0 || len(class.Students) == 0 {
+		return ui.Pane(title, []string{ui.DimStyle.Render("No grades in this class")}, width, height, true)
+	}
+
+	nameWidth := m.gradeNameWidth(class, innerWidth)
+	monthAvail := innerWidth - nameWidth - gradeNameGap
+	if monthAvail < gradeCardWidth {
+		monthAvail = gradeCardWidth
+	}
+
+	columns := gradeMonthColumns(months, class.MonthSlots, m.gradesMonth, monthAvail)
+	widths := allocateGradeColumnWidths(monthAvail, columns)
+	for index := range columns {
+		columns[index].width = widths[index]
+	}
+
+	lines := make([]string, 0, bodyHeight)
+	header := gradePadLeft(ui.Section.Render("STUDENT"), nameWidth) + ui.DimStyle.Render(" │ ")
+	for columnIndex, column := range columns {
+		if columnIndex > 0 {
+			header += strings.Repeat(" ", gradeMonthGap)
+		}
+		label := centerGradeText(truncateGradeCells(column.month.Label, column.width), column.width)
+		if column.index == m.gradesMonth {
+			label = ui.Selected.Render(label)
+		} else {
+			label = ui.DimStyle.Render(label)
+		}
+		header += label
+	}
+	lines = append(lines, header)
+	lines = append(lines, ui.DimStyle.Render(strings.Repeat("─", innerWidth)))
+
+	rowHeight := bodyHeight - 2
+	start := 0
+	if rowHeight > 0 && m.gradesRow >= rowHeight {
+		start = m.gradesRow - rowHeight + 1
+	}
+	if start+rowHeight > len(class.Students) {
+		start = len(class.Students) - rowHeight
+	}
+	if start < 0 {
+		start = 0
+	}
+	end := start + rowHeight
+	if end > len(class.Students) {
+		end = len(class.Students)
+	}
+
+	colors := make(map[string]int, len(class.Cohorts))
+	for _, cohort := range class.Cohorts {
+		colors[gradeCohortKey(cohort.Class, cohort.Name)] = cohort.ColorIndex
+	}
+
+	for row := start; row < end; row++ {
+		student := class.Students[row]
+		selectedRow := row == m.gradesRow
+		name := truncateGradeCells(student.Name, max(1, nameWidth-2))
+		if selectedRow {
+			name = ui.Selected.Render(name)
+		} else {
+			name = ui.Text.Render(name)
+		}
+		line := gradePadLeft(marker(selectedRow)+name, nameWidth) + ui.DimStyle.Render(" │ ")
+		for columnIndex, column := range columns {
+			if columnIndex > 0 {
+				line += strings.Repeat(" ", gradeMonthGap)
+			}
+			events := m.gradeEvents(student, column.month.Key)
+			group := ""
+			for cardIndex, event := range events {
+				if cardIndex > 0 {
+					group += strings.Repeat(" ", gradeCardGap)
+				}
+				colorIndex := colors[gradeCohortKey(event.Class, event.Cohort)]
+				selected := selectedRow && column.index == m.gradesMonth && cardIndex == m.gradesCard
+				group += renderGradeCard(event, colorIndex, gradeCardWidth, selected)
+			}
+			line += centerGradeText(group, column.width)
+		}
+		lines = append(lines, line)
+	}
+	if len(class.Students) == 0 {
+		lines = append(lines, ui.DimStyle.Render("No students"))
+	}
+
+	return ui.Pane(title, lines, width, height, true)
+}
+
+func (m Model) gradeNameWidth(class gradeClassData, innerWidth int) int {
+	maxName := 0
+	for _, student := range class.Students {
+		if width := lipgloss.Width(student.Name); width > maxName {
+			maxName = width
+		}
+	}
+	nameWidth := maxName + 2
+	if nameWidth < gradeNameMin {
+		nameWidth = gradeNameMin
+	}
+	if nameWidth > gradeNameMax {
+		nameWidth = gradeNameMax
+	}
+	if nameWidth > innerWidth-8 {
+		nameWidth = max(8, innerWidth-8)
+	}
+	return nameWidth
+}
+
+func gradeMonthColumns(months []gradeMonth, slots map[string]int, selected, avail int) []gradeMonthColumn {
+	minWidths := make([]int, len(months))
+	for index, month := range months {
+		monthSlots := slots[month.Key]
+		if monthSlots < 1 {
+			monthSlots = 1
+		}
+		cardWidth := monthSlots*gradeCardWidth + (monthSlots-1)*gradeCardGap
+		labelWidth := lipgloss.Width(month.Label)
+		if labelWidth < gradeMonthLabelMinWidth {
+			labelWidth = gradeMonthLabelMinWidth
+		}
+		minWidths[index] = max(cardWidth, labelWidth)
+	}
+
+	start, end := 0, len(months)
+	total := (len(months) - 1) * gradeMonthGap
+	for _, value := range minWidths {
+		total += value
+	}
+	if total > avail {
+		start, end = selected, selected+1
+		if start < 0 {
+			start = 0
+		}
+		if end > len(months) {
+			end = len(months)
+		}
+		used := minWidths[start]
+		for {
+			added := false
+			if end < len(months) && used+gradeMonthGap+minWidths[end] <= avail {
+				used += gradeMonthGap + minWidths[end]
+				end++
+				added = true
+			}
+			if start > 0 && used+gradeMonthGap+minWidths[start-1] <= avail {
+				used += gradeMonthGap + minWidths[start-1]
+				start--
+				added = true
+			}
+			if !added {
+				break
+			}
+		}
+	}
+
+	columns := make([]gradeMonthColumn, 0, end-start)
+	for index := start; index < end; index++ {
+		monthSlots := slots[months[index].Key]
+		if monthSlots < 1 {
+			monthSlots = 1
+		}
+		columns = append(columns, gradeMonthColumn{
+			month: months[index],
+			index: index,
+			slots: monthSlots,
+		})
+	}
+	return columns
+}
+
+func allocateGradeColumnWidths(total int, columns []gradeMonthColumn) []int {
+	if len(columns) == 0 {
+		return nil
+	}
+	minWidths := make([]int, len(columns))
+	used := (len(columns) - 1) * gradeMonthGap
+	sumMinimum := 0
+	for index, column := range columns {
+		cardWidth := column.slots*gradeCardWidth + (column.slots-1)*gradeCardGap
+		labelWidth := lipgloss.Width(column.month.Label)
+		if labelWidth < gradeMonthLabelMinWidth {
+			labelWidth = gradeMonthLabelMinWidth
+		}
+		minWidths[index] = max(cardWidth, labelWidth)
+		sumMinimum += minWidths[index]
+	}
+	widths := append([]int(nil), minWidths...)
+	extra := total - used - sumMinimum
+	if extra <= 0 {
+		return widths
+	}
+	sumWeights := 0
+	for _, column := range columns {
+		sumWeights += max(1, column.slots)
+	}
+	distributed := 0
+	for index, column := range columns {
+		share := extra * max(1, column.slots) / sumWeights
+		widths[index] += share
+		distributed += share
+	}
+	for index := 0; distributed < extra; index = (index + 1) % len(widths) {
+		widths[index]++
+		distributed++
+	}
+	return widths
+}
+
+func renderGradeCard(event gradeEvent, colorIndex, width int, selected bool) string {
+	if width < 4 {
+		width = 4
+	}
+	palette := gradeColorFor(colorIndex)
+	bodyWidth := width - 1
+	text := formatGradeEvent(event)
+	text = centerGradeText(text, bodyWidth)
+
+	foreground := palette.Text
+	if event.HasGrade && event.Grade < 6 {
+		foreground = palette.Fail
+	}
+	bodyStyle := lipgloss.NewStyle().
+		Background(palette.Background).
+		Foreground(foreground)
+	if selected {
+		bodyStyle = bodyStyle.Bold(true).Reverse(true)
+	}
+	stripe := lipgloss.NewStyle().Background(palette.Background).Render(" ")
+	if event.Override {
+		stripe = lipgloss.NewStyle().
+			Background(palette.Background).
+			Foreground(gradeOverrideColor).
+			Bold(true).
+			Render("▎")
+	}
+	return stripe + bodyStyle.Render(text)
+}
+
+func formatGradeEvent(event gradeEvent) string {
+	if !event.HasGrade {
+		return "—"
+	}
+	text := fmt.Sprintf("%.1f", event.Grade)
+	text = strings.TrimRight(text, "0")
+	text = strings.TrimRight(text, ".")
+	if event.Lode {
+		text += "L"
+	}
+	return text
+}
+
+func formatGradeStat(value float64) string {
+	return strings.TrimRight(strings.TrimRight(fmt.Sprintf("%.2f", value), "0"), ".")
+}
+
+func truncateGradeCells(value string, width int) string {
+	if width <= 0 {
+		return ""
+	}
+	if lipgloss.Width(value) <= width {
+		return value
+	}
+	runes := []rune(value)
+	for len(runes) > 0 {
+		candidate := string(runes) + "…"
+		if lipgloss.Width(candidate) <= width {
+			return candidate
+		}
+		runes = runes[:len(runes)-1]
+	}
+	return "…"
+}
+
+func centerGradeText(text string, width int) string {
+	if width <= 0 {
+		return ""
+	}
+	visible := lipgloss.Width(text)
+	if visible >= width {
+		return truncateGradeCells(text, width)
+	}
+	left := (width - visible) / 2
+	right := width - visible - left
+	return strings.Repeat(" ", left) + text + strings.Repeat(" ", right)
+}
+
+func gradePadLeft(value string, width int) string {
+	visible := lipgloss.Width(value)
+	if visible >= width {
+		return value
+	}
+	return value + strings.Repeat(" ", width-visible)
+}
+
+func (m Model) gradeLegendOverlay() *Overlay {
+	class, ok := m.selectedGradeClass()
+	if !ok {
+		return &Overlay{Title: "Legend", Lines: []string{ui.DimStyle.Render("No class selected")}}
+	}
+	lines := []string{
+		ui.DimStyle.Render("Colored boxes identify the cohort; the text is the manifest test."),
+		"",
+	}
+	for _, cohort := range class.Cohorts {
+		swatch := lipgloss.NewStyle().Background(gradeColorFor(cohort.ColorIndex).Background).Render("  ")
+		line := swatch + " " + ui.Text.Render(cohort.Class+"/"+cohort.Name)
+		if cohort.MainTest != "" {
+			line += "  " + ui.DimStyle.Render(cohort.MainTest)
+		}
+		lines = append(lines, line)
+	}
+	override := lipgloss.NewStyle().Foreground(gradeOverrideColor).Bold(true).Render("▎")
+	lines = append(lines,
+		"",
+		override+" "+ui.DimStyle.Render("test from correction.json override"),
+		"",
+		ui.DimStyle.Render("l or esc closes this legend"),
+	)
+	return &Overlay{Title: "Legend · " + class.Name, Lines: lines}
+}
+
+func (m Model) renderGradeStats(class gradeClassData, width, height int) string {
+	student, ok := m.selectedGradeStudent()
+	if !ok {
+		return ui.Pane("Stats", []string{ui.DimStyle.Render("No student selected")}, width, height, false)
+	}
+	events := make([]gradeEvent, 0)
+	for _, month := range m.gradeMonths(class) {
+		events = append(events, m.gradeEvents(student, month.Key)...)
+	}
+	stats := computeGradeStats(events)
+
+	lines := []string{
+		ui.AppTitle.Render(truncateGradeCells(student.Name, max(1, width-6))),
+		ui.DimStyle.Render(truncateGradeCells(class.Name+" · "+student.Slug, max(1, width-6))),
+		"",
+		ui.Section.Render("STUDENT STATS"),
+	}
+	if stats.Count == 0 {
+		lines = append(lines, ui.DimStyle.Render("No normalized grades"))
+	} else {
+		lines = append(lines,
+			"Tests      "+fmt.Sprintf("%d", stats.Count),
+			"Average    "+formatGradeStat(stats.Average)+"/10",
+			"Std dev    "+formatGradeStat(stats.StdDev),
+			"Min / Max  "+formatGradeStat(stats.Min)+" / "+formatGradeStat(stats.Max),
+			"Failing    "+fmt.Sprintf("%d", stats.Failing),
+		)
+		if stats.Lode > 0 {
+			lines = append(lines, "Lode       "+fmt.Sprintf("%d", stats.Lode))
+		}
+	}
+
+	if event, ok := m.selectedGradeEvent(); ok {
+		lines = append(lines,
+			"",
+			ui.Section.Render("SELECTED TEST"),
+			ui.Text.Render(truncateGradeCells(event.TestName, max(1, width-6))),
+			ui.DimStyle.Render(truncateGradeCells(event.Cohort+" · "+event.Date, max(1, width-6))),
+			ui.DimStyle.Render("set "+dash(event.Set)),
+			"Grade      "+formatGradeEvent(event)+"/10",
+		)
+		if event.Override {
+			override := lipgloss.NewStyle().Foreground(gradeOverrideColor).Bold(true).Render("▎")
+			lines = append(lines, override+" "+ui.DimStyle.Render("override test"))
+		}
+	}
+
+	return ui.Pane("Stats", lines, width, height, false)
+}

@@ -16,6 +16,7 @@ type Mode int
 const (
 	ModeCorrections Mode = iota
 	ModeTests
+	ModeGrades
 )
 
 type Focus int
@@ -54,6 +55,13 @@ type Model struct {
 
 	correctionSort sortState
 	testSort       sortState
+
+	gradesClass     int
+	gradesRow       int
+	gradesMonth     int
+	gradesCard      int
+	gradesStatsOpen bool
+	gradesShowEmpty bool
 
 	historyBack    []location
 	historyForward []location
@@ -123,12 +131,14 @@ type actionDoneMsg struct {
 // New creates the initial model. State is loaded asynchronously.
 func New(cfg config.Config, root string, r *runner.Runner) Model {
 	return Model{
-		cfg:    cfg,
-		root:   root,
-		runner: r,
-		mode:   ModeCorrections,
-		focus:  FocusLeft,
-		status: "loading…",
+		cfg:             cfg,
+		root:            root,
+		runner:          r,
+		mode:            ModeCorrections,
+		focus:           FocusLeft,
+		status:          "loading…",
+		gradesStatsOpen: true,
+		gradesShowEmpty: true,
 	}
 }
 
@@ -174,6 +184,18 @@ func (m Model) currentSelection() selection {
 			if attempt := m.selectedAttempt(); attempt != nil {
 				sel.studentSlug = attempt.Slug
 				sel.studentCohort = attempt.Cohort
+			}
+		}
+	case ModeGrades:
+		if class, ok := m.selectedGradeClass(); ok {
+			sel.cohortClass = class.Name
+			if student, ok := m.selectedGradeStudent(); ok {
+				sel.studentSlug = student.Slug
+			}
+			if event, ok := m.selectedGradeEvent(); ok {
+				sel.testName = event.TestName
+				sel.studentCohort = event.Cohort
+				sel.cohortName = event.Cohort
 			}
 		}
 	}
@@ -232,6 +254,10 @@ func (m *Model) goForwardLocation() bool {
 }
 
 func (m *Model) restoreSelection(sel selection) {
+	if sel.mode == ModeGrades {
+		m.restoreGradeSelection(sel)
+		return
+	}
 	if sel.mode == ModeTests {
 		m.mode = ModeTests
 		if index := m.testIndex(sel.testName); index >= 0 {

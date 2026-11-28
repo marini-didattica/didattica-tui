@@ -68,6 +68,7 @@ func (m Model) handleStateLoaded(msg stateLoadedMsg) (tea.Model, tea.Cmd) {
 	m.loadErr = nil
 	m.restoreSelection(previous)
 	m.clampCursors()
+	m.clampGradeCursors()
 	m.setStatus(
 		fmt.Sprintf("loaded %d cohorts · %d tests", len(m.state.Cohorts), len(m.state.Tests)),
 		false,
@@ -135,9 +136,17 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.overlay = m.helpOverlay()
 		return m, nil
 	case "/":
+		if m.mode == ModeGrades {
+			m.setStatus("grades: use [ ] for classes and arrows for students/months", false)
+			return m, nil
+		}
 		m.openFinder()
 		return m, nil
 	case ",":
+		if m.mode == ModeGrades {
+			m.setStatus("grades has no sort menu", false)
+			return m, nil
+		}
 		return m.openSortMenu()
 	case "ctrl+o", "ctrl+p":
 		if m.goBackLocation() {
@@ -154,6 +163,9 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case "tab":
+		if m.mode == ModeGrades {
+			return m.handleGradesKey(key)
+		}
 		m.pushHistory()
 		if m.focus == FocusLeft {
 			m.focus = FocusRight
@@ -162,6 +174,9 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case "shift+tab":
+		if m.mode == ModeGrades {
+			return m.handleGradesKey(key)
+		}
 		m.pushHistory()
 		if m.focus == FocusLeft {
 			m.focus = FocusRight
@@ -187,10 +202,23 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.clampCursors()
 		m.setStatus("tests", false)
 		return m, nil
+	case "3":
+		if m.mode != ModeGrades {
+			m.pushHistory()
+			m.mode = ModeGrades
+			m.focus = FocusLeft
+			m.clampGradeCursors()
+			m.setStatus("grades", false)
+		}
+		return m, nil
 	case "r":
 		m.setStatus("reloading…", false)
 		return m, m.reloadCmd()
 	case "g":
+		if m.mode == ModeGrades {
+			m.setStatus("g prefix is not available in grades", false)
+			return m, nil
+		}
 		m.pendingG = true
 		m.setStatus("g…  s shell · x files · t tests · g top · esc cancel", false)
 		return m, nil
@@ -198,6 +226,10 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.pendingG = false
 		m.setStatus("", false)
 		return m, nil
+	}
+
+	if m.mode == ModeGrades {
+		return m.handleGradesKey(key)
 	}
 
 	switch key {
@@ -301,6 +333,97 @@ func (m Model) handleTestsKey(key string) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+func (m Model) handleGradesKey(key string) (tea.Model, tea.Cmd) {
+	switch key {
+	case "[", "H":
+		m.moveGradeClass(-1)
+		m.setStatus("class · "+m.gradeClassName(), false)
+	case "]", "L":
+		m.moveGradeClass(1)
+		m.setStatus("class · "+m.gradeClassName(), false)
+	case "left":
+		m.moveGradeMonth(-1)
+	case "right":
+		m.moveGradeMonth(1)
+	case "up", "k":
+		m.moveGradeStudent(-1)
+	case "down", "j":
+		m.moveGradeStudent(1)
+	case "l":
+		m.overlay = m.gradeLegendOverlay()
+	case "pgup", "ctrl+u":
+		m.moveGradeStudent(-6)
+	case "pgdown", "ctrl+d":
+		m.moveGradeStudent(6)
+	case "home":
+		m.gradesRow = 0
+		m.gradesMonth = 0
+		m.gradesCard = 0
+		m.clampGradeCursors()
+	case "end":
+		class, ok := m.selectedGradeClass()
+		if ok {
+			m.gradesRow = len(class.Students) - 1
+			m.gradesMonth = len(m.gradeMonths(class)) - 1
+			m.gradesCard = 0
+			m.clampGradeCursors()
+		}
+	case "tab":
+		m.cycleGradeCard(1)
+	case "shift+tab":
+		m.cycleGradeCard(-1)
+	case "enter":
+		return m.openGradeCorrection()
+	case "s":
+		m.gradesStatsOpen = !m.gradesStatsOpen
+		if m.gradesStatsOpen {
+			m.setStatus("stats panel opened", false)
+		} else {
+			m.setStatus("stats panel closed", false)
+		}
+	case "e":
+		m.gradesShowEmpty = !m.gradesShowEmpty
+		m.clampGradeCursors()
+		if m.gradesShowEmpty {
+			m.setStatus("months · all", false)
+		} else {
+			m.setStatus("months · with grades", false)
+		}
+	default:
+		return m, nil
+	}
+	return m, nil
+}
+
+func (m Model) gradeClassName() string {
+	class, ok := m.selectedGradeClass()
+	if !ok {
+		return "—"
+	}
+	return class.Name
+}
+
+func (m Model) openGradeCorrection() (tea.Model, tea.Cmd) {
+	event, ok := m.selectedGradeEvent()
+	if !ok {
+		m.setStatus("no grade selected", false)
+		return m, nil
+	}
+	m.pushHistory()
+	sel := selection{
+		mode:          ModeCorrections,
+		cohortClass:   event.Class,
+		cohortName:    event.Cohort,
+		studentSlug:   event.StudentSlug,
+		studentCohort: event.Cohort,
+	}
+	m.restoreSelection(sel)
+	m.focus = FocusRight
+	m.clampCursors()
+	m.setStatus(fmt.Sprintf("correction · %s/%s · %s", event.Class, event.Cohort, event.StudentName), false)
+	return m, nil
+}
+
 // watchAttemptTest compiles and watches the set taken by the selected student
 // in the tests view.
 func (m Model) watchAttemptTest() (tea.Model, tea.Cmd) {
@@ -324,6 +447,11 @@ func (m Model) handleOverlayKey(key string) (tea.Model, tea.Cmd) {
 	case "esc", "?", "q":
 		m.overlay = nil
 		return m, nil
+	case "l":
+		if strings.HasPrefix(m.overlay.Title, "Legend") {
+			m.overlay = nil
+			return m, nil
+		}
 	case "up", "k":
 		m.overlay.Offset--
 	case "down", "j":
