@@ -50,6 +50,13 @@ type Model struct {
 
 	overlay *Overlay
 	picker  *Picker
+	finder  *Finder
+
+	correctionSort sortState
+	testSort       sortState
+
+	historyBack    []location
+	historyForward []location
 }
 
 type Overlay struct {
@@ -63,19 +70,23 @@ type PickerKind int
 
 const (
 	PickerCompileTest PickerKind = iota
+	PickerSort
 )
 
 type PickerItem struct {
 	Label  string
 	Set    string
 	Source string
+	Sort   SortMode
 }
 
 type Picker struct {
-	Title  string
-	Kind   PickerKind
-	Items  []PickerItem
-	Cursor int
+	Title    string
+	Kind     PickerKind
+	Items    []PickerItem
+	Cursor   int
+	Target   Focus
+	TestName string
 }
 
 type stateLoadedMsg struct {
@@ -169,6 +180,57 @@ func (m Model) currentSelection() selection {
 	return sel
 }
 
+type location struct {
+	selection selection
+	focus     Focus
+}
+
+func (m Model) currentLocation() location {
+	return location{selection: m.currentSelection(), focus: m.focus}
+}
+
+func sameLocation(a, b location) bool {
+	return a.focus == b.focus && a.selection == b.selection
+}
+
+func (m *Model) pushHistory() {
+	current := m.currentLocation()
+	if len(m.historyBack) > 0 && sameLocation(m.historyBack[len(m.historyBack)-1], current) {
+		m.historyForward = nil
+		return
+	}
+	m.historyBack = append(m.historyBack, current)
+	m.historyForward = nil
+}
+
+func (m *Model) applyLocation(loc location) {
+	m.restoreSelection(loc.selection)
+	m.focus = loc.focus
+	m.clampCursors()
+}
+
+func (m *Model) goBackLocation() bool {
+	if len(m.historyBack) == 0 {
+		return false
+	}
+	loc := m.historyBack[len(m.historyBack)-1]
+	m.historyBack = m.historyBack[:len(m.historyBack)-1]
+	m.historyForward = append(m.historyForward, m.currentLocation())
+	m.applyLocation(loc)
+	return true
+}
+
+func (m *Model) goForwardLocation() bool {
+	if len(m.historyForward) == 0 {
+		return false
+	}
+	loc := m.historyForward[len(m.historyForward)-1]
+	m.historyForward = m.historyForward[:len(m.historyForward)-1]
+	m.historyBack = append(m.historyBack, m.currentLocation())
+	m.applyLocation(loc)
+	return true
+}
+
 func (m *Model) restoreSelection(sel selection) {
 	if sel.mode == ModeTests {
 		m.mode = ModeTests
@@ -193,18 +255,19 @@ func (m *Model) restoreSelection(sel selection) {
 }
 
 func (m Model) cohortIndex(class, name string) int {
-	for index, cohort := range m.state.Cohorts {
+	for position, index := range m.cohortOrder() {
+		cohort := m.state.Cohorts[index]
 		if cohort.Class == class && cohort.Name == name {
-			return index
+			return position
 		}
 	}
 	return -1
 }
 
 func (m Model) testIndex(name string) int {
-	for index, test := range m.state.Tests {
-		if test.Name == name {
-			return index
+	for position, index := range m.testOrder() {
+		if m.state.Tests[index].Name == name {
+			return position
 		}
 	}
 	return -1
@@ -215,9 +278,10 @@ func (m Model) studentIndex(slug, cohort string) int {
 	if selected == nil {
 		return -1
 	}
-	for index, student := range selected.Students {
+	for position, index := range m.studentOrder() {
+		student := selected.Students[index]
 		if student.Slug == slug && student.Cohort == cohort {
-			return index
+			return position
 		}
 	}
 	return -1
@@ -228,42 +292,84 @@ func (m Model) attemptIndex(slug, cohort string) int {
 	if selected == nil {
 		return -1
 	}
-	for index, attempt := range selected.Attempts {
+	for position, index := range m.attemptOrder() {
+		attempt := selected.Attempts[index]
 		if attempt.Slug == slug && attempt.Cohort == cohort {
-			return index
+			return position
 		}
 	}
 	return -1
 }
 
-func (m Model) selectedCohort() *materiale.Cohort {
-	if m.mode != ModeCorrections || m.leftCursor < 0 || m.leftCursor >= len(m.state.Cohorts) {
+func (m Model) testByName(name string) *materiale.Test {
+	for index := range m.state.Tests {
+		if m.state.Tests[index].Name == name {
+			return &m.state.Tests[index]
+		}
+	}
+	return nil
+}
+
+func (m Model) cohortAt(position int) *materiale.Cohort {
+	order := m.cohortOrder()
+	if position < 0 || position >= len(order) {
 		return nil
 	}
-	return &m.state.Cohorts[m.leftCursor]
+	return &m.state.Cohorts[order[position]]
+}
+
+func (m Model) testAt(position int) *materiale.Test {
+	order := m.testOrder()
+	if position < 0 || position >= len(order) {
+		return nil
+	}
+	return &m.state.Tests[order[position]]
+}
+
+func (m Model) studentAt(position int) *materiale.Student {
+	cohort := m.selectedCohort()
+	if cohort == nil {
+		return nil
+	}
+	order := m.studentOrder()
+	if position < 0 || position >= len(order) {
+		return nil
+	}
+	return &cohort.Students[order[position]]
+}
+
+func (m Model) attemptAt(position int) *materiale.Attempt {
+	test := m.selectedTest()
+	if test == nil {
+		return nil
+	}
+	order := m.attemptOrder()
+	if position < 0 || position >= len(order) {
+		return nil
+	}
+	return &test.Attempts[order[position]]
+}
+
+func (m Model) selectedCohort() *materiale.Cohort {
+	if m.mode != ModeCorrections {
+		return nil
+	}
+	return m.cohortAt(m.leftCursor)
 }
 
 func (m Model) selectedTest() *materiale.Test {
-	if m.mode != ModeTests || m.leftCursor < 0 || m.leftCursor >= len(m.state.Tests) {
+	if m.mode != ModeTests {
 		return nil
 	}
-	return &m.state.Tests[m.leftCursor]
+	return m.testAt(m.leftCursor)
 }
 
 func (m Model) selectedStudent() *materiale.Student {
-	cohort := m.selectedCohort()
-	if cohort == nil || m.rightCursor < 0 || m.rightCursor >= len(cohort.Students) {
-		return nil
-	}
-	return &cohort.Students[m.rightCursor]
+	return m.studentAt(m.rightCursor)
 }
 
 func (m Model) selectedAttempt() *materiale.Attempt {
-	test := m.selectedTest()
-	if test == nil || m.rightCursor < 0 || m.rightCursor >= len(test.Attempts) {
-		return nil
-	}
-	return &test.Attempts[m.rightCursor]
+	return m.attemptAt(m.rightCursor)
 }
 
 func (m Model) leftCount() int {
@@ -278,15 +384,10 @@ func (m Model) leftCount() int {
 func (m Model) rightCount() int {
 	switch m.mode {
 	case ModeTests:
-		if test := m.selectedTest(); test != nil {
-			return len(test.Attempts)
-		}
+		return len(m.attemptOrder())
 	default:
-		if cohort := m.selectedCohort(); cohort != nil {
-			return len(cohort.Students)
-		}
+		return len(m.studentOrder())
 	}
-	return 0
 }
 
 func (m *Model) clampCursors() {

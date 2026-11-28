@@ -90,12 +90,33 @@ used when the corresponding field is empty.
 |---|---|
 | `↑/↓`, `j/k` | move |
 | `tab` | switch pane |
+| `/` | fuzzy find entries in the focused pane |
+| `,` | choose how to sort the focused list |
+| `ctrl+o` | go back to the previous view/location |
+| `ctrl+i` | go forward (also `ctrl+n`; most terminals send `ctrl+i` as `tab`) |
 | `1` / `2` | corrections / tests |
 | `r` | reload the snapshot |
-| `g` | prefix: `g t` shell, `g x` explorer, `g g` top |
+| `g` | prefix: `g s` shell, `g x` explorer, `g t` tests, `g g` top |
 | `?` | keybindings for the current context |
 | `q` / `ctrl+c` | quit |
 | `esc` | close overlay / cancel `g` |
+
+### Sorting and finding
+
+Press `,` to list the sort methods available for the focused list. Pick one
+with `↑/↓` + `enter`, its number, or its letter:
+
+| key | order |
+|---|---|
+| `n` / `N` | name ascending / descending |
+| `d` / `D` | date ascending / descending (corrections left list; other lists have no date in the snapshot) |
+| `g` / `G` | grade ascending / descending (right pane only) |
+
+Press `/` to fuzzy find in the focused pane. Type to filter, move with
+`↑/↓`, and press `enter` to jump to the entry; `esc` cancels.
+
+`ctrl+o` restores the previous view and cursor (including the student/attempt
+under the cursor); `ctrl+i` (or `ctrl+n`) moves forward again after going back.
 
 ### Corrections · left
 
@@ -103,9 +124,10 @@ used when the corresponding field is empty.
 |---|---|
 | `enter` | focus the student list |
 | `s` | compile/watch `stats.typ` and open it in zathura |
-| `t` | tests mode at the manifest test |
+| `t` | compile/watch the manifest test and open it in zathura |
+| `gt` | tests mode at the manifest test |
 | `e` | edit `manifest.json` |
-| `gt` | shell in the cohort directory |
+| `gs` | shell in the cohort directory |
 | `gx` | file manager in the cohort directory |
 
 ### Corrections · right
@@ -114,9 +136,10 @@ used when the corresponding field is empty.
 |---|---|
 | `enter` | compile/watch the correction, open zathura, then nvim on the JSON |
 | `s` | compile/watch `stats.typ` for this cohort |
-| `t` | tests mode at the **effective** test (override-aware) |
+| `t` | compile/watch the **effective** test and open it in zathura |
+| `gt` | tests mode at the **effective** test (override-aware) |
 | `e` | edit the correction JSON |
-| `gt` / `gx` | shell / file manager in the cohort directory |
+| `gs` / `gx` | shell / file manager in the cohort directory |
 
 ### Tests · left
 
@@ -125,17 +148,18 @@ used when the corresponding field is empty.
 | `enter` | focus the student list |
 | `c` | compile/watch the test and open it in zathura; set picker if >1 |
 | `e` | edit the test descriptor |
-| `gt` / `gx` | shell / file manager in the test directory |
+| `gs` / `gx` | shell / file manager in the test directory |
 
 ### Tests · right
 
 | key | action |
 |---|---|
 | `enter` | compile/watch the correction, open zathura, then nvim on the JSON |
+| `t` | compile/watch the test set taken by the selected student |
 | `e` | edit the correction JSON |
-| `gt` / `gx` | shell / file manager in the cohort directory |
+| `gs` / `gx` | shell / file manager in the cohort directory |
 
-The tests view intentionally has no `s` / `t` shortcuts; it has `c` instead.
+The tests left pane intentionally has no `s` / `t` shortcuts; it has `c` instead.
 
 ## What the panes show
 

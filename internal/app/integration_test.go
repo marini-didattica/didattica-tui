@@ -56,11 +56,8 @@ func TestRealMaterialeView(t *testing.T) {
 	// 1d/prova-1-recupero has one student with answers but no correction.
 	m.leftCursor = m.testIndex("1-prova-1b-recupero")
 	m.clampCursors()
-	for index, attempt := range m.selectedTest().Attempts {
-		if attempt.Slug == "malanotti-stefano" {
-			m.rightCursor = index
-			break
-		}
+	if index := m.attemptIndex("malanotti-stefano", "prova-1b-recupero"); index >= 0 {
+		m.rightCursor = index
 	}
 	out = m.View()
 	if os.Getenv("DIDATTICA_TUI_DUMP") != "" {

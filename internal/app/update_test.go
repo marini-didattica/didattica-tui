@@ -19,9 +19,24 @@ func key(value string) tea.KeyMsg {
 		return tea.KeyMsg{Type: tea.KeyEnter}
 	case "esc":
 		return tea.KeyMsg{Type: tea.KeyEsc}
+	case "ctrl+o":
+		return tea.KeyMsg{Type: tea.KeyCtrlO}
+	case "ctrl+i":
+		return tea.KeyMsg{Type: tea.KeyCtrlI}
+	case "ctrl+n":
+		return tea.KeyMsg{Type: tea.KeyCtrlN}
+	case "backspace":
+		return tea.KeyMsg{Type: tea.KeyBackspace}
 	default:
 		return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(value)}
 	}
+}
+
+func press(m Model, values ...string) Model {
+	for _, value := range values {
+		m = update(m, key(value))
+	}
+	return m
 }
 
 func navigationModel() Model {
@@ -59,8 +74,7 @@ func TestEnterFocusesRightPane(t *testing.T) {
 }
 
 func TestLeftGoToTestsUsesManifestTest(t *testing.T) {
-	m := navigationModel()
-	m = update(m, key("t"))
+	m := press(navigationModel(), "g", "t")
 	if m.mode != ModeTests {
 		t.Fatalf("mode = %v, want tests", m.mode)
 	}
@@ -72,7 +86,7 @@ func TestLeftGoToTestsUsesManifestTest(t *testing.T) {
 func TestRightGoToTestsUsesEffectiveTest(t *testing.T) {
 	m := navigationModel()
 	m.focus = FocusRight
-	m = update(m, key("t"))
+	m = press(m, "g", "t")
 	if m.mode != ModeTests {
 		t.Fatalf("mode = %v, want tests", m.mode)
 	}
@@ -87,19 +101,61 @@ func TestRightGoToTestsUsesEffectiveTest(t *testing.T) {
 	}
 }
 
-func TestGPrefixDoesNotTriggerGoToTests(t *testing.T) {
+func TestRightWatchTestUsesEffectiveTest(t *testing.T) {
+	m := navigationModel()
+	m.focus = FocusRight
+	if test := m.testByName("2-prova-1-recupero"); test != nil {
+		test.Sets[0].Source = "// test source"
+	}
+	next, cmd := m.Update(key("t"))
+	m = next.(Model)
+	if cmd == nil {
+		t.Fatalf("expected a compile/watch command, status = %q", m.status)
+	}
+	if !strings.Contains(m.status, "compiling test") {
+		t.Fatalf("status = %q", m.status)
+	}
+}
+
+func TestTestsRightWatchUsesAttemptSet(t *testing.T) {
+	m := navigationModel()
+	m.mode = ModeTests
+	m.focus = FocusRight
+	m.leftCursor = m.testIndex("2-prova-1-recupero")
+	m.clampCursors()
+
+	test := m.selectedTest()
+	if test == nil || len(test.Sets) != 1 {
+		t.Fatalf("unexpected test: %+v", test)
+	}
+	test.Sets[0].Source = "// default"
+	test.Sets = append(test.Sets, materiale.Set{Name: "bes", Source: "// bes"})
+	attempt := m.selectedAttempt()
+	if attempt == nil {
+		t.Fatal("expected an attempt")
+	}
+	attempt.Set = strptr("bes")
+
+	next, cmd := m.Update(key("t"))
+	m = next.(Model)
+	if cmd == nil {
+		t.Fatalf("expected a compile/watch command, status = %q", m.status)
+	}
+	if !strings.Contains(m.status, "bes") {
+		t.Fatalf("status = %q, want the student's set", m.status)
+	}
+}
+
+func TestGPrefixShell(t *testing.T) {
 	m := navigationModel()
 	m = update(m, key("g"))
 	if !m.pendingG {
 		t.Fatal("expected pending g")
 	}
-	next, cmd := m.Update(key("t"))
+	next, cmd := m.Update(key("s"))
 	m = next.(Model)
 	if m.pendingG {
 		t.Fatal("pending g should reset")
-	}
-	if m.mode != ModeCorrections {
-		t.Fatalf("mode = %v, gt must not switch to tests", m.mode)
 	}
 	if cmd == nil {
 		t.Fatal("expected a shell command")
@@ -142,5 +198,129 @@ func TestAnswerOnlyStudentCannotOpenCorrection(t *testing.T) {
 	m = update(m, key("enter"))
 	if !strings.Contains(m.status, "no correction") {
 		t.Fatalf("status = %q", m.status)
+	}
+}
+
+func TestSortMenuAppliesAndKeepsSelection(t *testing.T) {
+	m := navigationModel()
+	m.mode = ModeTests
+	m.focus = FocusLeft
+	if got := m.selectedTest(); got == nil || got.Name != "2-prova-1" {
+		t.Fatalf("initial test = %+v", got)
+	}
+
+	m = update(m, key(","))
+	if m.picker == nil || m.picker.Kind != PickerSort {
+		t.Fatal("expected the sort menu")
+	}
+	for _, item := range m.picker.Items {
+		if item.Sort == SortGradeAsc || item.Sort == SortGradeDesc {
+			t.Fatal("grade sorting must not be offered on the left pane")
+		}
+	}
+
+	m = update(m, key("N"))
+	if m.picker != nil {
+		t.Fatal("sort menu should close after choosing")
+	}
+	if got := m.sortFor(FocusLeft); got != SortNameDesc {
+		t.Fatalf("sort = %v, want name descending", got)
+	}
+	if got := m.selectedTest(); got == nil || got.Name != "2-prova-1" {
+		t.Fatalf("selection changed to %+v", got)
+	}
+	if m.leftCursor != 1 {
+		t.Fatalf("leftCursor = %d, want 1", m.leftCursor)
+	}
+}
+
+func TestGradeSortOnlyOnRightPane(t *testing.T) {
+	m := navigationModel()
+	m.focus = FocusRight
+	m = update(m, key(","))
+	if m.picker == nil || m.picker.Kind != PickerSort {
+		t.Fatal("expected the sort menu")
+	}
+	found := false
+	for _, item := range m.picker.Items {
+		if item.Sort == SortGradeDesc {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("grade sorting should be offered on the right pane")
+	}
+}
+
+func TestFinderJumpsToFuzzyMatch(t *testing.T) {
+	m := navigationModel()
+	m.mode = ModeTests
+	m.focus = FocusLeft
+	m = update(m, key("/"))
+	if m.finder == nil {
+		t.Fatal("expected the finder")
+	}
+	m = press(m, "r", "e", "c", "u", "p", "e", "r", "o")
+	if len(m.finder.Matches) != 1 {
+		t.Fatalf("matches = %v, want one", m.finder.Matches)
+	}
+	m = update(m, key("enter"))
+	if m.finder != nil {
+		t.Fatal("finder should close after jumping")
+	}
+	if got := m.selectedTest(); got == nil || got.Name != "2-prova-1-recupero" {
+		t.Fatalf("selected test = %+v", got)
+	}
+}
+
+func TestFinderAcceptsQAsText(t *testing.T) {
+	m := navigationModel()
+	m.mode = ModeTests
+	m.focus = FocusLeft
+	m = update(m, key("/"))
+	m = update(m, key("q"))
+	if m.finder == nil {
+		t.Fatal("q must be typed into the finder, not close it")
+	}
+	if m.finder.Query != "q" {
+		t.Fatalf("query = %q, want q", m.finder.Query)
+	}
+}
+
+func TestHistoryRestoresViewAndCursor(t *testing.T) {
+	m := navigationModel()
+	m.focus = FocusRight
+	m.rightCursor = 0
+	cohort := m.selectedCohort()
+	student := m.selectedStudent()
+	if cohort == nil || student == nil {
+		t.Fatal("expected a selected cohort and student")
+	}
+
+	m = press(m, "g", "t")
+	if m.mode != ModeTests {
+		t.Fatalf("mode = %v, want tests", m.mode)
+	}
+
+	m = update(m, key("ctrl+o"))
+	if m.mode != ModeCorrections {
+		t.Fatalf("mode = %v, want corrections", m.mode)
+	}
+	if m.focus != FocusRight {
+		t.Fatalf("focus = %v, want right", m.focus)
+	}
+	if got := m.selectedCohort(); got == nil || got.Class != cohort.Class || got.Name != cohort.Name {
+		t.Fatalf("cohort = %+v, want %+v", got, cohort)
+	}
+	if got := m.selectedStudent(); got == nil || got.Slug != student.Slug || got.Cohort != student.Cohort {
+		t.Fatalf("student = %+v, want %+v", got, student)
+	}
+
+	m = update(m, key("ctrl+n"))
+	if m.mode != ModeTests {
+		t.Fatalf("mode = %v, want tests after forward", m.mode)
+	}
+	if m.focus != FocusRight {
+		t.Fatalf("focus = %v, want right after forward", m.focus)
 	}
 }

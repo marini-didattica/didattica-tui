@@ -18,15 +18,19 @@ type keySection struct {
 }
 
 func (m Model) contextName() string {
+	return m.contextNameFor(m.focus)
+}
+
+func (m Model) contextNameFor(focus Focus) string {
 	mode := "corrections"
 	if m.mode == ModeTests {
 		mode = "tests"
 	}
-	focus := "left"
-	if m.focus == FocusRight {
-		focus = "right"
+	side := "left"
+	if focus == FocusRight {
+		side = "right"
 	}
-	return mode + " · " + focus
+	return mode + " · " + side
 }
 
 func (m Model) helpOverlay() *Overlay {
@@ -35,9 +39,13 @@ func (m Model) helpOverlay() *Overlay {
 		hints: []keyHint{
 			{"↑/↓ j/k", "move the cursor"},
 			{"tab", "switch pane"},
+			{"/", "fuzzy find in the focused pane"},
+			{",", "sort the focused list"},
+			{"ctrl+o", "go back to the previous view/location"},
+			{"ctrl+i", "go forward (ctrl+n also works; most terminals send ctrl+i as tab)"},
 			{"1 / 2", "corrections / tests"},
 			{"r", "reload the snapshot"},
-			{"g", "prefix: t shell · x files · g top"},
+			{"g", "prefix: s shell · x files · t tests · g top"},
 			{"?", "toggle this help"},
 			{"q / ctrl+c", "quit"},
 			{"esc", "close overlay / cancel g"},
@@ -49,9 +57,10 @@ func (m Model) helpOverlay() *Overlay {
 		hints: []keyHint{
 			{"enter", "focus the student list"},
 			{"s", "compile/watch stats.typ + zathura"},
-			{"t", "tests mode at the manifest test"},
+			{"t", "compile/watch the manifest test + zathura"},
+			{"gt", "tests mode at the manifest test"},
 			{"e", "edit manifest.json"},
-			{"gt", "shell in the cohort directory"},
+			{"gs", "shell in the cohort directory"},
 			{"gx", "file manager in the cohort directory"},
 		},
 	}
@@ -61,9 +70,10 @@ func (m Model) helpOverlay() *Overlay {
 		hints: []keyHint{
 			{"enter", "compile/watch correction + zathura + nvim JSON"},
 			{"s", "compile/watch stats.typ for this cohort"},
-			{"t", "tests mode at the effective test (override-aware)"},
+			{"t", "compile/watch the effective test + zathura"},
+			{"gt", "tests mode at the effective test (override-aware)"},
 			{"e", "edit correction.json"},
-			{"gt", "shell in the cohort directory"},
+			{"gs", "shell in the cohort directory"},
 			{"gx", "file manager in the cohort directory"},
 		},
 	}
@@ -74,7 +84,7 @@ func (m Model) helpOverlay() *Overlay {
 			{"enter", "focus the student list"},
 			{"c", "compile/watch the test (set picker when >1)"},
 			{"e", "edit the test descriptor"},
-			{"gt", "shell in the test directory"},
+			{"gs", "shell in the test directory"},
 			{"gx", "file manager in the test directory"},
 		},
 	}
@@ -83,8 +93,9 @@ func (m Model) helpOverlay() *Overlay {
 		title: "Tests · right",
 		hints: []keyHint{
 			{"enter", "compile/watch correction + zathura + nvim JSON"},
+			{"t", "compile/watch the test set taken by this student"},
 			{"e", "edit correction.json"},
-			{"gt", "shell in the cohort directory"},
+			{"gs", "shell in the cohort directory"},
 			{"gx", "file manager in the cohort directory"},
 		},
 	}
@@ -147,8 +158,12 @@ func (m Model) pickerOverlay() *Overlay {
 	if m.picker == nil {
 		return nil
 	}
+	instruction := "↑/↓ choose · enter confirm · esc cancel"
+	if m.picker.Kind == PickerSort {
+		instruction = "↑/↓ or number/letter · enter confirm · esc cancel"
+	}
 	lines := []string{
-		ui.DimStyle.Render("↑/↓ choose · enter confirm · esc cancel"),
+		ui.DimStyle.Render(instruction),
 		"",
 	}
 	for index, item := range m.picker.Items {

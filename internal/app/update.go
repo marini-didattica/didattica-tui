@@ -6,6 +6,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"didattica-tui/internal/materiale"
 	"didattica-tui/internal/runner"
 	"didattica-tui/internal/ui"
 )
@@ -103,14 +104,19 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if m.picker != nil {
 		return m.handlePickerKey(key)
 	}
+	if m.finder != nil {
+		return m.handleFinderKey(key)
+	}
 
 	if m.pendingG {
 		m.pendingG = false
 		switch key {
-		case "t":
+		case "s":
 			return m.goShell()
 		case "x":
 			return m.goExplorer()
+		case "t":
+			return m.goToTest()
 		case "g":
 			m.leftCursor = 0
 			m.rightCursor = 0
@@ -128,7 +134,27 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "?":
 		m.overlay = m.helpOverlay()
 		return m, nil
+	case "/":
+		m.openFinder()
+		return m, nil
+	case ",":
+		return m.openSortMenu()
+	case "ctrl+o", "ctrl+p":
+		if m.goBackLocation() {
+			m.setStatus("back", false)
+		} else {
+			m.setStatus("no previous location", false)
+		}
+		return m, nil
+	case "ctrl+i", "ctrl+n":
+		if m.goForwardLocation() {
+			m.setStatus("forward", false)
+		} else {
+			m.setStatus("no next location", false)
+		}
+		return m, nil
 	case "tab":
+		m.pushHistory()
 		if m.focus == FocusLeft {
 			m.focus = FocusRight
 		} else {
@@ -136,6 +162,7 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case "shift+tab":
+		m.pushHistory()
 		if m.focus == FocusLeft {
 			m.focus = FocusRight
 		} else {
@@ -143,6 +170,7 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case "1":
+		m.pushHistory()
 		m.mode = ModeCorrections
 		m.focus = FocusLeft
 		m.leftCursor = 0
@@ -151,6 +179,7 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.setStatus("corrections", false)
 		return m, nil
 	case "2":
+		m.pushHistory()
 		m.mode = ModeTests
 		m.focus = FocusLeft
 		m.leftCursor = 0
@@ -163,7 +192,7 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, m.reloadCmd()
 	case "g":
 		m.pendingG = true
-		m.setStatus("g…  t shell · x files · g top · esc cancel", false)
+		m.setStatus("g…  s shell · x files · t tests · g top · esc cancel", false)
 		return m, nil
 	case "esc":
 		m.pendingG = false
@@ -223,6 +252,7 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				m.setStatus("no students in the right pane", false)
 				return m, nil
 			}
+			m.pushHistory()
 			m.focus = FocusRight
 			return m, nil
 		}
@@ -244,7 +274,7 @@ func (m Model) handleCorrectionsKey(key string) (tea.Model, tea.Cmd) {
 	case "s":
 		return m.openStats()
 	case "t":
-		return m.gotoTestFromCorrection(m.focus == FocusRight)
+		return m.watchCurrentTest()
 	case "e":
 		if m.focus == FocusLeft {
 			return m.editManifest()
@@ -258,6 +288,10 @@ func (m Model) handleTestsKey(key string) (tea.Model, tea.Cmd) {
 	switch key {
 	case "c":
 		return m.compileSelectedTest()
+	case "t":
+		if m.focus == FocusRight {
+			return m.watchAttemptTest()
+		}
 	case "e":
 		if m.focus == FocusLeft {
 			return m.editTestDescriptor()
@@ -265,6 +299,22 @@ func (m Model) handleTestsKey(key string) (tea.Model, tea.Cmd) {
 		return m.editCorrection()
 	}
 	return m, nil
+}
+
+// watchAttemptTest compiles and watches the set taken by the selected student
+// in the tests view.
+func (m Model) watchAttemptTest() (tea.Model, tea.Cmd) {
+	test := m.selectedTest()
+	if test == nil {
+		m.setStatus("no test selected", false)
+		return m, nil
+	}
+	attempt := m.selectedAttempt()
+	if attempt == nil {
+		m.setStatus("no student selected", false)
+		return m, nil
+	}
+	return m.openTestPicker(*test, pointerString(attempt.Set))
 }
 
 func (m Model) handleOverlayKey(key string) (tea.Model, tea.Cmd) {
@@ -319,6 +369,9 @@ func (m *Model) clampOverlayOffset() {
 }
 
 func (m Model) handlePickerKey(key string) (tea.Model, tea.Cmd) {
+	if m.picker == nil {
+		return m, nil
+	}
 	switch key {
 	case "ctrl+c":
 		return m, tea.Quit
@@ -330,23 +383,14 @@ func (m Model) handlePickerKey(key string) (tea.Model, tea.Cmd) {
 	case "down", "j":
 		m.picker.Cursor++
 	case "enter":
-		if m.picker == nil || len(m.picker.Items) == 0 {
-			m.picker = nil
-			return m, nil
-		}
-		item := m.picker.Items[m.picker.Cursor]
-		kind := m.picker.Kind
-		m.picker = nil
-		if kind == PickerCompileTest {
-			test := m.selectedTest()
-			if test == nil {
-				m.setStatus("no test selected", true)
-				return m, nil
-			}
-			return m.prepareTest(test.Name, test.DescriptorPath, item.Set, item.Source)
-		}
-		return m, nil
+		return m.confirmPicker()
 	default:
+		if m.picker.Kind == PickerSort {
+			if index, ok := sortPickerIndex(m.picker, key); ok {
+				m.picker.Cursor = index
+				return m.confirmPicker()
+			}
+		}
 		return m, nil
 	}
 
@@ -356,6 +400,158 @@ func (m Model) handlePickerKey(key string) (tea.Model, tea.Cmd) {
 	if m.picker.Cursor >= len(m.picker.Items) {
 		m.picker.Cursor = len(m.picker.Items) - 1
 	}
+	return m, nil
+}
+
+func sortPickerIndex(picker *Picker, key string) (int, bool) {
+	runes := []rune(key)
+	if len(runes) == 1 && runes[0] >= '1' && runes[0] <= '9' {
+		index := int(runes[0] - '1')
+		if index < len(picker.Items) {
+			return index, true
+		}
+		return 0, false
+	}
+	for index, item := range picker.Items {
+		if sortModeKey(item.Sort) == key {
+			return index, true
+		}
+	}
+	return 0, false
+}
+
+func (m Model) confirmPicker() (tea.Model, tea.Cmd) {
+	picker := m.picker
+	if picker == nil || len(picker.Items) == 0 {
+		m.picker = nil
+		return m, nil
+	}
+	if picker.Cursor < 0 {
+		picker.Cursor = 0
+	}
+	if picker.Cursor >= len(picker.Items) {
+		picker.Cursor = len(picker.Items) - 1
+	}
+	item := picker.Items[picker.Cursor]
+	m.picker = nil
+
+	switch picker.Kind {
+	case PickerSort:
+		return m.applySort(picker.Target, item.Sort)
+	case PickerCompileTest:
+		test := m.testByName(picker.TestName)
+		if test == nil {
+			m.setStatus("no test selected", true)
+			return m, nil
+		}
+		return m.prepareTest(test.Name, test.DescriptorPath, item.Set, item.Source)
+	}
+	return m, nil
+}
+
+func (m Model) handleFinderKey(key string) (tea.Model, tea.Cmd) {
+	if m.finder == nil {
+		return m, nil
+	}
+	switch key {
+	case "ctrl+c":
+		return m, tea.Quit
+	case "esc":
+		m.finder = nil
+		m.setStatus("", false)
+		return m, nil
+	case "enter":
+		return m.confirmFinder()
+	case "backspace", "ctrl+h":
+		runes := []rune(m.finder.Query)
+		if len(runes) > 0 {
+			m.finder.Query = string(runes[:len(runes)-1])
+			m.refreshFinder(false)
+		}
+		return m, nil
+	case "ctrl+u":
+		m.finder.Query = ""
+		m.refreshFinder(false)
+		return m, nil
+	case "up", "ctrl+p":
+		m.finder.Cursor--
+	case "down", "ctrl+n":
+		m.finder.Cursor++
+	default:
+		runes := []rune(key)
+		if len(runes) == 1 && runes[0] >= ' ' && runes[0] != 0x7f {
+			m.finder.Query += key
+			m.refreshFinder(false)
+		}
+		return m, nil
+	}
+	m.clampFinderCursor()
+	return m, nil
+}
+
+func (m Model) confirmFinder() (tea.Model, tea.Cmd) {
+	if m.finder == nil {
+		return m, nil
+	}
+	if len(m.finder.Matches) == 0 {
+		m.setStatus("no matches", false)
+		return m, nil
+	}
+	target := m.finder.Target
+	position := m.finder.Matches[m.finder.Cursor]
+	label := m.finderLabel(target, position)
+	m.pushHistory()
+	m.finder = nil
+	m.focus = target
+	if target == FocusLeft {
+		m.leftCursor = position
+		m.rightCursor = 0
+	} else {
+		m.rightCursor = position
+	}
+	m.clampCursors()
+	m.setStatus("jump · "+label, false)
+	return m, nil
+}
+
+func (m Model) openSortMenu() (tea.Model, tea.Cmd) {
+	options := m.sortOptions()
+	if len(options) == 0 {
+		m.setStatus("nothing to sort", false)
+		return m, nil
+	}
+	current := m.sortFor(m.focus)
+	items := make([]PickerItem, 0, len(options))
+	cursor := 0
+	for index, option := range options {
+		items = append(items, PickerItem{
+			Label: fmt.Sprintf("%d  %s  %s", index+1, option.Key, option.Label),
+			Sort:  option.Mode,
+		})
+		if option.Mode == current {
+			cursor = index
+		}
+	}
+	m.picker = &Picker{
+		Title:  "Sort " + m.contextName(),
+		Kind:   PickerSort,
+		Items:  items,
+		Cursor: cursor,
+		Target: m.focus,
+	}
+	return m, nil
+}
+
+func (m Model) applySort(target Focus, mode SortMode) (tea.Model, tea.Cmd) {
+	previous := m.currentSelection()
+	m.setSortFor(target, mode)
+	m.restoreSelection(previous)
+	m.focus = target
+	m.clampCursors()
+	m.setStatus(
+		fmt.Sprintf("sort · %s · %s", m.contextNameFor(target), sortModeLabel(mode)),
+		false,
+	)
 	return m, nil
 }
 
@@ -426,6 +622,10 @@ func (m Model) compileSelectedTest() (tea.Model, tea.Cmd) {
 		m.setStatus("no test selected", false)
 		return m, nil
 	}
+	return m.openTestPicker(*test, "")
+}
+
+func (m Model) openTestPicker(test materiale.Test, preferredSet string) (tea.Model, tea.Cmd) {
 	if len(test.Sets) == 0 {
 		m.overlay = m.errorOverlay(
 			"Cannot compile test",
@@ -436,6 +636,18 @@ func (m Model) compileSelectedTest() (tea.Model, tea.Cmd) {
 	}
 	if len(test.Sets) == 1 {
 		set := test.Sets[0]
+		return m.prepareTest(test.Name, test.DescriptorPath, set.Name, set.Source)
+	}
+
+	cursor := 0
+	for index, set := range test.Sets {
+		if set.Name == preferredSet {
+			cursor = index
+			break
+		}
+	}
+	if preferredSet != "" && test.Sets[cursor].Name == preferredSet {
+		set := test.Sets[cursor]
 		return m.prepareTest(test.Name, test.DescriptorPath, set.Name, set.Source)
 	}
 
@@ -453,12 +665,43 @@ func (m Model) compileSelectedTest() (tea.Model, tea.Cmd) {
 		})
 	}
 	m.picker = &Picker{
-		Title:  "Compile " + test.Name + " — choose a set",
-		Kind:   PickerCompileTest,
-		Items:  items,
-		Cursor: 0,
+		Title:    "Compile " + test.Name + " — choose a set",
+		Kind:     PickerCompileTest,
+		Items:    items,
+		Cursor:   cursor,
+		TestName: test.Name,
 	}
 	return m, nil
+}
+
+// watchCurrentTest compiles and watches the test that belongs to the current
+// correction context. On the right pane it follows the student's effective test.
+func (m Model) watchCurrentTest() (tea.Model, tea.Cmd) {
+	cohort := m.selectedCohort()
+	if cohort == nil {
+		m.setStatus("no cohort selected", false)
+		return m, nil
+	}
+	name := pointerString(cohort.TestName)
+	preferredSet := ""
+	if m.focus == FocusRight {
+		if student := m.selectedStudent(); student != nil {
+			if student.EffectiveTest != nil {
+				name = *student.EffectiveTest
+			}
+			preferredSet = pointerString(student.Set)
+		}
+	}
+	if name == "" {
+		m.setStatus("no test for this cohort", true)
+		return m, nil
+	}
+	test := m.testByName(name)
+	if test == nil {
+		m.setStatus("test not found: "+name, true)
+		return m, nil
+	}
+	return m.openTestPicker(*test, preferredSet)
 }
 
 func (m Model) prepareTest(testName, descriptorPath, setName, source string) (tea.Model, tea.Cmd) {
@@ -472,7 +715,7 @@ func (m Model) prepareTest(testName, descriptorPath, setName, source string) (te
 	}
 	key := fmt.Sprintf("tests/%s/%s", testName, setName)
 	label := "test · " + testName + " · " + setName
-	m.setStatus("compiling test…", false)
+	m.setStatus("compiling test · "+testName+" · "+setName+"…", false)
 	return m, m.prepareCmd(
 		prepareKindTest,
 		key,
@@ -500,6 +743,14 @@ func (m Model) prepareCmd(
 	}
 }
 
+func (m Model) goToTest() (tea.Model, tea.Cmd) {
+	if m.mode == ModeTests {
+		m.setStatus("already in tests", false)
+		return m, nil
+	}
+	return m.gotoTestFromCorrection(m.focus == FocusRight)
+}
+
 func (m Model) gotoTestFromCorrection(useEffective bool) (tea.Model, tea.Cmd) {
 	cohort := m.selectedCohort()
 	if cohort == nil {
@@ -525,6 +776,7 @@ func (m Model) gotoTestFromCorrection(useEffective bool) (tea.Model, tea.Cmd) {
 	}
 
 	student := m.selectedStudent()
+	m.pushHistory()
 	m.mode = ModeTests
 	m.focus = FocusLeft
 	m.leftCursor = index

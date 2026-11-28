@@ -63,7 +63,7 @@ func (m Model) View() string {
 		body = lipgloss.JoinHorizontal(lipgloss.Top, left, " ", right)
 	}
 
-	if m.overlay != nil || m.picker != nil {
+	if m.overlay != nil || m.picker != nil || m.finder != nil {
 		body = m.renderModal(m.width, bodyHeight)
 	}
 
@@ -113,7 +113,7 @@ func (m Model) footerView() string {
 
 	statusLine := ui.Spread(
 		statusStyle.Render(ui.Truncate(status, m.width-24)),
-		ui.DimStyle.Render("r reload · ? help"),
+		ui.DimStyle.Render("r reload · ctrl+o/i history · ? help"),
 		m.width,
 	)
 
@@ -125,19 +125,19 @@ func (m Model) footerView() string {
 
 func (m Model) hintLine() string {
 	if m.pendingG {
-		return "g…  t shell · x files · g top · esc cancel"
+		return "g…  s shell · x files · t tests · g top · esc cancel"
 	}
 	switch m.mode {
 	case ModeTests:
 		if m.focus == FocusLeft {
-			return "↑↓ move · ⇥ focus · c compile · e test json · gt shell · gx files · ? help · q quit"
+			return "↑↓ · ⇥ focus · / find · , sort · c compile · e test json · gs shell · gx files · ? help · q quit"
 		}
-		return "↑↓ move · ⇥ focus · ⏎ open correction · e json · gt shell · gx files · ? help · q quit"
+		return "↑↓ · ⇥ focus · / find · , sort · ⏎ open correction · t watch set · e json · gs shell · gx files · ? help · q quit"
 	default:
 		if m.focus == FocusLeft {
-			return "↑↓ move · ⇥ focus · s stats · t test · e manifest · gt shell · gx files · ? help · q quit"
+			return "↑↓ · ⇥ focus · / find · , sort · s stats · t watch · gt tests · e manifest · ? help · q quit"
 		}
-		return "↑↓ move · ⇥ focus · ⏎ open · s stats · t test · e json · gt shell · gx files · ? help · q quit"
+		return "↑↓ · ⇥ focus · / find · , sort · ⏎ open · s stats · t watch · gt tests · e json · ? help · q quit"
 	}
 }
 
@@ -206,9 +206,10 @@ func (m Model) leftItems() []viewItem {
 }
 
 func (m Model) cohortItems() []viewItem {
-	items := make([]viewItem, 0, len(m.state.Cohorts))
-	for index, cohort := range m.state.Cohorts {
-		items = append(items, m.cohortItem(cohort, index == m.leftCursor))
+	order := m.cohortOrder()
+	items := make([]viewItem, 0, len(order))
+	for position, index := range order {
+		items = append(items, m.cohortItem(m.state.Cohorts[index], position == m.leftCursor))
 	}
 	if len(items) == 0 {
 		items = append(items, viewItem{lines: []string{ui.DimStyle.Render("No cohorts")}})
@@ -217,9 +218,10 @@ func (m Model) cohortItems() []viewItem {
 }
 
 func (m Model) testItems() []viewItem {
-	items := make([]viewItem, 0, len(m.state.Tests))
-	for index, test := range m.state.Tests {
-		items = append(items, m.testItem(test, index == m.leftCursor))
+	order := m.testOrder()
+	items := make([]viewItem, 0, len(order))
+	for position, index := range order {
+		items = append(items, m.testItem(m.state.Tests[index], position == m.leftCursor))
 	}
 	if len(items) == 0 {
 		items = append(items, viewItem{lines: []string{ui.DimStyle.Render("No tests")}})
@@ -349,24 +351,21 @@ func (m Model) studentItems() []viewItem {
 		lines: []string{ui.Section.Render(fmt.Sprintf("CORREZIONI (%d)", corrections))},
 	}}
 
-	cursor := 0
-	for _, student := range cohort.Students {
-		if !student.HasCorrection {
-			continue
+	order := m.studentOrder()
+	addedAnswersHeader := false
+	for position, index := range order {
+		if position == corrections {
+			items = append(items, viewItem{
+				lines: []string{ui.Section.Render(fmt.Sprintf("SENZA CORREZIONE (%d)", answersOnly))},
+			})
+			addedAnswersHeader = true
 		}
-		items = append(items, m.studentItem(student, cursor == m.rightCursor))
-		cursor++
+		items = append(items, m.studentItem(cohort.Students[index], position == m.rightCursor))
 	}
-
-	items = append(items, viewItem{
-		lines: []string{ui.Section.Render(fmt.Sprintf("SENZA CORREZIONE (%d)", answersOnly))},
-	})
-	for _, student := range cohort.Students {
-		if student.HasCorrection {
-			continue
-		}
-		items = append(items, m.studentItem(student, cursor == m.rightCursor))
-		cursor++
+	if !addedAnswersHeader {
+		items = append(items, viewItem{
+			lines: []string{ui.Section.Render(fmt.Sprintf("SENZA CORREZIONE (%d)", answersOnly))},
+		})
 	}
 
 	if len(cohort.Students) == 0 {
@@ -422,18 +421,19 @@ func (m Model) attemptItems() []viewItem {
 		}
 	}
 
+	order := m.attemptOrder()
 	items := make([]viewItem, 0, len(test.Attempts)+4)
 	if manifestCount > 0 {
 		items = append(items, viewItem{
 			lines: []string{ui.Section.Render(fmt.Sprintf("TOOK IT · COHORT MANIFEST (%d)", manifestCount))},
 		})
-		items = append(items, m.attemptGroup("manifest", test.Attempts)...)
+		items = append(items, m.attemptGroup("manifest", test.Attempts, order)...)
 	}
 	if overrideCount > 0 {
 		items = append(items, viewItem{
 			lines: []string{ui.Section.Render(fmt.Sprintf("TOOK IT · CORRECTION OVERRIDE (%d)", overrideCount))},
 		})
-		items = append(items, m.attemptGroup("override", test.Attempts)...)
+		items = append(items, m.attemptGroup("override", test.Attempts, order)...)
 	}
 
 	if len(test.Attempts) == 0 {
@@ -443,10 +443,11 @@ func (m Model) attemptItems() []viewItem {
 	return items
 }
 
-func (m Model) attemptGroup(via string, attempts []materiale.Attempt) []viewItem {
+func (m Model) attemptGroup(via string, attempts []materiale.Attempt, order []int) []viewItem {
 	items := make([]viewItem, 0)
 	lastCohort := ""
-	for index, attempt := range attempts {
+	for position, index := range order {
+		attempt := attempts[index]
 		if attempt.Via != via {
 			continue
 		}
@@ -457,7 +458,7 @@ func (m Model) attemptGroup(via string, attempts []materiale.Attempt) []viewItem
 				lines: []string{ui.DimStyle.Render("  " + strings.ToUpper(attempt.Class) + " · " + attempt.Cohort)},
 			})
 		}
-		items = append(items, m.attemptItem(attempt, index == m.rightCursor))
+		items = append(items, m.attemptItem(attempt, position == m.rightCursor))
 	}
 	return items
 }
@@ -667,6 +668,9 @@ func (m Model) renderModal(width, height int) string {
 	overlay := m.overlay
 	if overlay == nil && m.picker != nil {
 		overlay = m.pickerOverlay()
+	}
+	if overlay == nil && m.finder != nil {
+		overlay = m.finderOverlay()
 	}
 	if overlay == nil {
 		return ""
