@@ -2,7 +2,6 @@ package app
 
 import (
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 
@@ -337,61 +336,15 @@ func (m Model) cohortDate(class, cohort string) string {
 	return ""
 }
 
-var italianMonths = map[string]time.Month{
-	"gennaio":   time.January,
-	"febbraio":  time.February,
-	"marzo":     time.March,
-	"aprile":    time.April,
-	"maggio":    time.May,
-	"giugno":    time.June,
-	"luglio":    time.July,
-	"agosto":    time.August,
-	"settembre": time.September,
-	"ottobre":   time.October,
-	"novembre":  time.November,
-	"dicembre":  time.December,
-	"gen":       time.January,
-	"feb":       time.February,
-	"mar":       time.March,
-	"apr":       time.April,
-	"mag":       time.May,
-	"giu":       time.June,
-	"lug":       time.July,
-	"ago":       time.August,
-	"set":       time.September,
-	"ott":       time.October,
-	"nov":       time.November,
-	"dic":       time.December,
-}
-
 func parseDate(value string) (time.Time, bool) {
 	value = strings.TrimSpace(value)
 	if value == "" {
 		return time.Time{}, false
 	}
 
-	for _, layout := range []string{"2006-01-02", "02/01/2006", "2/1/2006"} {
-		if parsed, err := time.Parse(layout, value); err == nil {
-			return parsed, true
-		}
-	}
-
-	fields := strings.Fields(strings.ToLower(value))
-	if len(fields) < 3 {
-		return time.Time{}, false
-	}
-	day, err := strconv.Atoi(fields[0])
+	parsed, err := time.Parse(time.DateOnly, value)
 	if err != nil {
 		return time.Time{}, false
 	}
-	monthName := strings.TrimSuffix(fields[1], ".")
-	month, ok := italianMonths[monthName]
-	if !ok {
-		return time.Time{}, false
-	}
-	year, err := strconv.Atoi(fields[2])
-	if err != nil {
-		return time.Time{}, false
-	}
-	return time.Date(year, month, day, 0, 0, 0, 0, time.UTC), true
+	return parsed, true
 }

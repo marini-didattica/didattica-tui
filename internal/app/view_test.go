@@ -52,7 +52,7 @@ func sampleState() materiale.State {
 			Name:            "prova-1",
 			Dir:             "/tmp/materiale/content/raw/private/admin/corrections/2c/prova-1",
 			Valid:           true,
-			Manifest:        &materiale.Manifest{Test: strptr("2-prova-1"), Date: strptr("29 ottobre 2026"), Publish: true},
+			Manifest:        &materiale.Manifest{Test: strptr("2-prova-1"), Date: strptr("2026-10-29"), Publish: true},
 			AnswerCount:     20,
 			CorrectionCount: 1,
 			ClassSize:       20,

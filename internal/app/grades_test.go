@@ -209,7 +209,7 @@ func TestGradesNavigationKeys(t *testing.T) {
 		Class:        "2c",
 		Name:         "prova-2",
 		Valid:        true,
-		Manifest:     &materiale.Manifest{Date: strptr("2 dicembre 2026")},
+		Manifest:     &materiale.Manifest{Date: strptr("2026-12-02")},
 		TestName:     strptr("2-prova-2"),
 		ManifestPath: "manifest.json",
 		Students: []materiale.Student{
