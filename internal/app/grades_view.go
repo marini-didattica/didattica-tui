@@ -523,18 +523,13 @@ func renderGradeCard(event gradeEvent, colorIndex int, selected, highlighted boo
 	}
 
 	return stripe + bodyStyle.Render(text) +
-		renderGradeMarkers(event, gradeCardWidthFor(event)-gradeCardMinWidth, palette, highlighted)
+		renderGradeMarkers(event, gradeCardWidthFor(event)-gradeCardMinWidth, highlighted)
 }
 
 // renderGradeMarkers appends the optional symbols to the right of the grade
 // base. A leading blank separates them from the box and a trailing blank keeps
 // the card from ending directly on a symbol.
-func renderGradeMarkers(
-	event gradeEvent,
-	width int,
-	palette gradeColorStyle,
-	highlighted bool,
-) string {
+func renderGradeMarkers(event gradeEvent, width int, highlighted bool) string {
 	if width <= 0 {
 		return ""
 	}
@@ -566,7 +561,7 @@ func renderGradeMarkers(
 		case "⊘":
 			style = style.Foreground(ui.Dim).Bold(true)
 		case "↑", "↓":
-			style = style.Foreground(palette.Text).Bold(true)
+			style = style.Foreground(ui.Dim).Bold(true)
 		}
 		result.WriteString(style.Render(marker))
 	}
