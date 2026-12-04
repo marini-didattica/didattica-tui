@@ -544,7 +544,9 @@ func renderGradeMarkers(event gradeEvent, width int, palette gradeColorStyle) st
 
 	var result strings.Builder
 	for _, marker := range markers {
-		style := lipgloss.NewStyle().Background(palette.Background)
+		// Markers sit outside the coloured grade box, so they keep the terminal
+		// background instead of the cohort background.
+		style := lipgloss.NewStyle()
 		switch marker {
 		case "⊘":
 			style = style.Foreground(ui.Dim).Bold(true)
