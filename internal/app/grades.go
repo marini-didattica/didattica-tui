@@ -10,19 +10,24 @@ import (
 )
 
 type gradeEvent struct {
-	Class       string
-	Cohort      string
-	StudentSlug string
-	StudentName string
-	TestName    string
-	Set         string
-	Date        string
-	MonthKey    string
-	MonthLabel  string
-	Grade       float64
-	HasGrade    bool
-	Lode        bool
-	Override    bool
+	Class               string
+	Cohort              string
+	StudentSlug         string
+	StudentName         string
+	TestName            string
+	Set                 string
+	Date                string
+	MonthKey            string
+	MonthLabel          string
+	Grade               float64
+	GradeConverted      float64
+	HasGrade            bool
+	Lode                bool
+	Override            bool
+	CountInStats        bool
+	GradeAdjusted       string
+	GradeOverride       bool
+	GradeOverrideReason string
 }
 
 type gradeStudentData struct {
@@ -195,22 +200,31 @@ func (m Model) gradeData() gradeData {
 			base := attemptGradeBase(attempt, set)
 			grade, hasGrade := normalizeAttemptGrade(attempt, set, base)
 			month := gradeMonthFromDate(cohortInfo.Date)
+			converted := grade
+			if attempt.GradeConverted != nil {
+				converted = *attempt.GradeConverted
+			}
 			event := gradeEvent{
-				Class:       attempt.Class,
-				Cohort:      attempt.Cohort,
-				StudentSlug: attempt.Slug,
-				StudentName: attempt.DisplayName,
-				TestName:    test.Name,
-				Set:         pointerString(attempt.Set),
-				Date:        cohortInfo.Date,
-				MonthKey:    month.Key,
-				MonthLabel:  month.Label,
-				Grade:       grade,
-				HasGrade:    hasGrade,
-				Lode:        attempt.Lode != nil && *attempt.Lode,
+				Class:          attempt.Class,
+				Cohort:         attempt.Cohort,
+				StudentSlug:    attempt.Slug,
+				StudentName:    attempt.DisplayName,
+				TestName:       test.Name,
+				Set:            pointerString(attempt.Set),
+				Date:           cohortInfo.Date,
+				MonthKey:       month.Key,
+				MonthLabel:     month.Label,
+				Grade:          grade,
+				GradeConverted: converted,
+				HasGrade:       hasGrade,
+				Lode:           attempt.Lode != nil && *attempt.Lode,
 				Override: attempt.TestOverride ||
 					attempt.Via == "override" ||
 					(cohortInfo.MainTest != "" && test.Name != cohortInfo.MainTest),
+				CountInStats:        attempt.CountInStats,
+				GradeAdjusted:       pointerString(attempt.GradeAdjusted),
+				GradeOverride:       attempt.GradeOverride,
+				GradeOverrideReason: pointerString(attempt.GradeOverrideReason),
 			}
 
 			builder.months[month.Key] = gradeMonth{
@@ -437,14 +451,13 @@ func normalizeGrade(total *float64, base, minimum, maximum float64) (float64, bo
 }
 
 func normalizeAttemptGrade(attempt *materiale.Attempt, set *materiale.Set, base float64) (float64, bool) {
+	// The snapshot already contains the final grade: it applies the manifest
+	// min/max bounds and any roster override on top of the conversion.
+	if attempt.Grade != nil {
+		return *attempt.Grade, true
+	}
 	minimum, maximum := gradeRange(set)
-	if grade, ok := normalizeGrade(attempt.Total, base, minimum, maximum); ok {
-		return grade, true
-	}
-	if attempt.Grade == nil {
-		return 0, false
-	}
-	return clampGradeRange(*attempt.Grade, minimum, maximum), true
+	return normalizeGrade(attempt.Total, base, minimum, maximum)
 }
 
 func clampGradeRange(value, minimum, maximum float64) float64 {
@@ -461,7 +474,7 @@ func computeGradeStats(events []gradeEvent) gradeStats {
 	values := make([]float64, 0, len(events))
 	stats := gradeStats{}
 	for _, event := range events {
-		if !event.HasGrade {
+		if !event.HasGrade || !event.CountInStats {
 			continue
 		}
 		values = append(values, event.Grade)

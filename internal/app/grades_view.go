@@ -494,7 +494,13 @@ func renderGradeCard(event gradeEvent, colorIndex, width int, selected bool) str
 		bodyStyle = bodyStyle.Bold(true).Reverse(true)
 	}
 	stripe := lipgloss.NewStyle().Background(palette.Background).Render(" ")
-	if event.Override {
+	if !event.CountInStats {
+		stripe = lipgloss.NewStyle().
+			Background(palette.Background).
+			Foreground(ui.Dim).
+			Bold(true).
+			Render("⊘")
+	} else if event.Override {
 		stripe = lipgloss.NewStyle().
 			Background(palette.Background).
 			Foreground(gradeOverrideColor).
@@ -513,6 +519,12 @@ func formatGradeEvent(event gradeEvent) string {
 	text = strings.TrimRight(text, ".")
 	if event.Lode {
 		text += "L"
+	}
+	switch event.GradeAdjusted {
+	case "raised":
+		text += "↑"
+	case "lowered":
+		text += "↓"
 	}
 	return text
 }
@@ -592,7 +604,13 @@ func (m Model) renderGradeSidePanel(class gradeClassData, width, height int) str
 		}
 	}
 	override := lipgloss.NewStyle().Foreground(gradeOverrideColor).Bold(true).Render("▎")
-	lines = append(lines, override+" "+ui.DimStyle.Render("override test"), "")
+	notCounted := lipgloss.NewStyle().Foreground(ui.Dim).Bold(true).Render("⊘")
+	lines = append(lines,
+		override+" "+ui.DimStyle.Render("override test"),
+		notCounted+" "+ui.DimStyle.Render("not counted in stats"),
+		ui.DimStyle.Render("↑ min grade · ↓ max grade"),
+		"",
+	)
 
 	student, ok := m.selectedGradeStudent()
 	if !ok {
@@ -635,8 +653,24 @@ func (m Model) renderGradeSidePanel(class gradeClassData, width, height int) str
 			ui.DimStyle.Render("set "+dash(event.Set)),
 			"Grade      "+formatGradeEvent(event)+"/10",
 		)
+		if event.GradeAdjusted != "" && event.GradeAdjusted != "override" {
+			lines = append(lines, ui.DimStyle.Render(
+				"converted  "+formatGradeStat(event.GradeConverted)+" → "+
+					formatGradeStat(event.Grade),
+			))
+		}
 		if event.Override {
 			lines = append(lines, override+" "+ui.DimStyle.Render("override test"))
+		}
+		if event.GradeOverride {
+			note := "override grade"
+			if event.GradeOverrideReason != "" {
+				note += ": " + event.GradeOverrideReason
+			}
+			lines = append(lines, ui.DimStyle.Render(truncateGradeCells(note, max(1, width-6))))
+		}
+		if !event.CountInStats {
+			lines = append(lines, notCounted+" "+ui.DimStyle.Render("not counted in stats"))
 		}
 	}
 

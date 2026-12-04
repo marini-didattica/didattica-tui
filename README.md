@@ -197,10 +197,14 @@ The tests left pane intentionally has no `s` / `t` shortcuts; it has `c` instead
 The grades view groups attempts by class → student → month. Cards are colored
 by cohort; the right panel shows the cohort/manifest-test legend together with
 the selected student’s stats. A small `▎` stripe marks a student who took an
-override test from `correction.json`.
+override test from `correction.json`; `⊘` marks a correction excluded from the
+statistics by `count-in-stats`.
 Grades use the same linear compression as `calcola-voto`: the raw score is
-mapped from `0..laude-threshold` onto the set’s `grade-min..grade-max`. Honours
-are shown as `10L`.
+mapped from `0..laude-threshold` onto the set’s `grade-min..grade-max`, then the
+manifest `min-grade`/`max-grade` bounds and any roster `grade-override` are
+applied. Honours are shown as `10L`; `↑` and `↓` mark a grade raised or lowered
+by the hard bounds, while the selected-test panel shows the converted grade,
+the override and the override reason.
 
 ## What the panes show
 

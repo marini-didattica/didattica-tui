@@ -45,12 +45,30 @@ func TestNormalizeGrade(t *testing.T) {
 	}
 }
 
+func TestFormatGradeEventMarksAdjustments(t *testing.T) {
+	cases := []struct {
+		event gradeEvent
+		want  string
+	}{
+		{gradeEvent{Grade: 5.5, HasGrade: true}, "5.5"},
+		{gradeEvent{Grade: 4, HasGrade: true, GradeAdjusted: "raised"}, "4↑"},
+		{gradeEvent{Grade: 9, HasGrade: true, GradeAdjusted: "lowered"}, "9↓"},
+		{gradeEvent{Grade: 8, HasGrade: true, GradeAdjusted: "override"}, "8"},
+		{gradeEvent{Grade: 10, HasGrade: true, Lode: true}, "10L"},
+	}
+	for _, test := range cases {
+		if got := formatGradeEvent(test.event); got != test.want {
+			t.Fatalf("formatGradeEvent(%+v) = %q, want %q", test.event, got, test.want)
+		}
+	}
+}
+
 func TestGradeStats(t *testing.T) {
 	events := []gradeEvent{
-		{Grade: 6, HasGrade: true},
-		{Grade: 8, HasGrade: true},
-		{Grade: 5, HasGrade: true},
-		{Grade: 10, HasGrade: true, Lode: true},
+		{Grade: 6, HasGrade: true, CountInStats: true},
+		{Grade: 8, HasGrade: true, CountInStats: true},
+		{Grade: 5, HasGrade: true, CountInStats: true},
+		{Grade: 10, HasGrade: true, Lode: true, CountInStats: true},
 	}
 	stats := computeGradeStats(events)
 	if stats.Count != 4 {
@@ -67,6 +85,17 @@ func TestGradeStats(t *testing.T) {
 	}
 	if stats.Lode != 1 {
 		t.Fatalf("lode = %d", stats.Lode)
+	}
+}
+
+func TestGradeStatsSkipsExcludedCorrections(t *testing.T) {
+	events := []gradeEvent{
+		{Grade: 6, HasGrade: true, CountInStats: true},
+		{Grade: 10, HasGrade: true, CountInStats: false},
+	}
+	stats := computeGradeStats(events)
+	if stats.Count != 1 || stats.Average != 6 {
+		t.Fatalf("stats = %+v, want one counted grade", stats)
 	}
 }
 
