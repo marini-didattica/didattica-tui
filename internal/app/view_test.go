@@ -30,6 +30,7 @@ func sampleState() materiale.State {
 		GradeConverted: f64ptr(5.545),
 		GradeMax:       f64ptr(10),
 		Lode:           boolptr(false),
+		Annotation:     strptr("Da recuperare oralmente"),
 		CountInStats:   true,
 		Overrides: []materiale.Override{{
 			Field:           "test",
@@ -82,6 +83,7 @@ func sampleState() materiale.State {
 				Valid:          true,
 				Via:            "override",
 				TestOverride:   true,
+				Annotation:     strptr("Da recuperare oralmente"),
 				Overrides: []materiale.Override{{
 					Field:           "test",
 					ManifestValue:   "2-prova-1",

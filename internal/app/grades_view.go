@@ -493,6 +493,9 @@ func gradeCardWidthFor(event gradeEvent) int {
 	case "raised", "lowered":
 		markers++
 	}
+	if event.Annotation != "" {
+		markers++
+	}
 	if markers == 0 {
 		return gradeCardMinWidth
 	}
@@ -544,6 +547,9 @@ func renderGradeMarkers(event gradeEvent, width int, highlighted bool) string {
 	case "lowered":
 		markers = append(markers, "↓")
 	}
+	if event.Annotation != "" {
+		markers = append(markers, "!")
+	}
 	for len(markers) < width {
 		markers = append(markers, " ")
 	}
@@ -562,6 +568,8 @@ func renderGradeMarkers(event gradeEvent, width int, highlighted bool) string {
 			style = style.Foreground(ui.Dim).Bold(true)
 		case "↑", "↓":
 			style = style.Foreground(ui.Dim)
+		case "!":
+			style = style.Foreground(ui.Accent).Bold(true)
 		}
 		result.WriteString(style.Render(marker))
 	}
@@ -696,10 +704,12 @@ func (m Model) renderGradeSidePanel(class gradeClassData, width, height int) str
 	}
 	override := lipgloss.NewStyle().Foreground(gradeOverrideColor).Bold(true).Render("▎")
 	notCounted := lipgloss.NewStyle().Foreground(ui.Dim).Bold(true).Render("⊘")
+	annotation := lipgloss.NewStyle().Foreground(ui.Accent).Bold(true).Render("!")
 	lines = append(lines,
 		override+" "+ui.DimStyle.Render("override test"),
 		notCounted+" "+ui.DimStyle.Render("not counted in stats"),
 		ui.DimStyle.Render("↑ min grade · ↓ max grade"),
+		annotation+" "+ui.DimStyle.Render("annotation"),
 		"",
 	)
 
@@ -762,6 +772,12 @@ func (m Model) renderGradeSidePanel(class gradeClassData, width, height int) str
 		}
 		if !event.CountInStats {
 			lines = append(lines, notCounted+" "+ui.DimStyle.Render("not counted in stats"))
+		}
+		if event.Annotation != "" {
+			lines = append(lines, "", ui.Section.Render("ANNOTATION"))
+			for _, line := range ui.Wrap(event.Annotation, max(1, width-6)) {
+				lines = append(lines, ui.Text.Render(line))
+			}
 		}
 	}
 

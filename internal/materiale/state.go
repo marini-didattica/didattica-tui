@@ -68,6 +68,7 @@ type Attempt struct {
 	GradeOverrideReason *string    `json:"gradeOverrideReason"`
 	GradeMax            *float64   `json:"gradeMax"`
 	Lode                *bool      `json:"lode"`
+	Annotation          *string    `json:"annotation"`
 	CountInStats        bool       `json:"countInStats"`
 	Valid               bool       `json:"valid"`
 	Via                 string     `json:"via"`
@@ -138,6 +139,7 @@ type Student struct {
 	GradeOverrideReason *string    `json:"gradeOverrideReason"`
 	GradeMax            *float64   `json:"gradeMax"`
 	Lode                *bool      `json:"lode"`
+	Annotation          *string    `json:"annotation"`
 	CountInStats        bool       `json:"countInStats"`
 	Overrides           []Override `json:"overrides"`
 	CorrectionSource    *string    `json:"correctionSource"`

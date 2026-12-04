@@ -28,6 +28,7 @@ type gradeEvent struct {
 	GradeAdjusted       string
 	GradeOverride       bool
 	GradeOverrideReason string
+	Annotation          string
 }
 
 type gradeStudentData struct {
@@ -225,6 +226,7 @@ func (m Model) gradeData() gradeData {
 				GradeAdjusted:       pointerString(attempt.GradeAdjusted),
 				GradeOverride:       attempt.GradeOverride,
 				GradeOverrideReason: pointerString(attempt.GradeOverrideReason),
+				Annotation:          pointerString(attempt.Annotation),
 			}
 
 			builder.months[month.Key] = gradeMonth{

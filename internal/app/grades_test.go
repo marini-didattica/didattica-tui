@@ -99,6 +99,7 @@ func TestRenderGradeCardUsesVariableWidth(t *testing.T) {
 		{name: "override", event: gradeEvent{Grade: 5.5, HasGrade: true, CountInStats: true, Override: true}, width: gradeCardMinWidth, parts: []string{"▎", "5.5"}},
 		{name: "not counted", event: gradeEvent{Grade: 6, HasGrade: true, CountInStats: false}, width: gradeCardMinWidth + 3, parts: []string{"6", "⊘"}},
 		{name: "raised", event: gradeEvent{Grade: 4, HasGrade: true, CountInStats: true, GradeAdjusted: "raised"}, width: gradeCardMinWidth + 3, parts: []string{"4", "↑"}},
+		{name: "annotation", event: gradeEvent{Grade: 6, HasGrade: true, CountInStats: true, Annotation: "nota"}, width: gradeCardMinWidth + 3, parts: []string{"6", "!"}},
 		{name: "both markers", event: gradeEvent{Grade: 4, HasGrade: true, CountInStats: false, GradeAdjusted: "raised"}, width: gradeCardMinWidth + 4, parts: []string{"4", "⊘", "↑"}},
 	}
 	for _, test := range cases {
@@ -185,6 +186,7 @@ func TestGradesViewRenders(t *testing.T) {
 	for _, expected := range []string{
 		"3 grades", "CLASSES", "Grades · 2c", "STUDENT",
 		"Mezzena Nicolò", "LEGEND", "STUDENT STATS", "Average",
+		"ANNOTATION", "Da recuperare oralmente",
 	} {
 		if !strings.Contains(out, expected) {
 			t.Fatalf("grades view does not contain %q\n%s", expected, out)
