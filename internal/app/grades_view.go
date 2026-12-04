@@ -10,7 +10,12 @@ import (
 )
 
 const (
-	gradeCardWidth          = 5
+	// The left part is [optional override symbol] + a 4-cell grade body, so it
+	// always occupies 5 cells. The right part reserves one cell each for the
+	// not-counted marker, the min/max arrow and a trailing blank.
+	gradeCardBaseWidth      = 5
+	gradeCardMarkerWidth    = 3
+	gradeCardWidth          = gradeCardBaseWidth + gradeCardMarkerWidth
 	gradeCardGap            = 2
 	gradeCohortGap          = 2
 	gradeMonthGap           = 2
@@ -475,13 +480,11 @@ func allocateGradeColumnWidths(total int, columns []gradeMonthColumn) []int {
 }
 
 func renderGradeCard(event gradeEvent, colorIndex, width int, selected bool) string {
-	if width < 4 {
-		width = 4
+	if width < gradeCardBaseWidth {
+		width = gradeCardBaseWidth
 	}
 	palette := gradeColorFor(colorIndex)
-	bodyWidth := width - 1
-	text := formatGradeEvent(event)
-	text = centerGradeText(text, bodyWidth)
+	text := centerGradeText(formatGradeValue(event), gradeCardBaseWidth-1)
 
 	foreground := palette.Text
 	if event.HasGrade && event.Grade < 6 {
@@ -494,23 +497,57 @@ func renderGradeCard(event gradeEvent, colorIndex, width int, selected bool) str
 		bodyStyle = bodyStyle.Bold(true).Reverse(true)
 	}
 	stripe := lipgloss.NewStyle().Background(palette.Background).Render(" ")
-	if !event.CountInStats {
-		stripe = lipgloss.NewStyle().
-			Background(palette.Background).
-			Foreground(ui.Dim).
-			Bold(true).
-			Render("⊘")
-	} else if event.Override {
+	if event.Override {
 		stripe = lipgloss.NewStyle().
 			Background(palette.Background).
 			Foreground(gradeOverrideColor).
 			Bold(true).
 			Render("▎")
 	}
-	return stripe + bodyStyle.Render(text)
+
+	return stripe + bodyStyle.Render(text) +
+		renderGradeMarkers(event, width-gradeCardBaseWidth, palette)
 }
 
-func formatGradeEvent(event gradeEvent) string {
+// renderGradeMarkers draws the optional symbols to the right of the fixed
+// 5-cell grade base. The last reserved cell is always blank so markers never
+// touch the card edge, and every card keeps the same width when markers are
+// absent.
+func renderGradeMarkers(event gradeEvent, width int, palette gradeColorStyle) string {
+	if width <= 0 {
+		return ""
+	}
+	markers := make([]string, width)
+	for index := range markers {
+		markers[index] = " "
+	}
+	if !event.CountInStats {
+		markers[0] = "⊘"
+	}
+	if width > 1 {
+		switch event.GradeAdjusted {
+		case "raised":
+			markers[1] = "↑"
+		case "lowered":
+			markers[1] = "↓"
+		}
+	}
+
+	var result strings.Builder
+	for _, marker := range markers {
+		style := lipgloss.NewStyle().Background(palette.Background)
+		switch marker {
+		case "⊘":
+			style = style.Foreground(ui.Dim).Bold(true)
+		case "↑", "↓":
+			style = style.Foreground(palette.Text).Bold(true)
+		}
+		result.WriteString(style.Render(marker))
+	}
+	return result.String()
+}
+
+func formatGradeValue(event gradeEvent) string {
 	if !event.HasGrade {
 		return "—"
 	}
@@ -519,6 +556,14 @@ func formatGradeEvent(event gradeEvent) string {
 	text = strings.TrimRight(text, ".")
 	if event.Lode {
 		text += "L"
+	}
+	return text
+}
+
+func formatGradeEvent(event gradeEvent) string {
+	text := formatGradeValue(event)
+	if !event.HasGrade {
+		return text
 	}
 	switch event.GradeAdjusted {
 	case "raised":

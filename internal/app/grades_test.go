@@ -88,6 +88,29 @@ func TestGradeStats(t *testing.T) {
 	}
 }
 
+func TestRenderGradeCardKeepsFixedLayout(t *testing.T) {
+	cases := []struct {
+		name  string
+		event gradeEvent
+		parts []string
+	}{
+		{name: "plain", event: gradeEvent{Grade: 5.5, HasGrade: true, CountInStats: true}},
+		{name: "override", event: gradeEvent{Grade: 5.5, HasGrade: true, CountInStats: true, Override: true}, parts: []string{"▎", "5.5"}},
+		{name: "markers", event: gradeEvent{Grade: 4, HasGrade: true, CountInStats: false, GradeAdjusted: "raised"}, parts: []string{"4", "⊘", "↑"}},
+	}
+	for _, test := range cases {
+		card := renderGradeCard(test.event, 0, gradeCardWidth, false)
+		if got := lipgloss.Width(card); got != gradeCardWidth {
+			t.Fatalf("%s card width = %d, want %d", test.name, got, gradeCardWidth)
+		}
+		for _, part := range test.parts {
+			if !strings.Contains(card, part) {
+				t.Fatalf("%s card does not contain %q: %q", test.name, part, card)
+			}
+		}
+	}
+}
+
 func TestGradeStatsSkipsExcludedCorrections(t *testing.T) {
 	events := []gradeEvent{
 		{Grade: 6, HasGrade: true, CountInStats: true},
