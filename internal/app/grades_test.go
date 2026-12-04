@@ -88,26 +88,55 @@ func TestGradeStats(t *testing.T) {
 	}
 }
 
-func TestRenderGradeCardKeepsFixedLayout(t *testing.T) {
+func TestRenderGradeCardUsesVariableWidth(t *testing.T) {
 	cases := []struct {
 		name  string
 		event gradeEvent
+		width int
 		parts []string
 	}{
-		{name: "plain", event: gradeEvent{Grade: 5.5, HasGrade: true, CountInStats: true}},
-		{name: "override", event: gradeEvent{Grade: 5.5, HasGrade: true, CountInStats: true, Override: true}, parts: []string{"▎", "5.5"}},
-		{name: "markers", event: gradeEvent{Grade: 4, HasGrade: true, CountInStats: false, GradeAdjusted: "raised"}, parts: []string{"4", "⊘", "↑"}},
+		{name: "plain", event: gradeEvent{Grade: 5.5, HasGrade: true, CountInStats: true}, width: gradeCardMinWidth},
+		{name: "override", event: gradeEvent{Grade: 5.5, HasGrade: true, CountInStats: true, Override: true}, width: gradeCardMinWidth, parts: []string{"▎", "5.5"}},
+		{name: "not counted", event: gradeEvent{Grade: 6, HasGrade: true, CountInStats: false}, width: gradeCardMinWidth + 2, parts: []string{"6", "⊘"}},
+		{name: "raised", event: gradeEvent{Grade: 4, HasGrade: true, CountInStats: true, GradeAdjusted: "raised"}, width: gradeCardMinWidth + 2, parts: []string{"4", "↑"}},
+		{name: "both markers", event: gradeEvent{Grade: 4, HasGrade: true, CountInStats: false, GradeAdjusted: "raised"}, width: gradeCardMinWidth + 3, parts: []string{"4", "⊘", "↑"}},
 	}
 	for _, test := range cases {
-		card := renderGradeCard(test.event, 0, gradeCardWidth, false)
-		if got := lipgloss.Width(card); got != gradeCardWidth {
-			t.Fatalf("%s card width = %d, want %d", test.name, got, gradeCardWidth)
+		card := renderGradeCard(test.event, 0, false)
+		if got := lipgloss.Width(card); got != test.width {
+			t.Fatalf("%s card width = %d, want %d", test.name, got, test.width)
 		}
 		for _, part := range test.parts {
 			if !strings.Contains(card, part) {
 				t.Fatalf("%s card does not contain %q: %q", test.name, part, card)
 			}
 		}
+	}
+}
+
+func TestGradeMonthLayoutReservesWiderMarkerCards(t *testing.T) {
+	key := gradeCohortKey("2c", "prova-1")
+	month := "2026-10"
+	class := gradeClassData{
+		MonthCohorts: map[string][]gradeMonthCohort{
+			month: {{Key: key, Slots: 1}},
+		},
+		Students: []gradeStudentData{
+			{Events: map[string][]gradeEvent{
+				month: {{Class: "2c", Cohort: "prova-1", Grade: 5, HasGrade: true, CountInStats: true}},
+			}},
+			{Events: map[string][]gradeEvent{
+				month: {{Class: "2c", Cohort: "prova-1", Grade: 4, HasGrade: true, CountInStats: false, GradeAdjusted: "raised"}},
+			}},
+		},
+	}
+
+	columns := gradeMonthCohortLayouts(class, month)
+	if len(columns) != 1 {
+		t.Fatalf("columns = %d, want 1", len(columns))
+	}
+	if columns[0].width != gradeCardMinWidth+3 {
+		t.Fatalf("column width = %d, want %d", columns[0].width, gradeCardMinWidth+3)
 	}
 }
 

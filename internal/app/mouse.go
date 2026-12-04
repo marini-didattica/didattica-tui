@@ -497,24 +497,20 @@ func (m Model) handleGradeCalendarClick(class gradeClassData, width, height, ori
 						subCursor += gradeCohortGap
 					}
 					if subX >= subCursor && subX < subCursor+cohortColumn.width {
-						indexes := make([]int, 0)
-						for eventIndex, event := range events {
-							if gradeCohortKey(event.Class, event.Cohort) == cohortColumn.cohort.Key {
-								indexes = append(indexes, eventIndex)
-							}
-						}
-						cardsWidth := len(indexes)*gradeCardWidth + (len(indexes)-1)*gradeCardGap
+						slots := gradeCardSlots(events, cohortColumn.cohort.Key)
+						cardsWidth := gradeSlotsWidth(slots)
 						leftPad := (cohortColumn.width - cardsWidth) / 2
 						if leftPad < 0 {
 							leftPad = 0
 						}
 						cardX := subX - subCursor - leftPad
-						if cardX >= 0 && cardX < cardsWidth {
-							slot := cardX / (gradeCardWidth + gradeCardGap)
-							offset := cardX % (gradeCardWidth + gradeCardGap)
-							if offset < gradeCardWidth && slot < len(indexes) {
-								cardIndex = indexes[slot]
+						cursor := 0
+						for _, slot := range slots {
+							if cardX >= cursor && cardX < cursor+slot.width {
+								cardIndex = slot.index
+								break
 							}
+							cursor += slot.width + gradeCardGap
 						}
 						break
 					}

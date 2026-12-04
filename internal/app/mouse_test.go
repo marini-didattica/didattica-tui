@@ -55,9 +55,14 @@ func TestMouseSelectsAndOpensGrade(t *testing.T) {
 	}
 	column := layout.columns[0]
 	cohort := column.cohorts[0]
+	events := m.gradeEvents(class.Students[row], column.month.Key)
+	slots := gradeCardSlots(events, cohort.cohort.Key)
+	if len(slots) == 0 {
+		t.Fatal("expected a grade card")
+	}
 	groupLeft := (column.width - column.groupWidth) / 2
-	cardLeft := (cohort.width - gradeCardWidth) / 2
-	x := 2 + layout.nameWidth + gradeNameGap + groupLeft + cardLeft + 2
+	cardLeft := (cohort.width - gradeSlotsWidth(slots)) / 2
+	x := 2 + layout.nameWidth + gradeNameGap + groupLeft + cardLeft + slots[0].width/2
 	y := m.bodyTop() + barHeight + 2 + 2 + (row - layout.rowStart)
 	click := tea.MouseMsg{
 		Action: tea.MouseActionPress,

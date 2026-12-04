@@ -10,12 +10,10 @@ import (
 )
 
 const (
-	// The left part is [optional override symbol] + a 4-cell grade body, so it
-	// always occupies 5 cells. The right part reserves one cell each for the
-	// not-counted marker, the min/max arrow and a trailing blank.
-	gradeCardBaseWidth      = 5
-	gradeCardMarkerWidth    = 3
-	gradeCardWidth          = gradeCardBaseWidth + gradeCardMarkerWidth
+	// A card is [optional override symbol] + a 4-cell grade body, so its base
+	// width is 5. Optional markers are appended on the right, followed by one
+	// trailing blank cell when at least one marker is present.
+	gradeCardMinWidth       = 5
 	gradeCardGap            = 2
 	gradeCohortGap          = 2
 	gradeMonthGap           = 2
@@ -199,11 +197,11 @@ func (m Model) gradeCalendarLayout(class gradeClassData, width, height int) (gra
 
 	layout.nameWidth = m.gradeNameWidth(class, layout.innerWidth)
 	monthAvail := layout.innerWidth - layout.nameWidth - gradeNameGap
-	if monthAvail < gradeCardWidth {
-		monthAvail = gradeCardWidth
+	if monthAvail < gradeCardMinWidth {
+		monthAvail = gradeCardMinWidth
 	}
 
-	layout.columns = gradeMonthColumns(months, class.MonthCohorts, m.gradesMonth, monthAvail)
+	layout.columns = gradeMonthColumns(class, months, m.gradesMonth, monthAvail)
 	widths := allocateGradeColumnWidths(monthAvail, layout.columns)
 	for index := range layout.columns {
 		layout.columns[index].width = widths[index]
@@ -299,17 +297,12 @@ func (m Model) renderGradeCalendar(class gradeClassData, width, height int) stri
 					cell += gradeRowFill(gradeCohortGap, highlightRow)
 				}
 				cards := ""
-				first := true
-				for cardIndex, event := range events {
-					if gradeCohortKey(event.Class, event.Cohort) != cohortColumn.cohort.Key {
-						continue
-					}
-					if !first {
+				for slotIndex, slot := range gradeCardSlots(events, cohortColumn.cohort.Key) {
+					if slotIndex > 0 {
 						cards += gradeRowFill(gradeCardGap, highlightRow)
 					}
-					selected := selectedRow && column.index == m.gradesMonth && cardIndex == m.gradesCard
-					cards += renderGradeCard(event, cohortColumn.cohort.ColorIndex, gradeCardWidth, selected)
-					first = false
+					selected := selectedRow && column.index == m.gradesMonth && slot.index == m.gradesCard
+					cards += renderGradeCard(events[slot.index], cohortColumn.cohort.ColorIndex, selected)
 				}
 				cell += gradeCenterCell(cards, cohortColumn.width, highlightRow)
 			}
@@ -352,16 +345,23 @@ func (m Model) gradeNameWidth(class gradeClassData, innerWidth int) int {
 	return nameWidth
 }
 
-func gradeMonthCohortLayouts(cohorts []gradeMonthCohort) []gradeMonthCohortColumn {
+func gradeMonthCohortLayouts(class gradeClassData, monthKey string) []gradeMonthCohortColumn {
+	cohorts := class.MonthCohorts[monthKey]
 	columns := make([]gradeMonthCohortColumn, 0, len(cohorts))
 	for _, cohort := range cohorts {
-		slots := cohort.Slots
-		if slots < 1 {
-			slots = 1
+		width := 0
+		for _, student := range class.Students {
+			slots := gradeCardSlots(student.Events[monthKey], cohort.Key)
+			if rowWidth := gradeSlotsWidth(slots); rowWidth > width {
+				width = rowWidth
+			}
+		}
+		if width < gradeCardMinWidth {
+			width = gradeCardMinWidth
 		}
 		columns = append(columns, gradeMonthCohortColumn{
 			cohort: cohort,
-			width:  slots*gradeCardWidth + (slots-1)*gradeCardGap,
+			width:  width,
 		})
 	}
 	return columns
@@ -386,10 +386,10 @@ func gradeMonthMinWidth(month gradeMonth, cohorts []gradeMonthCohortColumn) int 
 	return max(labelWidth, gradeMonthGroupWidth(cohorts))
 }
 
-func gradeMonthColumns(months []gradeMonth, cohortsByMonth map[string][]gradeMonthCohort, selected, avail int) []gradeMonthColumn {
+func gradeMonthColumns(class gradeClassData, months []gradeMonth, selected, avail int) []gradeMonthColumn {
 	minWidths := make([]int, len(months))
 	for index, month := range months {
-		minWidths[index] = gradeMonthMinWidth(month, gradeMonthCohortLayouts(cohortsByMonth[month.Key]))
+		minWidths[index] = gradeMonthMinWidth(month, gradeMonthCohortLayouts(class, month.Key))
 	}
 
 	start, end := 0, len(months)
@@ -426,7 +426,7 @@ func gradeMonthColumns(months []gradeMonth, cohortsByMonth map[string][]gradeMon
 
 	columns := make([]gradeMonthColumn, 0, end-start)
 	for index := start; index < end; index++ {
-		cohorts := gradeMonthCohortLayouts(cohortsByMonth[months[index].Key])
+		cohorts := gradeMonthCohortLayouts(class, months[index].Key)
 		columns = append(columns, gradeMonthColumn{
 			month:      months[index],
 			index:      index,
@@ -479,12 +479,24 @@ func allocateGradeColumnWidths(total int, columns []gradeMonthColumn) []int {
 	return widths
 }
 
-func renderGradeCard(event gradeEvent, colorIndex, width int, selected bool) string {
-	if width < gradeCardBaseWidth {
-		width = gradeCardBaseWidth
+func gradeCardWidthFor(event gradeEvent) int {
+	markers := 0
+	if !event.CountInStats {
+		markers++
 	}
+	switch event.GradeAdjusted {
+	case "raised", "lowered":
+		markers++
+	}
+	if markers == 0 {
+		return gradeCardMinWidth
+	}
+	return gradeCardMinWidth + markers + 1
+}
+
+func renderGradeCard(event gradeEvent, colorIndex int, selected bool) string {
 	palette := gradeColorFor(colorIndex)
-	text := centerGradeText(formatGradeValue(event), gradeCardBaseWidth-1)
+	text := centerGradeText(formatGradeValue(event), gradeCardMinWidth-1)
 
 	foreground := palette.Text
 	if event.HasGrade && event.Grade < 6 {
@@ -506,31 +518,28 @@ func renderGradeCard(event gradeEvent, colorIndex, width int, selected bool) str
 	}
 
 	return stripe + bodyStyle.Render(text) +
-		renderGradeMarkers(event, width-gradeCardBaseWidth, palette)
+		renderGradeMarkers(event, gradeCardWidthFor(event)-gradeCardMinWidth, palette)
 }
 
-// renderGradeMarkers draws the optional symbols to the right of the fixed
-// 5-cell grade base. The last reserved cell is always blank so markers never
-// touch the card edge, and every card keeps the same width when markers are
-// absent.
+// renderGradeMarkers appends the optional symbols to the right of the grade
+// base. When present, the markers are followed by one trailing blank cell so
+// the card never ends directly on a symbol.
 func renderGradeMarkers(event gradeEvent, width int, palette gradeColorStyle) string {
 	if width <= 0 {
 		return ""
 	}
-	markers := make([]string, width)
-	for index := range markers {
-		markers[index] = " "
-	}
+	markers := make([]string, 0, width)
 	if !event.CountInStats {
-		markers[0] = "⊘"
+		markers = append(markers, "⊘")
 	}
-	if width > 1 {
-		switch event.GradeAdjusted {
-		case "raised":
-			markers[1] = "↑"
-		case "lowered":
-			markers[1] = "↓"
-		}
+	switch event.GradeAdjusted {
+	case "raised":
+		markers = append(markers, "↑")
+	case "lowered":
+		markers = append(markers, "↓")
+	}
+	for len(markers) < width {
+		markers = append(markers, " ")
 	}
 
 	var result strings.Builder
@@ -545,6 +554,33 @@ func renderGradeMarkers(event gradeEvent, width int, palette gradeColorStyle) st
 		result.WriteString(style.Render(marker))
 	}
 	return result.String()
+}
+
+type gradeCardSlot struct {
+	index int
+	width int
+}
+
+func gradeCardSlots(events []gradeEvent, cohortKey string) []gradeCardSlot {
+	slots := make([]gradeCardSlot, 0)
+	for index, event := range events {
+		if gradeCohortKey(event.Class, event.Cohort) != cohortKey {
+			continue
+		}
+		slots = append(slots, gradeCardSlot{index: index, width: gradeCardWidthFor(event)})
+	}
+	return slots
+}
+
+func gradeSlotsWidth(slots []gradeCardSlot) int {
+	width := 0
+	for index, slot := range slots {
+		if index > 0 {
+			width += gradeCardGap
+		}
+		width += slot.width
+	}
+	return width
 }
 
 func formatGradeValue(event gradeEvent) string {
