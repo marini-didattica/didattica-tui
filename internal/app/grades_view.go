@@ -561,7 +561,7 @@ func renderGradeMarkers(event gradeEvent, width int, highlighted bool) string {
 		case "⊘":
 			style = style.Foreground(ui.Dim).Bold(true)
 		case "↑", "↓":
-			style = style.Foreground(ui.Dim).Bold(true)
+			style = style.Foreground(ui.Dim)
 		}
 		result.WriteString(style.Render(marker))
 	}
