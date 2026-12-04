@@ -61,8 +61,7 @@ func TestMouseSelectsAndOpensGrade(t *testing.T) {
 		t.Fatal("expected a grade card")
 	}
 	groupLeft := (column.width - column.groupWidth) / 2
-	cardLeft := (cohort.width - gradeSlotsWidth(slots)) / 2
-	x := 2 + layout.nameWidth + gradeNameGap + groupLeft + cardLeft + slots[0].width/2
+	x := 2 + layout.nameWidth + gradeNameGap + groupLeft + slots[0].width/2
 	y := m.bodyTop() + barHeight + 2 + 2 + (row - layout.rowStart)
 	click := tea.MouseMsg{
 		Action: tea.MouseActionPress,

@@ -114,6 +114,12 @@ func TestRenderGradeCardUsesVariableWidth(t *testing.T) {
 	}
 }
 
+func TestGradeCellsAreLeftAligned(t *testing.T) {
+	if got := gradeLeftCell("5.5", 8, false); got != "5.5     " {
+		t.Fatalf("gradeLeftCell = %q, want right padding", got)
+	}
+}
+
 func TestGradeMonthLayoutReservesWiderMarkerCards(t *testing.T) {
 	key := gradeCohortKey("2c", "prova-1")
 	month := "2026-10"

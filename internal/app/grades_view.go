@@ -304,7 +304,7 @@ func (m Model) renderGradeCalendar(class gradeClassData, width, height int) stri
 					selected := selectedRow && column.index == m.gradesMonth && slot.index == m.gradesCard
 					cards += renderGradeCard(events[slot.index], cohortColumn.cohort.ColorIndex, selected)
 				}
-				cell += gradeCenterCell(cards, cohortColumn.width, highlightRow)
+				cell += gradeLeftCell(cards, cohortColumn.width, highlightRow)
 			}
 			left := (column.width - column.groupWidth) / 2
 			if left < 0 {
@@ -664,14 +664,12 @@ func gradeRowFill(width int, highlighted bool) string {
 	return lipgloss.NewStyle().Background(ui.SelBg).Render(fill)
 }
 
-func gradeCenterCell(value string, width int, highlighted bool) string {
+func gradeLeftCell(value string, width int, highlighted bool) string {
 	visible := lipgloss.Width(value)
 	if visible >= width {
 		return value
 	}
-	left := (width - visible) / 2
-	right := width - visible - left
-	return gradeRowFill(left, highlighted) + value + gradeRowFill(right, highlighted)
+	return value + gradeRowFill(width-visible, highlighted)
 }
 
 func (m Model) renderGradeSidePanel(class gradeClassData, width, height int) string {
