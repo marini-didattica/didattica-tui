@@ -569,7 +569,7 @@ func renderGradeMarkers(event gradeEvent, width int, highlighted bool) string {
 		case "↑", "↓":
 			style = style.Foreground(ui.Dim)
 		case "!":
-			style = style.Foreground(ui.Accent).Bold(true)
+			style = style.Foreground(ui.Dim).Bold(true)
 		}
 		result.WriteString(style.Render(marker))
 	}
@@ -704,7 +704,7 @@ func (m Model) renderGradeSidePanel(class gradeClassData, width, height int) str
 	}
 	override := lipgloss.NewStyle().Foreground(gradeOverrideColor).Bold(true).Render("▎")
 	notCounted := lipgloss.NewStyle().Foreground(ui.Dim).Bold(true).Render("⊘")
-	annotation := lipgloss.NewStyle().Foreground(ui.Accent).Bold(true).Render("!")
+	annotation := lipgloss.NewStyle().Foreground(ui.Dim).Bold(true).Render("!")
 	lines = append(lines,
 		override+" "+ui.DimStyle.Render("override test"),
 		notCounted+" "+ui.DimStyle.Render("not counted in stats"),
