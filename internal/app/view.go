@@ -249,6 +249,10 @@ func (m Model) testItems() []viewItem {
 }
 
 func (m Model) cohortItem(cohort materiale.Cohort, selected bool) viewItem {
+	if cohort.Kind == "additional" {
+		return m.additionalCohortItem(cohort, selected)
+	}
+
 	name := fmt.Sprintf("%s / %s", cohort.Class, cohort.Name)
 	warn := ""
 	if !cohort.Valid {
@@ -284,6 +288,41 @@ func (m Model) cohortItem(cohort materiale.Cohort, selected bool) viewItem {
 		marker(selected)+ui.DimStyle.Render(fmt.Sprintf(
 			"ans %d · corr %d · class %d",
 			cohort.AnswerCount, cohort.CorrectionCount, cohort.ClassSize,
+		)),
+	)
+
+	if len(cohort.Issues) > 0 {
+		lines = append(lines, marker(selected)+ui.Error.Render("⚠ "+ui.Truncate(cohort.Issues[0], 74)))
+	}
+
+	return viewItem{lines: lines, selectable: true}
+}
+
+func (m Model) additionalCohortItem(cohort materiale.Cohort, selected bool) viewItem {
+	name := fmt.Sprintf("%s / %s", cohort.Class, cohort.Name)
+	lines := []string{marker(selected) + nameStyle(name, selected, false)}
+
+	date := "—"
+	publish := "off"
+	title := "—"
+	if cohort.Manifest != nil {
+		if cohort.Manifest.Date != nil {
+			date = *cohort.Manifest.Date
+		}
+		if cohort.Manifest.Publish {
+			publish = "on"
+		}
+	}
+	if cohort.Title != nil && *cohort.Title != "" {
+		title = *cohort.Title
+	}
+
+	lines = append(lines,
+		marker(selected)+ui.DimStyle.Render("individual · "+date),
+		marker(selected)+ui.DimStyle.Render(truncateGradeCells(title, 70)),
+		marker(selected)+ui.DimStyle.Render(fmt.Sprintf(
+			"publish %s · grades %d · class %d",
+			publish, cohort.CorrectionCount, cohort.ClassSize,
 		)),
 	)
 
@@ -409,7 +448,13 @@ func (m Model) studentItem(student materiale.Student, selected bool) viewItem {
 	}
 
 	line2 := ""
-	if student.HasCorrection {
+	if student.Kind == "additional" {
+		details := "individual · " + dash(pointerString(student.Date))
+		if !student.Linkable {
+			details += " · no pdf"
+		}
+		line2 = gradeTagLine(student.Grade, student.GradeMax, student.Lode, details)
+	} else if student.HasCorrection {
 		details := fmt.Sprintf(
 			"set %s · %s",
 			dash(pointerString(student.Set)),
@@ -541,6 +586,22 @@ func (m Model) studentDetail() []string {
 		lines = append(lines, ui.DimStyle.Render("No correction — answers only"))
 		if student.AnswerDir != nil {
 			lines = append(lines, ui.DimStyle.Render("answers: "+*student.AnswerDir))
+		}
+		return lines
+	}
+
+	if student.Kind == "additional" {
+		if cohort := m.selectedCohort(); cohort != nil && cohort.Title != nil && *cohort.Title != "" {
+			lines = append(lines, ui.Text.Render(*cohort.Title))
+		}
+		lines = append(lines,
+			ui.DimStyle.Render("individual · "+dash(pointerString(student.Date))),
+			ui.Text.Render("GRADE "+gradeLabel(student.Grade, student.GradeMax, student.Lode)),
+		)
+		if student.Comment != nil && *student.Comment != "" {
+			for _, line := range ui.Wrap(*student.Comment, 70) {
+				lines = append(lines, ui.DimStyle.Render(line))
+			}
 		}
 		return lines
 	}

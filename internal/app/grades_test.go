@@ -194,6 +194,103 @@ func TestGradesViewRenders(t *testing.T) {
 	}
 }
 
+func additionalGradeState() materiale.State {
+	state := sampleState()
+	state.Cohorts = append(state.Cohorts, materiale.Cohort{
+		Class:           "2c",
+		Name:            "voto-intervento",
+		Valid:           true,
+		Manifest:        &materiale.Manifest{Date: strptr("2026-12-03"), Publish: true, Title: strptr("Voto di intervento")},
+		CorrectionCount: 1,
+		ClassSize:       2,
+		Kind:            "additional",
+		Title:           strptr("Voto di intervento"),
+		Students: []materiale.Student{{
+			Slug:          "mezzena-nicolò",
+			DisplayName:   "Mezzena Nicolò",
+			Class:         "2c",
+			Cohort:        "voto-intervento",
+			HasCorrection: true,
+			Valid:         true,
+			Grade:         f64ptr(10),
+			GradeMax:      f64ptr(10),
+			CountInStats:  true,
+			Kind:          "additional",
+			Date:          strptr("2026-12-03"),
+			Linkable:      false,
+		}},
+	})
+	return state
+}
+
+func TestCorrectionsViewShowsIndividualGrades(t *testing.T) {
+	m := New(config.Default(), "/tmp/materiale", nil)
+	m.state = additionalGradeState()
+	m.loaded = true
+	m.width = 150
+	m.height = 45
+	m.mode = ModeCorrections
+	m.leftCursor = m.cohortIndex("2c", "voto-intervento")
+	m.clampCursors()
+
+	out := m.View()
+	for _, expected := range []string{
+		"2c / voto-intervento", "individual · 2026-12-03",
+		"Voto di intervento", "voto 10.0/10", "no pdf",
+	} {
+		if !strings.Contains(out, expected) {
+			t.Fatalf("individual grade view does not contain %q\n%s", expected, out)
+		}
+	}
+}
+
+func TestGradesCalendarIncludesIndividualGrades(t *testing.T) {
+	m := New(config.Default(), "/tmp/materiale", nil)
+	m.state = additionalGradeState()
+	m.loaded = true
+	m.width = 150
+	m.height = 45
+	m.mode = ModeGrades
+	m.clampGradeCursors()
+
+	data := m.gradeData()
+	var found *gradeEvent
+	for classIndex := range data.Classes {
+		class := data.Classes[classIndex]
+		if class.Name != "2c" {
+			continue
+		}
+		for studentIndex := range class.Students {
+			student := class.Students[studentIndex]
+			if student.Slug != "mezzena-nicolò" {
+				continue
+			}
+			for _, events := range student.Events {
+				for eventIndex := range events {
+					event := events[eventIndex]
+					if event.Cohort == "voto-intervento" {
+						found = &event
+					}
+				}
+			}
+		}
+	}
+	if found == nil {
+		t.Fatal("individual grade event not found")
+	}
+	if found.Grade != 10 || found.TestName != "Voto di intervento" {
+		t.Fatalf("individual grade event = %+v", *found)
+	}
+	if got := formatGradeEvent(*found); got != "10" {
+		t.Fatalf("individual grade = %q, want 10", got)
+	}
+
+	out := m.View()
+	if !strings.Contains(out, "voto-intervento") {
+		t.Fatalf("grades view does not contain the individual grade cohort\n%s", out)
+	}
+}
+
 func TestGradesDataMarksOverrideAndDate(t *testing.T) {
 	m := New(config.Default(), "/tmp/materiale", nil)
 	m.state = sampleState()

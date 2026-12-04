@@ -98,6 +98,8 @@ type Cohort struct {
 	ClassSize       int       `json:"classSize"`
 	StatsSource     string    `json:"statsSource"`
 	Students        []Student `json:"students"`
+	Kind            string    `json:"kind"`
+	Title           *string   `json:"title"`
 }
 
 type Manifest struct {
@@ -143,6 +145,10 @@ type Student struct {
 	CountInStats        bool       `json:"countInStats"`
 	Overrides           []Override `json:"overrides"`
 	CorrectionSource    *string    `json:"correctionSource"`
+	Kind                string     `json:"kind"`
+	Date                *string    `json:"date"`
+	Comment             *string    `json:"comment"`
+	Linkable            bool       `json:"linkable"`
 }
 
 type Override struct {

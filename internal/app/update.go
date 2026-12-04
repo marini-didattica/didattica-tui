@@ -845,6 +845,10 @@ func (m Model) openStats() (tea.Model, tea.Cmd) {
 		m.setStatus("no cohort selected", false)
 		return m, nil
 	}
+	if cohort.Kind == "additional" {
+		m.setStatus("individual grades have no class statistics", false)
+		return m, nil
+	}
 	key := fmt.Sprintf("corrections/%s/%s/stats", cohort.Class, cohort.Name)
 	label := "stats · " + cohort.Class + "/" + cohort.Name
 	m.setStatus("compiling stats…", false)
@@ -1036,7 +1040,11 @@ func (m Model) editManifest() (tea.Model, tea.Cmd) {
 		m.setStatus("no cohort selected", false)
 		return m, nil
 	}
-	return m.editPath(cohort.ManifestPath, "manifest")
+	label := "manifest"
+	if cohort.Kind == "additional" {
+		label = "additional grades"
+	}
+	return m.editPath(cohort.ManifestPath, label)
 }
 
 func (m Model) editCorrection() (tea.Model, tea.Cmd) {

@@ -253,6 +253,100 @@ func (m Model) gradeData() gradeData {
 		}
 	}
 
+	// Individual grades have no test attempt: add them directly from their
+	// pseudo-cohorts so they appear in the calendar and statistics.
+	for _, cohort := range m.state.Cohorts {
+		if cohort.Kind != "additional" {
+			continue
+		}
+
+		key := gradeCohortKey(cohort.Class, cohort.Name)
+		cohortInfo, ok := data.Cohorts[key]
+		if !ok {
+			cohortInfo = gradeCohortInfo{
+				Class:      cohort.Class,
+				Name:       cohort.Name,
+				Key:        key,
+				ColorIndex: 0,
+			}
+			data.Cohorts[key] = cohortInfo
+		}
+
+		builder := builders[cohort.Class]
+		if builder == nil {
+			builder = newGradeClassBuilder(cohort.Class)
+			builders[cohort.Class] = builder
+		}
+		if !containsGradeCohort(builder.cohorts, cohortInfo.Key) {
+			builder.cohorts = append(builder.cohorts, cohortInfo)
+		}
+
+		testName := cohort.Name
+		if cohort.Title != nil && *cohort.Title != "" {
+			testName = *cohort.Title
+		}
+
+		for _, student := range cohort.Students {
+			if student.Kind != "additional" || student.Grade == nil {
+				continue
+			}
+
+			date := pointerString(student.Date)
+			if date == "" {
+				date = manifestDate(cohort.Manifest)
+			}
+			month := gradeMonthFromDate(date)
+			event := gradeEvent{
+				Class:          cohort.Class,
+				Cohort:         cohort.Name,
+				StudentSlug:    student.Slug,
+				StudentName:    student.DisplayName,
+				TestName:       testName,
+				Set:            "",
+				Date:           date,
+				MonthKey:       month.Key,
+				MonthLabel:     month.Label,
+				Grade:          *student.Grade,
+				GradeConverted: *student.Grade,
+				HasGrade:       true,
+				Lode:           student.Lode != nil && *student.Lode,
+				CountInStats:   student.CountInStats,
+				Annotation:     pointerString(student.Annotation),
+			}
+
+			builder.months[month.Key] = gradeMonth{
+				Key:       month.Key,
+				Label:     month.Label,
+				HasEvents: true,
+			}
+			switch month.Key {
+			case "unknown":
+				builder.hasUnknown = true
+			default:
+				if parsed, ok := parseDate(date); ok {
+					if !builder.hasDate || parsed.Before(builder.firstDate) {
+						builder.firstDate = parsed
+						builder.hasDate = true
+					}
+					if !builder.hasDate || parsed.After(builder.lastDate) {
+						builder.lastDate = parsed
+					}
+				}
+			}
+
+			entry := builder.students[student.Slug]
+			if entry == nil {
+				entry = &gradeStudentData{
+					Slug:   student.Slug,
+					Name:   student.DisplayName,
+					Events: make(map[string][]gradeEvent),
+				}
+				builder.students[student.Slug] = entry
+			}
+			entry.Events[month.Key] = append(entry.Events[month.Key], event)
+		}
+	}
+
 	classNames := make([]string, 0, len(builders))
 	for name := range builders {
 		classNames = append(classNames, name)
