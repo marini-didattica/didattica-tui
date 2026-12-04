@@ -97,12 +97,12 @@ func TestRenderGradeCardUsesVariableWidth(t *testing.T) {
 	}{
 		{name: "plain", event: gradeEvent{Grade: 5.5, HasGrade: true, CountInStats: true}, width: gradeCardMinWidth},
 		{name: "override", event: gradeEvent{Grade: 5.5, HasGrade: true, CountInStats: true, Override: true}, width: gradeCardMinWidth, parts: []string{"▎", "5.5"}},
-		{name: "not counted", event: gradeEvent{Grade: 6, HasGrade: true, CountInStats: false}, width: gradeCardMinWidth + 2, parts: []string{"6", "⊘"}},
-		{name: "raised", event: gradeEvent{Grade: 4, HasGrade: true, CountInStats: true, GradeAdjusted: "raised"}, width: gradeCardMinWidth + 2, parts: []string{"4", "↑"}},
-		{name: "both markers", event: gradeEvent{Grade: 4, HasGrade: true, CountInStats: false, GradeAdjusted: "raised"}, width: gradeCardMinWidth + 3, parts: []string{"4", "⊘", "↑"}},
+		{name: "not counted", event: gradeEvent{Grade: 6, HasGrade: true, CountInStats: false}, width: gradeCardMinWidth + 3, parts: []string{"6", "⊘"}},
+		{name: "raised", event: gradeEvent{Grade: 4, HasGrade: true, CountInStats: true, GradeAdjusted: "raised"}, width: gradeCardMinWidth + 3, parts: []string{"4", "↑"}},
+		{name: "both markers", event: gradeEvent{Grade: 4, HasGrade: true, CountInStats: false, GradeAdjusted: "raised"}, width: gradeCardMinWidth + 4, parts: []string{"4", "⊘", "↑"}},
 	}
 	for _, test := range cases {
-		card := renderGradeCard(test.event, 0, false)
+		card := renderGradeCard(test.event, 0, false, false)
 		if got := lipgloss.Width(card); got != test.width {
 			t.Fatalf("%s card width = %d, want %d", test.name, got, test.width)
 		}
@@ -141,8 +141,8 @@ func TestGradeMonthLayoutReservesWiderMarkerCards(t *testing.T) {
 	if len(columns) != 1 {
 		t.Fatalf("columns = %d, want 1", len(columns))
 	}
-	if columns[0].width != gradeCardMinWidth+3 {
-		t.Fatalf("column width = %d, want %d", columns[0].width, gradeCardMinWidth+3)
+	if columns[0].width != gradeCardMinWidth+4 {
+		t.Fatalf("column width = %d, want %d", columns[0].width, gradeCardMinWidth+4)
 	}
 }
 

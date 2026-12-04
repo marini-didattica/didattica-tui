@@ -302,7 +302,12 @@ func (m Model) renderGradeCalendar(class gradeClassData, width, height int) stri
 						cards += gradeRowFill(gradeCardGap, highlightRow)
 					}
 					selected := selectedRow && column.index == m.gradesMonth && slot.index == m.gradesCard
-					cards += renderGradeCard(events[slot.index], cohortColumn.cohort.ColorIndex, selected)
+					cards += renderGradeCard(
+						events[slot.index],
+						cohortColumn.cohort.ColorIndex,
+						selected,
+						highlightRow,
+					)
 				}
 				cell += gradeLeftCell(cards, cohortColumn.width, highlightRow)
 			}
@@ -491,10 +496,10 @@ func gradeCardWidthFor(event gradeEvent) int {
 	if markers == 0 {
 		return gradeCardMinWidth
 	}
-	return gradeCardMinWidth + markers + 1
+	return gradeCardMinWidth + 1 + markers + 1
 }
 
-func renderGradeCard(event gradeEvent, colorIndex int, selected bool) string {
+func renderGradeCard(event gradeEvent, colorIndex int, selected, highlighted bool) string {
 	palette := gradeColorFor(colorIndex)
 	text := centerGradeText(formatGradeValue(event), gradeCardMinWidth-1)
 
@@ -518,17 +523,23 @@ func renderGradeCard(event gradeEvent, colorIndex int, selected bool) string {
 	}
 
 	return stripe + bodyStyle.Render(text) +
-		renderGradeMarkers(event, gradeCardWidthFor(event)-gradeCardMinWidth, palette)
+		renderGradeMarkers(event, gradeCardWidthFor(event)-gradeCardMinWidth, palette, highlighted)
 }
 
 // renderGradeMarkers appends the optional symbols to the right of the grade
-// base. When present, the markers are followed by one trailing blank cell so
-// the card never ends directly on a symbol.
-func renderGradeMarkers(event gradeEvent, width int, palette gradeColorStyle) string {
+// base. A leading blank separates them from the box and a trailing blank keeps
+// the card from ending directly on a symbol.
+func renderGradeMarkers(
+	event gradeEvent,
+	width int,
+	palette gradeColorStyle,
+	highlighted bool,
+) string {
 	if width <= 0 {
 		return ""
 	}
 	markers := make([]string, 0, width)
+	markers = append(markers, " ")
 	if !event.CountInStats {
 		markers = append(markers, "⊘")
 	}
@@ -544,9 +555,13 @@ func renderGradeMarkers(event gradeEvent, width int, palette gradeColorStyle) st
 
 	var result strings.Builder
 	for _, marker := range markers {
-		// Markers sit outside the coloured grade box, so they keep the terminal
-		// background instead of the cohort background.
+		// Markers sit outside the coloured grade box, so they normally keep the
+		// terminal background; on the highlighted row they inherit the row
+		// background like the rest of the line.
 		style := lipgloss.NewStyle()
+		if highlighted {
+			style = style.Background(ui.SelBg)
+		}
 		switch marker {
 		case "⊘":
 			style = style.Foreground(ui.Dim).Bold(true)
