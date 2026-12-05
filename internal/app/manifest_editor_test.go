@@ -1,0 +1,437 @@
+package app
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"didattica-tui/internal/config"
+	"didattica-tui/internal/materiale"
+)
+
+func testExamObject() map[string]any {
+	return map[string]any{
+		"version":    float64(1),
+		"sets":       []any{"default", "bes"},
+		"max-points": map[string]any{"default": float64(10), "bes": float64(15)},
+		"grade-min":  float64(3),
+		"grade-max":  float64(10),
+		"metadata":   map[string]any{"class": "1A", "title": "Titolo", "duration": float64(60)},
+		"categories": []any{
+			map[string]any{
+				"id":    "E",
+				"tag":   "Esercizio",
+				"title": "Codice",
+				"intro": "parts/E.typ",
+				"exercises": []any{
+					map[string]any{
+						"id":          "E1",
+						"file":        "parts/E1.typ",
+						"answer-file": "e1.py",
+						"title":       "Primo",
+						"points":      float64(10),
+						"difficulty":  float64(1),
+					},
+				},
+			},
+		},
+	}
+}
+
+func newTestManifestEditor(t *testing.T, data map[string]any) *ManifestEditor {
+	t.Helper()
+	editor := &ManifestEditor{
+		Path: filepath.Join(t.TempDir(), "exam.json"),
+		Kind: manifestExam,
+		Data: data,
+		Sets: meSetList(data["sets"]),
+	}
+	editor.Fields = meBuildFields(editor)
+	editor.clamp()
+	return editor
+}
+
+func TestExamManifestEditorOpensWithE(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "exam.json")
+	body, err := json.Marshal(testExamObject())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, body, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	m := navigationModel()
+	m.mode = ModeTests
+	m.focus = FocusLeft
+	m.state.Tests[0].DescriptorPath = path
+	m.state.Tests[0].Sets = []materiale.Set{
+		{Name: "default", MaxPoints: 10},
+		{Name: "bes", MaxPoints: 15},
+	}
+	m.leftCursor = m.testIndex("2-prova-1-recupero")
+	m.clampCursors()
+
+	m = press(m, "e")
+	if m.manifest == nil {
+		t.Fatalf("expected the in-TUI manifest editor, status = %q", m.status)
+	}
+	if m.manifest.Kind != manifestExam {
+		t.Fatalf("kind = %v, want exam", m.manifest.Kind)
+	}
+	if got := strings.Join(m.manifest.Sets, ","); got != "default,bes" {
+		t.Fatalf("sets = %q, want default,bes", got)
+	}
+
+	out := m.View()
+	for _, expected := range []string{
+		"test manifest", "HEADMATTER", "max-points", "laude-threshold",
+		"grade-min", "grade-max", "CATEGORIES & EXERCISES", "E1",
+	} {
+		if !strings.Contains(out, expected) {
+			t.Fatalf("manifest editor does not contain %q\n%s", expected, out)
+		}
+	}
+
+	m = press(m, "esc")
+	if m.manifest != nil {
+		t.Fatal("expected esc to close the manifest editor")
+	}
+}
+
+func TestManifestEditorPointsMembership(t *testing.T) {
+	data := testExamObject()
+	editor := newTestManifestEditor(t, data)
+
+	if err := editor.applyPoints(0, 0, "bes", "15"); err != nil {
+		t.Fatal(err)
+	}
+	exercise := editor.exerciseMap(0, 0)
+	points, ok := exercise["points"].(map[string]any)
+	if !ok {
+		t.Fatalf("points = %#v, want a per-set map", exercise["points"])
+	}
+	if points["default"] != float64(10) || points["bes"] != float64(15) {
+		t.Fatalf("points = %#v", points)
+	}
+	if _, hasSets := exercise["sets"]; hasSets {
+		t.Fatalf("sets should be inherited when every set is included: %#v", exercise["sets"])
+	}
+
+	if err := editor.applyPoints(0, 0, "bes", ""); err != nil {
+		t.Fatal(err)
+	}
+	explicit := meSetList(exercise["sets"])
+	if len(explicit) != 1 || explicit[0] != "default" {
+		t.Fatalf("sets = %#v, want [default]", explicit)
+	}
+	if _, ok := editor.pointsForSet(0, 0, "bes"); ok {
+		t.Fatal("clearing points should remove the exercise from that set")
+	}
+	if value, ok := editor.pointsForSet(0, 0, "default"); !ok || meNumberText(value) != "10" {
+		t.Fatalf("default points = %v (%v)", value, ok)
+	}
+}
+
+func TestManifestEditorLastSetIsKept(t *testing.T) {
+	data := testExamObject()
+	data["sets"] = []any{"default"}
+	data["max-points"] = float64(10)
+	editor := newTestManifestEditor(t, data)
+
+	if err := editor.applyPoints(0, 0, "default", ""); err == nil {
+		t.Fatal("expected clearing the only set to fail")
+	}
+}
+
+func TestManifestEditorPerSetSharedAndIndividual(t *testing.T) {
+	data := testExamObject()
+	editor := newTestManifestEditor(t, data)
+	var title meField
+	for _, field := range editor.Fields {
+		if field.Label == "title" {
+			title = field
+			break
+		}
+	}
+	if title.Label == "" {
+		t.Fatal("title field not found")
+	}
+
+	if err := editor.applyFieldPerSet(title, "bes", "Titolo BES"); err != nil {
+		t.Fatal(err)
+	}
+	metadata := data["metadata"].(map[string]any)
+	mapping, ok := metadata["title"].(map[string]any)
+	if !ok {
+		t.Fatalf("title = %#v, want a map", metadata["title"])
+	}
+	if mapping["default"] != "Titolo" || mapping["bes"] != "Titolo BES" {
+		t.Fatalf("title map = %#v", mapping)
+	}
+
+	if err := editor.applyFieldScalar(title, "Titolo condiviso"); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := metadata["title"].(string); !ok || got != "Titolo condiviso" {
+		t.Fatalf("title = %#v, want the shared scalar", metadata["title"])
+	}
+}
+
+func TestManifestEditorTotalsMismatch(t *testing.T) {
+	data := testExamObject()
+	editor := newTestManifestEditor(t, data)
+
+	sum, expected, ok, mismatch := editor.setTotal("default")
+	if !ok || expected == nil {
+		t.Fatalf("totals = %v/%v ok=%v", sum, expected, ok)
+	}
+	if sum != 10 || *expected != 10 || mismatch {
+		t.Fatalf("totals = %v/%v mismatch=%v, want 10/10 clean", sum, *expected, mismatch)
+	}
+
+	if err := editor.applyPoints(0, 0, "default", "8"); err != nil {
+		t.Fatal(err)
+	}
+	sum, expected, ok, mismatch = editor.setTotal("default")
+	if !ok || expected == nil || sum != 8 || *expected != 10 || !mismatch {
+		t.Fatalf("totals = %v/%v mismatch=%v, want 8/10 mismatch", sum, *expected, mismatch)
+	}
+}
+
+func TestManifestEditorCorrectionDescriptorFields(t *testing.T) {
+	data := map[string]any{
+		"set": "default",
+		"exercises": map[string]any{
+			"E1": map[string]any{
+				"answer-file": "e1.py",
+				"score":       float64(4),
+			},
+		},
+	}
+	editor := &ManifestEditor{Kind: manifestCorrectionStudent, Data: data}
+	editor.Fields = meBuildFields(editor)
+	editor.clamp()
+
+	var score meField
+	for _, field := range editor.Fields {
+		if field.Label == "score" {
+			score = field
+			break
+		}
+	}
+	if score.Label == "" {
+		t.Fatal("score field not found")
+	}
+	if err := editor.applyFieldScalar(score, "7"); err != nil {
+		t.Fatal(err)
+	}
+	exercises := data["exercises"].(map[string]any)
+	entry := exercises["E1"].(map[string]any)
+	if entry["score"] != float64(7) {
+		t.Fatalf("score = %#v, want 7", entry["score"])
+	}
+}
+
+func TestManifestEditorNavigationVimStyle(t *testing.T) {
+	editor := newTestManifestEditor(t, testExamObject())
+
+	editor.moveRow(3)
+	editor.moveCell(1)
+	editor.Row = 0
+	editor.Cell = 0
+	editor.clamp()
+
+	rows := editor.rows()
+	var exerciseRow = -1
+	for index, row := range rows {
+		if row.Kind == meRowExercise {
+			exerciseRow = index
+			break
+		}
+	}
+	if exerciseRow < 0 {
+		t.Fatal("exercise row not found")
+	}
+	editor.Row = exerciseRow
+	editor.Cell = 0
+	editor.clamp()
+	editor.Cell = editor.cellCount(rows[exerciseRow]) - 1
+	editor.clamp()
+	if editor.Cell != 3 {
+		t.Fatalf("last cell = %d, want 3 (id, title, default, bes)", editor.Cell)
+	}
+	if editor.activeSetName() != "bes" {
+		t.Fatalf("active set = %q, want bes", editor.activeSetName())
+	}
+}
+
+func TestManifestEditorKeyFlowEditsPoints(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "exam.json")
+	body, err := json.Marshal(testExamObject())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, body, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	data, err := readJSONObject(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	editor := &ManifestEditor{Path: path, Kind: manifestExam, Data: data, Sets: meSetList(data["sets"])}
+	editor.Fields = meBuildFields(editor)
+	editor.clamp()
+
+	m := New(config.Default(), "/tmp/materiale", nil)
+	m.manifest = editor
+	m.width = 140
+	m.height = 45
+
+	rows := editor.rows()
+	exerciseRow := -1
+	for index, row := range rows {
+		if row.Kind == meRowExercise {
+			exerciseRow = index
+			break
+		}
+	}
+	if exerciseRow < 0 {
+		t.Fatal("exercise row not found")
+	}
+	editor.Row = exerciseRow
+	editor.Cell = 3 // points for "bes"
+	editor.clamp()
+
+	m = press(m, "i")
+	if m.manifest == nil || !m.manifest.Editing {
+		t.Fatalf("expected editing, status = %q", m.status)
+	}
+	m.manifest.EditValue = "15"
+	m = press(m, "enter")
+
+	written, err := readJSONObject(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	categories := written["categories"].([]any)
+	category := categories[0].(map[string]any)
+	exercises := category["exercises"].([]any)
+	exercise := exercises[0].(map[string]any)
+	points, ok := exercise["points"].(map[string]any)
+	if !ok {
+		t.Fatalf("points = %#v, want a map", exercise["points"])
+	}
+	if points["bes"] != float64(15) {
+		t.Fatalf("bes points = %#v, want 15", points["bes"])
+	}
+
+	// o opens the per-set popup on the same cell.
+	m = press(m, "o")
+	if m.manifest == nil || !m.manifest.SetPopup {
+		t.Fatal("o should open the per-set popup")
+	}
+	m = press(m, "esc")
+	if m.manifest == nil || m.manifest.SetPopup {
+		t.Fatal("esc should close the per-set popup")
+	}
+}
+
+func TestManifestEditorCorrectionsLeftOpensManifest(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "manifest.json")
+	raw := []byte("{\n\t\"version\": 1,\n\t\"test\": \"2-prova-1\",\n\t\"date\": \"2026-11-12\"\n}\n")
+	if err := os.WriteFile(path, raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m := navigationModel()
+	m.mode = ModeCorrections
+	m.focus = FocusLeft
+	m.state.Cohorts[0].ManifestPath = path
+	m = press(m, "e")
+	if m.manifest == nil {
+		t.Fatalf("expected manifest editor, status = %q", m.status)
+	}
+	if m.manifest.Kind != manifestCorrection {
+		t.Fatalf("kind = %v, want correction manifest", m.manifest.Kind)
+	}
+	out := m.View()
+	for _, expected := range []string{"MANIFEST", "test", "date", "import-answers", "grade-rounding"} {
+		if !strings.Contains(out, expected) {
+			t.Fatalf("correction manifest editor does not contain %q\n%s", expected, out)
+		}
+	}
+}
+
+func TestManifestEditorSectionBannerRendering(t *testing.T) {
+	editor := newTestManifestEditor(t, testExamObject())
+	m := New(config.Default(), "/tmp/materiale", nil)
+	m.manifest = editor
+	m.width = 120
+	m.height = 45
+	m.loaded = true
+
+	out := m.View()
+	for _, expected := range []string{
+		"▸ E · Esercizio — Codice", // section banner instead of a grid row
+		"─┼─",                      // grid rule under the header
+		"TOTAL",
+		"10/10", // default points vs max-points
+		"10/15", // bes points vs max-points
+		"active set · default",
+	} {
+		if !strings.Contains(out, expected) {
+			t.Fatalf("table render missing %q\n%s", expected, out)
+		}
+	}
+
+	// Selecting a banner keeps every field on one line and swaps the glyph.
+	rows := editor.rows()
+	for index, row := range rows {
+		if row.Kind == meRowCategory {
+			editor.Row = index
+			editor.Cell = 1 // tag
+			editor.clamp()
+			break
+		}
+	}
+	out = m.View()
+	if !strings.Contains(out, "▌ E · Esercizio — Codice") {
+		t.Fatalf("selected banner not rendered:\n%s", out)
+	}
+
+	// Optional columns extend the banner with the intro and sets fields.
+	editor.ShowOptional = true
+	editor.clamp()
+	out = m.View()
+	if !strings.Contains(out, "intro parts/E.typ") || !strings.Contains(out, "sets all") {
+		t.Fatalf("banner optional fields missing:\n%s", out)
+	}
+}
+
+func TestManifestEditorOptionalColumnsToggle(t *testing.T) {
+	editor := newTestManifestEditor(t, testExamObject())
+	if editor.ShowOptional {
+		t.Fatal("optional columns should start hidden")
+	}
+	m := New(config.Default(), "/tmp/materiale", nil)
+	m.manifest = editor
+	m.width = 140
+	m.height = 45
+	m = press(m, "a")
+	if m.manifest == nil || !m.manifest.ShowOptional {
+		t.Fatal("a should show the optional columns")
+	}
+	out := m.View()
+	if !strings.Contains(out, "DIFF") || !strings.Contains(out, "FILE") {
+		t.Fatalf("optional headers missing:\n%s", out)
+	}
+	for _, size := range [][2]int{{80, 24}, {60, 14}, {200, 60}} {
+		m.width = size[0]
+		m.height = size[1]
+		if strings.TrimSpace(m.View()) == "" {
+			t.Fatalf("empty manifest editor at %dx%d", size[0], size[1])
+		}
+	}
+}

@@ -53,10 +53,11 @@ type Model struct {
 	status    string
 	statusErr bool
 
-	overlay *Overlay
-	picker  *Picker
-	finder  *Finder
-	input   *InputState
+	overlay  *Overlay
+	picker   *Picker
+	finder   *Finder
+	input    *InputState
+	manifest *ManifestEditor
 
 	correctionSort sortState
 	testSort       sortState

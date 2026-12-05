@@ -56,13 +56,33 @@ func (m Model) helpOverlay() *Overlay {
 		},
 	}
 
+	manifestEditor := keySection{
+		title: "Manifest editor",
+		hints: []keyHint{
+			{"j/k ↑/↓", "previous / next row"},
+			{"h/l ←/→", "previous / next column"},
+			{"0 / $", "first / last column"},
+			{"gg / G", "first / last row"},
+			{"K / J", "move 5 rows up / down"},
+			{"tab / shift+tab", "cycle the active set (header values and point columns)"},
+			{"i / enter", "edit the selected value (shared value for per-set properties)"},
+			{"o", "edit individual values per set"},
+			{"a / ga", "show / hide optional columns (difficulty, sets, file, answer-file)"},
+			{"t", "open the referenced test manifest (correction manifests)"},
+			{"space", "toggle a boolean property"},
+			{"E", "open the file in the external editor"},
+			{"esc", "close the editor"},
+		},
+	}
+
 	correctionsLeft := keySection{
 		title: "Corrections · left",
 		hints: []keyHint{
 			{"enter", "edit the test JSON + compile/watch the test"},
 			{"s", "compile/watch stats.typ + zathura"},
 			{"t", "tests mode at the manifest test"},
-			{"e", "edit manifest.json"},
+			{"e", "edit manifest.json in a popup"},
+			{"E", "edit manifest.json in the external editor"},
 			{"gs", "shell in the cohort directory"},
 			{"gx", "file manager in the cohort directory"},
 		},
@@ -74,7 +94,8 @@ func (m Model) helpOverlay() *Overlay {
 			{"enter", "compile/watch correction + zathura + nvim JSON"},
 			{"s", "compile/watch stats.typ for this cohort"},
 			{"t", "tests mode at the effective test"},
-			{"e", "edit correction.json"},
+			{"e", "edit correction.json in a popup"},
+			{"E", "edit correction.json in the external editor"},
 			{"gs", "shell in the cohort directory"},
 			{"gx", "file manager in the cohort directory"},
 		},
@@ -86,7 +107,8 @@ func (m Model) helpOverlay() *Overlay {
 			{"enter", "edit the test JSON + compile/watch the test"},
 			{"c", "compile/watch the test (set picker when >1)"},
 			{"t", "tests mode (already here)"},
-			{"e", "edit the test descriptor"},
+			{"e", "edit the test descriptor in a popup"},
+			{"E", "edit the test descriptor in the external editor"},
 			{"gs", "shell in the test directory"},
 			{"gx", "file manager in the test directory"},
 		},
@@ -97,7 +119,8 @@ func (m Model) helpOverlay() *Overlay {
 		hints: []keyHint{
 			{"enter", "compile/watch correction + zathura + nvim JSON"},
 			{"t", "tests mode (already here)"},
-			{"e", "edit correction.json"},
+			{"e", "edit correction.json in a popup"},
+			{"E", "edit correction.json in the external editor"},
 			{"gs", "shell in the cohort directory"},
 			{"gx", "file manager in the cohort directory"},
 		},
@@ -130,35 +153,43 @@ func (m Model) helpOverlay() *Overlay {
 
 	// Current context first, then the rest, with global navigation at the top.
 	sections := []keySection{global}
-	current := keySection{}
-	others := []keySection{}
-	switch m.mode {
-	case ModeGrades:
-		current = grades
-		others = []keySection{correctionsLeft, correctionsRight, testsLeft, testsRight}
-	case ModeTests:
-		if m.focus == FocusLeft {
-			current = testsLeft
-			others = []keySection{testsRight, correctionsLeft, correctionsRight, grades}
-		} else {
-			current = testsRight
-			others = []keySection{testsLeft, correctionsLeft, correctionsRight, grades}
-		}
-	default:
-		if m.focus == FocusLeft {
-			current = correctionsLeft
-			others = []keySection{correctionsRight, testsLeft, testsRight, grades}
-		} else {
-			current = correctionsRight
-			others = []keySection{correctionsLeft, testsLeft, testsRight, grades}
-		}
-	}
+	if m.manifest != nil {
+		sections = append(sections, keySection{
+			title: manifestEditor.title + "  (current)",
+			hints: manifestEditor.hints,
+		})
+	} else {
+		current := keySection{}
+		others := []keySection{}
 
-	sections = append(sections, keySection{
-		title: current.title + "  (current)",
-		hints: current.hints,
-	})
-	sections = append(sections, others...)
+		switch m.mode {
+		case ModeGrades:
+			current = grades
+			others = []keySection{correctionsLeft, correctionsRight, testsLeft, testsRight}
+		case ModeTests:
+			if m.focus == FocusLeft {
+				current = testsLeft
+				others = []keySection{testsRight, correctionsLeft, correctionsRight, grades}
+			} else {
+				current = testsRight
+				others = []keySection{testsLeft, correctionsLeft, correctionsRight, grades}
+			}
+		default:
+			if m.focus == FocusLeft {
+				current = correctionsLeft
+				others = []keySection{correctionsRight, testsLeft, testsRight, grades}
+			} else {
+				current = correctionsRight
+				others = []keySection{correctionsLeft, testsLeft, testsRight, grades}
+			}
+		}
+
+		sections = append(sections, keySection{
+			title: current.title + "  (current)",
+			hints: current.hints,
+		})
+		sections = append(sections, others...)
+	}
 
 	lines := []string{
 		ui.DimStyle.Render("Context: " + m.contextName()),

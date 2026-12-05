@@ -102,6 +102,9 @@ func (m Model) handlePrepared(msg preparedMsg) (tea.Model, tea.Cmd) {
 func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	key := msg.String()
 
+	if m.manifest != nil {
+		return m.handleManifestKey(key)
+	}
 	if m.input != nil {
 		return m.handleInputKey(key)
 	}
@@ -337,10 +340,9 @@ func (m Model) handleCorrectionsKey(key string) (tea.Model, tea.Cmd) {
 	case "t":
 		return m.goToTest()
 	case "e":
-		if m.focus == FocusLeft {
-			return m.editManifest()
-		}
-		return m.editCorrection()
+		return m.editCurrentManifest()
+	case "E":
+		return m.editCurrentManifestExternal()
 	}
 	return m, nil
 }
@@ -352,10 +354,9 @@ func (m Model) handleTestsKey(key string) (tea.Model, tea.Cmd) {
 	case "t":
 		return m.goToTest()
 	case "e":
-		if m.focus == FocusLeft {
-			return m.editTestDescriptor()
-		}
-		return m.editCorrection()
+		return m.editCurrentManifest()
+	case "E":
+		return m.editCurrentManifestExternal()
 	}
 	return m, nil
 }

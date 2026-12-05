@@ -65,7 +65,9 @@ func (m Model) View() string {
 		body = lipgloss.JoinHorizontal(lipgloss.Top, left, " ", right)
 	}
 
-	if m.overlay != nil || m.picker != nil || m.finder != nil || m.input != nil {
+	if m.manifest != nil {
+		body = m.renderManifestEditorView(m.width, bodyHeight)
+	} else if m.overlay != nil || m.picker != nil || m.finder != nil || m.input != nil {
 		body = m.renderModal(m.width, bodyHeight)
 	}
 
@@ -141,6 +143,9 @@ func (m Model) footerView() string {
 }
 
 func (m Model) hintLine() string {
+	if m.manifest != nil {
+		return "manifest · j/k rows · h/l cells · 0/$ ends · gg/G top/bottom · tab set · i edit · o per-set · a columns · t test · E editor · esc close"
+	}
 	if m.pendingG {
 		return "g…  s shell · x files · t tests · g top · esc cancel"
 	}
@@ -149,14 +154,14 @@ func (m Model) hintLine() string {
 		return "[ ] class · H/L month · h/l grade · j/k student · ⏎ json/pdf · 5 grade · a/A annotation · x stats · o override · gt/gc tabs · gx months"
 	case ModeTests:
 		if m.focus == FocusLeft {
-			return "↑↓ · ⇥ focus · / find · , sort · ⏎ watch test · c compile · e test json · gs shell · gx files · ? help · q quit"
+			return "↑↓ · ⇥ focus · / find · , sort · ⏎ watch test · c compile · e manifest · E editor · gs shell · gx files · ? help · q quit"
 		}
-		return "↑↓ · ⇥ focus · / find · , sort · ⏎ open correction · t tests · e json · gs shell · gx files · ? help · q quit"
+		return "↑↓ · ⇥ focus · / find · , sort · ⏎ open correction · t tests · e json · E editor · gs shell · gx files · ? help · q quit"
 	default:
 		if m.focus == FocusLeft {
-			return "↑↓ · ⇥ focus · / find · , sort · ⏎ watch test · s stats · t tests · e manifest · ? help · q quit"
+			return "↑↓ · ⇥ focus · / find · , sort · ⏎ watch test · s stats · t tests · e manifest · E editor · ? help · q quit"
 		}
-		return "↑↓ · ⇥ focus · / find · , sort · ⏎ open · s stats · t tests · e json · ? help · q quit"
+		return "↑↓ · ⇥ focus · / find · , sort · ⏎ open · s stats · t tests · e json · E editor · ? help · q quit"
 	}
 }
 
