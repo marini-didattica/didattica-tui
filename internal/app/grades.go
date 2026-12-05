@@ -29,6 +29,7 @@ type gradeEvent struct {
 	GradeOverride       bool
 	GradeOverrideReason string
 	Annotation          string
+	EntryIndex          *int
 }
 
 type gradeStudentData struct {
@@ -312,6 +313,7 @@ func (m Model) gradeData() gradeData {
 				Lode:           student.Lode != nil && *student.Lode,
 				CountInStats:   student.CountInStats,
 				Annotation:     pointerString(student.Annotation),
+				EntryIndex:     student.EntryIndex,
 			}
 
 			builder.months[month.Key] = gradeMonth{
@@ -671,6 +673,16 @@ func (m Model) selectedGradeEvent() (gradeEvent, bool) {
 	if len(events) == 0 {
 		return gradeEvent{}, false
 	}
+	index := m.gradeCardCursor(events)
+	return events[index], true
+}
+
+// gradeCardCursor clamps the remembered card column to the current row's
+// available grades without losing the desired column for later rows.
+func (m Model) gradeCardCursor(events []gradeEvent) int {
+	if len(events) == 0 {
+		return 0
+	}
 	index := m.gradesCard
 	if index < 0 {
 		index = 0
@@ -678,7 +690,7 @@ func (m Model) selectedGradeEvent() (gradeEvent, bool) {
 	if index >= len(events) {
 		index = len(events) - 1
 	}
-	return events[index], true
+	return index
 }
 
 func (m *Model) clampGradeCursors() {
@@ -716,16 +728,6 @@ func (m *Model) clampGradeCursors() {
 	if m.gradesMonth < 0 {
 		m.gradesMonth = 0
 	}
-	events := []gradeEvent(nil)
-	if len(class.Students) > 0 && len(months) > 0 {
-		events = m.gradeEvents(class.Students[m.gradesRow], months[m.gradesMonth].Key)
-	}
-	if m.gradesCard < 0 {
-		m.gradesCard = 0
-	}
-	if m.gradesCard >= len(events) {
-		m.gradesCard = len(events) - 1
-	}
 	if m.gradesCard < 0 {
 		m.gradesCard = 0
 	}
@@ -741,7 +743,6 @@ func (m *Model) moveGradeClass(delta int) {
 
 func (m *Model) moveGradeStudent(delta int) {
 	m.gradesRow += delta
-	m.gradesCard = 0
 	m.clampGradeCursors()
 }
 
@@ -777,8 +778,12 @@ func (m *Model) moveGradeSelection(delta int) {
 	}
 
 	current := -1
+	currentCard := 0
+	if m.gradesMonth >= 0 && m.gradesMonth < len(months) {
+		currentCard = m.gradeCardCursor(m.gradeEvents(student, months[m.gradesMonth].Key))
+	}
 	for index, position := range positions {
-		if position.month == m.gradesMonth && position.card == m.gradesCard {
+		if position.month == m.gradesMonth && position.card == currentCard {
 			current = index
 			break
 		}
@@ -854,13 +859,14 @@ func (m *Model) cycleGradeCard(delta int) {
 		m.gradesCard = 0
 		return
 	}
-	m.gradesCard += delta
-	if m.gradesCard < 0 {
-		m.gradesCard = len(events) - 1
+	card := m.gradeCardCursor(events) + delta
+	if card < 0 {
+		card = len(events) - 1
 	}
-	if m.gradesCard >= len(events) {
-		m.gradesCard = 0
+	if card >= len(events) {
+		card = 0
 	}
+	m.gradesCard = card
 }
 
 func (m *Model) restoreGradeSelection(sel selection) {

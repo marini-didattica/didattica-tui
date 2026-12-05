@@ -291,6 +291,7 @@ func (m Model) renderGradeCalendar(class gradeClassData, width, height int) stri
 				line += gradeRowFill(gradeMonthGap, highlightRow)
 			}
 			events := m.gradeEvents(student, column.month.Key)
+			cardCursor := m.gradeCardCursor(events)
 			cell := ""
 			for cohortIndex, cohortColumn := range column.cohorts {
 				if cohortIndex > 0 {
@@ -301,7 +302,7 @@ func (m Model) renderGradeCalendar(class gradeClassData, width, height int) stri
 					if slotIndex > 0 {
 						cards += gradeRowFill(gradeCardGap, highlightRow)
 					}
-					selected := selectedRow && column.index == m.gradesMonth && slot.index == m.gradesCard
+					selected := selectedRow && column.index == m.gradesMonth && slot.index == cardCursor
 					cards += renderGradeCard(
 						events[slot.index],
 						cohortColumn.cohort.ColorIndex,
@@ -486,6 +487,9 @@ func allocateGradeColumnWidths(total int, columns []gradeMonthColumn) []int {
 
 func gradeCardWidthFor(event gradeEvent) int {
 	markers := 0
+	if event.Override {
+		markers++
+	}
 	if !event.CountInStats {
 		markers++
 	}
@@ -494,6 +498,9 @@ func gradeCardWidthFor(event gradeEvent) int {
 		markers++
 	}
 	if event.Annotation != "" {
+		markers++
+	}
+	if event.GradeOverride {
 		markers++
 	}
 	if markers == 0 {
@@ -517,13 +524,6 @@ func renderGradeCard(event gradeEvent, colorIndex int, selected, highlighted boo
 		bodyStyle = bodyStyle.Bold(true).Reverse(true)
 	}
 	stripe := lipgloss.NewStyle().Background(palette.Background).Render(" ")
-	if event.Override {
-		stripe = lipgloss.NewStyle().
-			Background(palette.Background).
-			Foreground(gradeOverrideColor).
-			Bold(true).
-			Render("▎")
-	}
 
 	return stripe + bodyStyle.Render(text) +
 		renderGradeMarkers(event, gradeCardWidthFor(event)-gradeCardMinWidth, highlighted)
@@ -538,6 +538,9 @@ func renderGradeMarkers(event gradeEvent, width int, highlighted bool) string {
 	}
 	markers := make([]string, 0, width)
 	markers = append(markers, " ")
+	if event.Override {
+		markers = append(markers, "▎")
+	}
 	if !event.CountInStats {
 		markers = append(markers, "⊘")
 	}
@@ -549,6 +552,9 @@ func renderGradeMarkers(event gradeEvent, width int, highlighted bool) string {
 	}
 	if event.Annotation != "" {
 		markers = append(markers, "!")
+	}
+	if event.GradeOverride {
+		markers = append(markers, "◆")
 	}
 	for len(markers) < width {
 		markers = append(markers, " ")
@@ -564,11 +570,13 @@ func renderGradeMarkers(event gradeEvent, width int, highlighted bool) string {
 			style = style.Background(ui.SelBg)
 		}
 		switch marker {
+		case "▎":
+			style = style.Foreground(gradeOverrideColor).Bold(true)
 		case "⊘":
 			style = style.Foreground(ui.Dim).Bold(true)
 		case "↑", "↓":
 			style = style.Foreground(ui.Dim)
-		case "!":
+		case "!", "◆":
 			style = style.Foreground(ui.Dim).Bold(true)
 		}
 		result.WriteString(style.Render(marker))
@@ -693,93 +701,43 @@ func gradeLeftCell(value string, width int, highlighted bool) string {
 }
 
 func (m Model) renderGradeSidePanel(class gradeClassData, width, height int) string {
-	lines := []string{ui.Section.Render("LEGEND")}
-	for _, cohort := range class.Cohorts {
-		swatch := lipgloss.NewStyle().Background(gradeColorFor(cohort.ColorIndex).Background).Render("  ")
-		line := swatch + " " + ui.Text.Render(truncateGradeCells(cohort.Name, max(1, width-14)))
-		lines = append(lines, line)
-		if cohort.MainTest != "" {
-			lines = append(lines, "   "+ui.DimStyle.Render(truncateGradeCells(cohort.MainTest, max(1, width-8))))
-		}
-	}
-	override := lipgloss.NewStyle().Foreground(gradeOverrideColor).Bold(true).Render("▎")
-	notCounted := lipgloss.NewStyle().Foreground(ui.Dim).Bold(true).Render("⊘")
-	annotation := lipgloss.NewStyle().Foreground(ui.Dim).Bold(true).Render("!")
-	lines = append(lines,
-		override+" "+ui.DimStyle.Render("override test"),
-		notCounted+" "+ui.DimStyle.Render("not counted in stats"),
-		ui.DimStyle.Render("↑ min grade · ↓ max grade"),
-		annotation+" "+ui.DimStyle.Render("annotation"),
-		"",
-	)
-
-	student, ok := m.selectedGradeStudent()
+	event, ok := m.selectedGradeEvent()
 	if !ok {
-		lines = append(lines, ui.DimStyle.Render("No student selected"))
-		return ui.Pane("Legend & Stats", lines, width, height, false)
-	}
-	events := make([]gradeEvent, 0)
-	for _, month := range m.gradeMonths(class) {
-		events = append(events, m.gradeEvents(student, month.Key)...)
-	}
-	stats := computeGradeStats(events)
-
-	lines = append(lines,
-		ui.AppTitle.Render(truncateGradeCells(student.Name, max(1, width-6))),
-		ui.DimStyle.Render(truncateGradeCells(class.Name+" · "+student.Slug, max(1, width-6))),
-		"",
-		ui.Section.Render("STUDENT STATS"),
-	)
-	if stats.Count == 0 {
-		lines = append(lines, ui.DimStyle.Render("No grades"))
-	} else {
-		lines = append(lines,
-			"Tests      "+fmt.Sprintf("%d", stats.Count),
-			"Average    "+formatGradeStat(stats.Average)+"/10",
-			"Std dev    "+formatGradeStat(stats.StdDev),
-			"Min / Max  "+formatGradeStat(stats.Min)+" / "+formatGradeStat(stats.Max),
-			"Failing    "+fmt.Sprintf("%d", stats.Failing),
-		)
-		if stats.Lode > 0 {
-			lines = append(lines, "Lode       "+fmt.Sprintf("%d", stats.Lode))
-		}
+		return ui.Pane("Grade details", []string{ui.DimStyle.Render("No grade selected")}, width, height, false)
 	}
 
-	if event, ok := m.selectedGradeEvent(); ok {
-		lines = append(lines,
-			"",
-			ui.Section.Render("SELECTED TEST"),
-			ui.Text.Render(truncateGradeCells(event.TestName, max(1, width-6))),
-			ui.DimStyle.Render(truncateGradeCells(event.Cohort+" · "+event.Date, max(1, width-6))),
-			ui.DimStyle.Render("set "+dash(event.Set)),
-			"Grade      "+formatGradeEvent(event)+"/10",
-		)
-		if event.GradeAdjusted != "" && event.GradeAdjusted != "override" {
-			lines = append(lines, ui.DimStyle.Render(
-				"converted  "+formatGradeStat(event.GradeConverted)+" → "+
-					formatGradeStat(event.Grade),
-			))
+	lines := []string{
+		ui.Section.Render("SELECTED TEST"),
+		ui.Text.Render(truncateGradeCells(event.TestName, max(1, width-6))),
+		ui.DimStyle.Render(truncateGradeCells(event.Cohort+" · "+event.Date, max(1, width-6))),
+		ui.DimStyle.Render("set " + dash(event.Set)),
+		"Grade      " + formatGradeEvent(event) + "/10",
+	}
+	if event.GradeAdjusted != "" && event.GradeAdjusted != "override" {
+		lines = append(lines, ui.DimStyle.Render(
+			"converted  "+formatGradeStat(event.GradeConverted)+" → "+
+				formatGradeStat(event.Grade),
+		))
+	}
+	if event.Override {
+		lines = append(lines, ui.DimStyle.Render("override test"))
+	}
+	if event.GradeOverride {
+		note := "override grade"
+		if event.GradeOverrideReason != "" {
+			note += ": " + event.GradeOverrideReason
 		}
-		if event.Override {
-			lines = append(lines, override+" "+ui.DimStyle.Render("override test"))
-		}
-		if event.GradeOverride {
-			note := "override grade"
-			if event.GradeOverrideReason != "" {
-				note += ": " + event.GradeOverrideReason
-			}
-			lines = append(lines, ui.DimStyle.Render(truncateGradeCells(note, max(1, width-6))))
-		}
-		if !event.CountInStats {
-			lines = append(lines, notCounted+" "+ui.DimStyle.Render("not counted in stats"))
-		}
-		if event.Annotation != "" {
-			lines = append(lines, "", ui.Section.Render("ANNOTATION"))
-			for _, line := range ui.Wrap(event.Annotation, max(1, width-6)) {
-				lines = append(lines, ui.Text.Render(line))
-			}
+		lines = append(lines, ui.DimStyle.Render(truncateGradeCells(note, max(1, width-6))))
+	}
+	if !event.CountInStats {
+		lines = append(lines, ui.DimStyle.Render("not counted in stats"))
+	}
+	if event.Annotation != "" {
+		lines = append(lines, "", ui.Section.Render("ANNOTATION"))
+		for _, line := range ui.Wrap(event.Annotation, max(1, width-6)) {
+			lines = append(lines, ui.Text.Render(line))
 		}
 	}
 
-	return ui.Pane("Legend & Stats", lines, width, height, false)
+	return ui.Pane("Grade details", lines, width, height, false)
 }

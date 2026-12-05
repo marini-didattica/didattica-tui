@@ -65,7 +65,7 @@ func (m Model) View() string {
 		body = lipgloss.JoinHorizontal(lipgloss.Top, left, " ", right)
 	}
 
-	if m.overlay != nil || m.picker != nil || m.finder != nil {
+	if m.overlay != nil || m.picker != nil || m.finder != nil || m.input != nil {
 		body = m.renderModal(m.width, bodyHeight)
 	}
 
@@ -146,17 +146,17 @@ func (m Model) hintLine() string {
 	}
 	switch m.mode {
 	case ModeGrades:
-		return "[ ] class · H/L month · h/l grade · 0/$ first/last · j/k student · K/J 5 · ⏎ correction · e json · t test · c corr · s panel · x months"
+		return "[ ] class · H/L month · h/l grade · j/k student · ⏎ json/pdf · 5 grade · a/A annotation · x stats · o override · gt/gc tabs · gx months"
 	case ModeTests:
 		if m.focus == FocusLeft {
-			return "↑↓ · ⇥ focus · / find · , sort · c compile · e test json · gs shell · gx files · ? help · q quit"
+			return "↑↓ · ⇥ focus · / find · , sort · ⏎ watch test · c compile · e test json · gs shell · gx files · ? help · q quit"
 		}
-		return "↑↓ · ⇥ focus · / find · , sort · ⏎ open correction · t watch set · e json · gs shell · gx files · ? help · q quit"
+		return "↑↓ · ⇥ focus · / find · , sort · ⏎ open correction · t tests · e json · gs shell · gx files · ? help · q quit"
 	default:
 		if m.focus == FocusLeft {
-			return "↑↓ · ⇥ focus · / find · , sort · s stats · t watch · gt tests · e manifest · ? help · q quit"
+			return "↑↓ · ⇥ focus · / find · , sort · ⏎ watch test · s stats · t tests · e manifest · ? help · q quit"
 		}
-		return "↑↓ · ⇥ focus · / find · , sort · ⏎ open · s stats · t watch · gt tests · e json · ? help · q quit"
+		return "↑↓ · ⇥ focus · / find · , sort · ⏎ open · s stats · t tests · e json · ? help · q quit"
 	}
 }
 
@@ -746,6 +746,9 @@ func (m Model) renderScrollable(items []viewItem, cursor, height int) []string {
 
 func (m Model) renderModal(width, height int) string {
 	overlay := m.overlay
+	if overlay == nil && m.input != nil {
+		overlay = m.inputOverlay()
+	}
 	if overlay == nil && m.picker != nil {
 		overlay = m.pickerOverlay()
 	}

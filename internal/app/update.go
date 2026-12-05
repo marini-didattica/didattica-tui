@@ -88,7 +88,7 @@ func (m Model) handlePrepared(msg preparedMsg) (tea.Model, tea.Cmd) {
 
 	m.setStatus(msg.label+" · watching", false)
 
-	if msg.kind == prepareKindCorrection && msg.editPath != "" {
+	if msg.openEditor && msg.editPath != "" {
 		cmd := m.runner.EditorCommand(msg.editPath)
 		m.setStatus(msg.label+" · opening editor", false)
 		return m, tea.ExecProcess(cmd, func(err error) tea.Msg {
@@ -102,6 +102,9 @@ func (m Model) handlePrepared(msg preparedMsg) (tea.Model, tea.Cmd) {
 func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	key := msg.String()
 
+	if m.input != nil {
+		return m.handleInputKey(key)
+	}
 	if m.overlay != nil {
 		return m.handleOverlayKey(key)
 	}
@@ -116,11 +119,28 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.pendingG = false
 		switch key {
 		case "s":
+			if m.mode == ModeGrades {
+				m.setStatus("g prefix: t test · c correction · x months", false)
+				return m, nil
+			}
 			return m.goShell()
 		case "x":
+			if m.mode == ModeGrades {
+				m.toggleGradeShowEmpty()
+				return m, nil
+			}
 			return m.goExplorer()
 		case "t":
-			return m.goToTest()
+			if m.mode == ModeGrades {
+				return m.gotoGradeTest()
+			}
+			m.setStatus("use t to go to tests", false)
+			return m, nil
+		case "c":
+			if m.mode == ModeGrades {
+				return m.openGradeCorrection()
+			}
+			return m, nil
 		case "g":
 			m.leftCursor = 0
 			m.rightCursor = 0
@@ -214,12 +234,12 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.setStatus("reloading…", false)
 		return m, m.reloadCmd()
 	case "g":
-		if m.mode == ModeGrades {
-			m.setStatus("g prefix is not available in grades", false)
-			return m, nil
-		}
 		m.pendingG = true
-		m.setStatus("g…  s shell · x files · t tests · g top · esc cancel", false)
+		if m.mode == ModeGrades {
+			m.setStatus("g…  t test · c correction · x months · g top · esc cancel", false)
+		} else {
+			m.setStatus("g…  s shell · x files · g top · esc cancel", false)
+		}
 		return m, nil
 	case "esc":
 		m.pendingG = false
@@ -278,14 +298,24 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.clampCursors()
 		return m, nil
 	case "enter":
+		if m.mode == ModeGrades {
+			return m.handleGradesKey(key)
+		}
 		if m.focus == FocusLeft {
-			if m.rightCount() == 0 {
-				m.setStatus("no students in the right pane", false)
+			switch m.mode {
+			case ModeCorrections:
+				return m.editAndWatchCurrentTest()
+			case ModeTests:
+				return m.editAndWatchSelectedTest()
+			default:
+				if m.rightCount() == 0 {
+					m.setStatus("no students in the right pane", false)
+					return m, nil
+				}
+				m.pushHistory()
+				m.focus = FocusRight
 				return m, nil
 			}
-			m.pushHistory()
-			m.focus = FocusRight
-			return m, nil
 		}
 		return m.openCorrection()
 	}
@@ -305,7 +335,7 @@ func (m Model) handleCorrectionsKey(key string) (tea.Model, tea.Cmd) {
 	case "s":
 		return m.openStats()
 	case "t":
-		return m.watchCurrentTest()
+		return m.goToTest()
 	case "e":
 		if m.focus == FocusLeft {
 			return m.editManifest()
@@ -320,9 +350,7 @@ func (m Model) handleTestsKey(key string) (tea.Model, tea.Cmd) {
 	case "c":
 		return m.compileSelectedTest()
 	case "t":
-		if m.focus == FocusRight {
-			return m.watchAttemptTest()
-		}
+		return m.goToTest()
 	case "e":
 		if m.focus == FocusLeft {
 			return m.editTestDescriptor()
@@ -384,32 +412,44 @@ func (m Model) handleGradesKey(key string) (tea.Model, tea.Cmd) {
 	case "shift+tab":
 		m.cycleGradeCard(-1)
 	case "enter":
-		return m.openGradeCorrectionFile()
+		return m.openGradeItem()
+	case "5":
+		return m.openIndividualGradeInput()
 	case "e":
 		return m.editGradeCorrection()
 	case "t":
-		return m.gotoGradeTest()
+		return m.editAndWatchGradeTest()
 	case "c":
-		return m.openGradeCorrection()
+		m.setStatus("c is unbound in grades; use gc", false)
 	case "s":
 		m.gradesPanelOpen = !m.gradesPanelOpen
 		if m.gradesPanelOpen {
-			m.setStatus("legend + stats panel opened", false)
+			m.setStatus("details panel opened", false)
 		} else {
-			m.setStatus("legend + stats panel closed", false)
+			m.setStatus("details panel closed", false)
 		}
 	case "x":
-		m.gradesShowEmpty = !m.gradesShowEmpty
-		m.clampGradeCursors()
-		if m.gradesShowEmpty {
-			m.setStatus("months · all", false)
-		} else {
-			m.setStatus("months · with grades", false)
-		}
+		return m.toggleGradeCountInStats()
+	case "a":
+		return m.openGradeAnnotationInput()
+	case "A":
+		return m.editGradeAnnotation()
+	case "o":
+		return m.openGradeOverrideInput()
 	default:
 		return m, nil
 	}
 	return m, nil
+}
+
+func (m *Model) toggleGradeShowEmpty() {
+	m.gradesShowEmpty = !m.gradesShowEmpty
+	m.clampGradeCursors()
+	if m.gradesShowEmpty {
+		m.setStatus("months · all", false)
+	} else {
+		m.setStatus("months · with grades", false)
+	}
 }
 
 func (m Model) gradeClassName() string {
@@ -468,7 +508,7 @@ func (m Model) openGradeCorrectionFile() (tea.Model, tea.Cmd) {
 	label := "correction · " + event.StudentName
 	m.setStatus("compiling correction…", false)
 	return m, m.prepareCmd(
-		prepareKindCorrection, key, source, "correzione.typ", "correzione.pdf", path, label,
+		prepareKindCorrection, key, source, "correzione.typ", "correzione.pdf", path, label, true,
 	)
 }
 
@@ -544,7 +584,7 @@ func (m Model) watchAttemptTest() (tea.Model, tea.Cmd) {
 		m.setStatus("no student selected", false)
 		return m, nil
 	}
-	return m.openTestPicker(*test, pointerString(attempt.Set))
+	return m.openTestPicker(*test, pointerString(attempt.Set), true)
 }
 
 func (m Model) handleOverlayKey(key string) (tea.Model, tea.Cmd) {
@@ -674,7 +714,7 @@ func (m Model) confirmPicker() (tea.Model, tea.Cmd) {
 			m.setStatus("no test selected", true)
 			return m, nil
 		}
-		return m.prepareTest(test.Name, test.DescriptorPath, item.Set, item.Source)
+		return m.prepareTest(test.Name, test.DescriptorPath, item.Set, item.Source, picker.OpenEditor)
 	}
 	return m, nil
 }
@@ -835,7 +875,7 @@ func (m Model) openCorrection() (tea.Model, tea.Cmd) {
 	label = "correction · " + display
 	m.setStatus("compiling correction…", false)
 	return m, m.prepareCmd(
-		prepareKindCorrection, key, source, "correzione.typ", "correzione.pdf", path, label,
+		prepareKindCorrection, key, source, "correzione.typ", "correzione.pdf", path, label, true,
 	)
 }
 
@@ -853,7 +893,7 @@ func (m Model) openStats() (tea.Model, tea.Cmd) {
 	label := "stats · " + cohort.Class + "/" + cohort.Name
 	m.setStatus("compiling stats…", false)
 	return m, m.prepareCmd(
-		prepareKindStats, key, cohort.StatsSource, "stats.typ", "stats.pdf", cohort.ManifestPath, label,
+		prepareKindStats, key, cohort.StatsSource, "stats.typ", "stats.pdf", cohort.ManifestPath, label, false,
 	)
 }
 
@@ -863,10 +903,10 @@ func (m Model) compileSelectedTest() (tea.Model, tea.Cmd) {
 		m.setStatus("no test selected", false)
 		return m, nil
 	}
-	return m.openTestPicker(*test, "")
+	return m.openTestPicker(*test, "", false)
 }
 
-func (m Model) openTestPicker(test materiale.Test, preferredSet string) (tea.Model, tea.Cmd) {
+func (m Model) openTestPicker(test materiale.Test, preferredSet string, openEditor bool) (tea.Model, tea.Cmd) {
 	if len(test.Sets) == 0 {
 		m.overlay = m.errorOverlay(
 			"Cannot compile test",
@@ -877,7 +917,7 @@ func (m Model) openTestPicker(test materiale.Test, preferredSet string) (tea.Mod
 	}
 	if len(test.Sets) == 1 {
 		set := test.Sets[0]
-		return m.prepareTest(test.Name, test.DescriptorPath, set.Name, set.Source)
+		return m.prepareTest(test.Name, test.DescriptorPath, set.Name, set.Source, openEditor)
 	}
 
 	cursor := 0
@@ -889,7 +929,7 @@ func (m Model) openTestPicker(test materiale.Test, preferredSet string) (tea.Mod
 	}
 	if preferredSet != "" && test.Sets[cursor].Name == preferredSet {
 		set := test.Sets[cursor]
-		return m.prepareTest(test.Name, test.DescriptorPath, set.Name, set.Source)
+		return m.prepareTest(test.Name, test.DescriptorPath, set.Name, set.Source, openEditor)
 	}
 
 	items := make([]PickerItem, 0, len(test.Sets))
@@ -906,13 +946,60 @@ func (m Model) openTestPicker(test materiale.Test, preferredSet string) (tea.Mod
 		})
 	}
 	m.picker = &Picker{
-		Title:    "Compile " + test.Name + " — choose a set",
-		Kind:     PickerCompileTest,
-		Items:    items,
-		Cursor:   cursor,
-		TestName: test.Name,
+		Title:      "Compile " + test.Name + " — choose a set",
+		Kind:       PickerCompileTest,
+		Items:      items,
+		Cursor:     cursor,
+		TestName:   test.Name,
+		OpenEditor: openEditor,
 	}
 	return m, nil
+}
+
+func (m Model) editAndWatchCurrentTest() (tea.Model, tea.Cmd) {
+	cohort := m.selectedCohort()
+	if cohort == nil {
+		m.setStatus("no cohort selected", false)
+		return m, nil
+	}
+	if cohort.Kind == "additional" {
+		m.setStatus("individual grades have no test", false)
+		return m, nil
+	}
+	name := pointerString(cohort.TestName)
+	if name == "" {
+		m.setStatus("no test for this cohort", true)
+		return m, nil
+	}
+	test := m.testByName(name)
+	if test == nil {
+		m.setStatus("test not found: "+name, true)
+		return m, nil
+	}
+	return m.openTestPicker(*test, "", true)
+}
+
+func (m Model) editAndWatchSelectedTest() (tea.Model, tea.Cmd) {
+	test := m.selectedTest()
+	if test == nil {
+		m.setStatus("no test selected", false)
+		return m, nil
+	}
+	return m.openTestPicker(*test, "", true)
+}
+
+func (m Model) editAndWatchGradeTest() (tea.Model, tea.Cmd) {
+	event, ok := m.selectedGradeEvent()
+	if !ok {
+		m.setStatus("no grade selected", false)
+		return m, nil
+	}
+	test := m.testByName(event.TestName)
+	if test == nil {
+		m.setStatus("test not found: "+event.TestName, true)
+		return m, nil
+	}
+	return m.openTestPicker(*test, event.Set, true)
 }
 
 // watchCurrentTest compiles and watches the test that belongs to the current
@@ -942,10 +1029,10 @@ func (m Model) watchCurrentTest() (tea.Model, tea.Cmd) {
 		m.setStatus("test not found: "+name, true)
 		return m, nil
 	}
-	return m.openTestPicker(*test, preferredSet)
+	return m.openTestPicker(*test, preferredSet, true)
 }
 
-func (m Model) prepareTest(testName, descriptorPath, setName, source string) (tea.Model, tea.Cmd) {
+func (m Model) prepareTest(testName, descriptorPath, setName, source string, openEditor bool) (tea.Model, tea.Cmd) {
 	if source == "" {
 		m.overlay = m.errorOverlay(
 			"Cannot compile test",
@@ -965,21 +1052,24 @@ func (m Model) prepareTest(testName, descriptorPath, setName, source string) (te
 		fmt.Sprintf("%s-%s.pdf", testName, setName),
 		descriptorPath,
 		label,
+		openEditor,
 	)
 }
 
 func (m Model) prepareCmd(
 	kind preparedKind,
 	key, source, entryName, pdfName, editPath, label string,
+	openEditor bool,
 ) tea.Cmd {
 	return func() tea.Msg {
 		prepared, err := m.runner.Prepare(key, source, entryName, pdfName)
 		return preparedMsg{
-			kind:     kind,
-			label:    label,
-			editPath: editPath,
-			pdf:      prepared.PDF,
-			err:      err,
+			kind:       kind,
+			label:      label,
+			editPath:   editPath,
+			pdf:        prepared.PDF,
+			openEditor: openEditor,
+			err:        err,
 		}
 	}
 }

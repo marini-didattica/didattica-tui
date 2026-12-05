@@ -62,19 +62,19 @@ func update(m Model, msg tea.Msg) Model {
 	return next.(Model)
 }
 
-func TestEnterFocusesRightPane(t *testing.T) {
+func TestEnterOnCohortStartsTestWatch(t *testing.T) {
 	m := navigationModel()
 	if m.focus != FocusLeft {
 		t.Fatal("expected left focus")
 	}
 	m = update(m, key("enter"))
-	if m.focus != FocusRight {
-		t.Fatalf("focus = %v, want right", m.focus)
+	if m.picker == nil {
+		t.Fatalf("expected the multi-set picker, status = %q", m.status)
 	}
 }
 
 func TestLeftGoToTestsUsesManifestTest(t *testing.T) {
-	m := press(navigationModel(), "g", "t")
+	m := press(navigationModel(), "t")
 	if m.mode != ModeTests {
 		t.Fatalf("mode = %v, want tests", m.mode)
 	}
@@ -86,7 +86,7 @@ func TestLeftGoToTestsUsesManifestTest(t *testing.T) {
 func TestRightGoToTestsUsesEffectiveTest(t *testing.T) {
 	m := navigationModel()
 	m.focus = FocusRight
-	m = press(m, "g", "t")
+	m = press(m, "t")
 	if m.mode != ModeTests {
 		t.Fatalf("mode = %v, want tests", m.mode)
 	}
@@ -101,48 +101,31 @@ func TestRightGoToTestsUsesEffectiveTest(t *testing.T) {
 	}
 }
 
-func TestRightWatchTestUsesEffectiveTest(t *testing.T) {
+func TestRightGoToTestsStillUsesEffectiveTest(t *testing.T) {
 	m := navigationModel()
 	m.focus = FocusRight
-	if test := m.testByName("2-prova-1-recupero"); test != nil {
-		test.Sets[0].Source = "// test source"
+	m = press(m, "t")
+	if m.mode != ModeTests {
+		t.Fatalf("mode = %v, want tests", m.mode)
 	}
-	next, cmd := m.Update(key("t"))
-	m = next.(Model)
-	if cmd == nil {
-		t.Fatalf("expected a compile/watch command, status = %q", m.status)
-	}
-	if !strings.Contains(m.status, "compiling test") {
-		t.Fatalf("status = %q", m.status)
+	if got := m.selectedTest(); got == nil || got.Name != "2-prova-1-recupero" {
+		t.Fatalf("selected test = %+v, want override test", got)
 	}
 }
 
-func TestTestsRightWatchUsesAttemptSet(t *testing.T) {
+func TestTestsEnterWatchesSelectedTest(t *testing.T) {
 	m := navigationModel()
 	m.mode = ModeTests
-	m.focus = FocusRight
-	m.leftCursor = m.testIndex("2-prova-1-recupero")
+	m.focus = FocusLeft
+	m.leftCursor = m.testIndex("2-prova-1")
 	m.clampCursors()
-
 	test := m.selectedTest()
-	if test == nil || len(test.Sets) != 1 {
+	if test == nil || len(test.Sets) != 2 {
 		t.Fatalf("unexpected test: %+v", test)
 	}
-	test.Sets[0].Source = "// default"
-	test.Sets = append(test.Sets, materiale.Set{Name: "bes", Source: "// bes"})
-	attempt := m.selectedAttempt()
-	if attempt == nil {
-		t.Fatal("expected an attempt")
-	}
-	attempt.Set = strptr("bes")
-
-	next, cmd := m.Update(key("t"))
-	m = next.(Model)
-	if cmd == nil {
-		t.Fatalf("expected a compile/watch command, status = %q", m.status)
-	}
-	if !strings.Contains(m.status, "bes") {
-		t.Fatalf("status = %q, want the student's set", m.status)
+	m = update(m, key("enter"))
+	if m.picker == nil {
+		t.Fatalf("expected the set picker for a multi-set test, status = %q", m.status)
 	}
 }
 
@@ -297,7 +280,7 @@ func TestHistoryRestoresViewAndCursor(t *testing.T) {
 		t.Fatal("expected a selected cohort and student")
 	}
 
-	m = press(m, "g", "t")
+	m = press(m, "t")
 	if m.mode != ModeTests {
 		t.Fatalf("mode = %v, want tests", m.mode)
 	}

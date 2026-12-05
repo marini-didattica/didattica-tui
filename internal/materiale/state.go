@@ -149,6 +149,7 @@ type Student struct {
 	Date                *string    `json:"date"`
 	Comment             *string    `json:"comment"`
 	Linkable            bool       `json:"linkable"`
+	EntryIndex          *int       `json:"entryIndex"`
 }
 
 type Override struct {

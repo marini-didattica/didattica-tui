@@ -1,6 +1,9 @@
 package app
 
 import (
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -8,6 +11,7 @@ import (
 
 	"didattica-tui/internal/config"
 	"didattica-tui/internal/materiale"
+	"didattica-tui/internal/runner"
 )
 
 func materialeStudent(slug, name, class, cohort string) materiale.Student {
@@ -96,11 +100,13 @@ func TestRenderGradeCardUsesVariableWidth(t *testing.T) {
 		parts []string
 	}{
 		{name: "plain", event: gradeEvent{Grade: 5.5, HasGrade: true, CountInStats: true}, width: gradeCardMinWidth},
-		{name: "override", event: gradeEvent{Grade: 5.5, HasGrade: true, CountInStats: true, Override: true}, width: gradeCardMinWidth, parts: []string{"▎", "5.5"}},
+		{name: "override", event: gradeEvent{Grade: 5.5, HasGrade: true, CountInStats: true, Override: true}, width: gradeCardMinWidth + 3, parts: []string{"▎", "5.5"}},
 		{name: "not counted", event: gradeEvent{Grade: 6, HasGrade: true, CountInStats: false}, width: gradeCardMinWidth + 3, parts: []string{"6", "⊘"}},
 		{name: "raised", event: gradeEvent{Grade: 4, HasGrade: true, CountInStats: true, GradeAdjusted: "raised"}, width: gradeCardMinWidth + 3, parts: []string{"4", "↑"}},
 		{name: "annotation", event: gradeEvent{Grade: 6, HasGrade: true, CountInStats: true, Annotation: "nota"}, width: gradeCardMinWidth + 3, parts: []string{"6", "!"}},
+		{name: "grade override", event: gradeEvent{Grade: 6, HasGrade: true, CountInStats: true, GradeOverride: true}, width: gradeCardMinWidth + 3, parts: []string{"6", "◆"}},
 		{name: "both markers", event: gradeEvent{Grade: 4, HasGrade: true, CountInStats: false, GradeAdjusted: "raised"}, width: gradeCardMinWidth + 4, parts: []string{"4", "⊘", "↑"}},
+		{name: "override and excluded", event: gradeEvent{Grade: 4, HasGrade: true, CountInStats: false, Override: true}, width: gradeCardMinWidth + 4, parts: []string{"4", "▎", "⊘"}},
 	}
 	for _, test := range cases {
 		card := renderGradeCard(test.event, 0, false, false)
@@ -185,7 +191,7 @@ func TestGradesViewRenders(t *testing.T) {
 	out := m.View()
 	for _, expected := range []string{
 		"3 grades", "CLASSES", "Grades · 2c", "STUDENT",
-		"Mezzena Nicolò", "LEGEND", "STUDENT STATS", "Average",
+		"Mezzena Nicolò", "Grade details", "SELECTED TEST",
 		"ANNOTATION", "Da recuperare oralmente",
 	} {
 		if !strings.Contains(out, expected) {
@@ -285,10 +291,6 @@ func TestGradesCalendarIncludesIndividualGrades(t *testing.T) {
 		t.Fatalf("individual grade = %q, want 10", got)
 	}
 
-	out := m.View()
-	if !strings.Contains(out, "voto-intervento") {
-		t.Fatalf("grades view does not contain the individual grade cohort\n%s", out)
-	}
 }
 
 func TestGradesDataMarksOverrideAndDate(t *testing.T) {
@@ -470,6 +472,180 @@ func TestGradesNavigationKeys(t *testing.T) {
 	}
 }
 
+func movementState() materiale.State {
+	state := materiale.State{Version: 1, Root: "/tmp/materiale"}
+	add := func(name, slug, display string, grade float64) {
+		state.Cohorts = append(state.Cohorts, materiale.Cohort{
+			Class:           "2c",
+			Name:            name,
+			Valid:           true,
+			Manifest:        &materiale.Manifest{Date: strptr("2026-12-01"), Publish: true},
+			CorrectionCount: 1,
+			ClassSize:       3,
+			Kind:            "additional",
+			Students: []materiale.Student{{
+				Slug:          slug,
+				DisplayName:   display,
+				Class:         "2c",
+				Cohort:        name,
+				HasCorrection: true,
+				Valid:         true,
+				Grade:         f64ptr(grade),
+				GradeMax:      f64ptr(10),
+				CountInStats:  true,
+				Kind:          "additional",
+				Date:          strptr("2026-12-01"),
+			}},
+		})
+	}
+	add("alpha-1", "a", "Alpha", 6)
+	add("alpha-2", "a", "Alpha", 7)
+	add("alpha-3", "a", "Alpha", 8)
+	add("beta-1", "b", "Beta", 5)
+	add("gamma-1", "c", "Gamma", 6)
+	add("gamma-2", "c", "Gamma", 9)
+	return state
+}
+
+func TestGradeVerticalMovementKeepsColumn(t *testing.T) {
+	m := New(config.Default(), "/tmp/materiale", nil)
+	m.state = movementState()
+	m.loaded = true
+	m.mode = ModeGrades
+	m.clampGradeCursors()
+
+	selectGradesStudent(&m, "a")
+	m.clampGradeCursors()
+	class, ok := m.selectedGradeClass()
+	if !ok {
+		t.Fatal("expected a class")
+	}
+	for monthIndex, month := range m.gradeMonths(class) {
+		if month.Key == "2026-12" {
+			m.gradesMonth = monthIndex
+			break
+		}
+	}
+	m.gradesCard = 1
+	m.clampGradeCursors()
+
+	m.moveGradeStudent(1)
+	if event, ok := m.selectedGradeEvent(); !ok || event.StudentSlug != "b" {
+		t.Fatalf("expected beta after one move, got %+v", event)
+	}
+	m.moveGradeStudent(1)
+	event, ok := m.selectedGradeEvent()
+	if !ok || event.StudentSlug != "c" {
+		t.Fatalf("expected gamma after two moves, got %+v", event)
+	}
+	if event.Grade != 9 {
+		t.Fatalf("remembered column selected grade %v, want the second gamma grade (9)", event.Grade)
+	}
+}
+
+func TestGradeIndividualActions(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "voto-intervento.json")
+	initial := `{
+		"date": "2026-12-03",
+		"title": "Voto di intervento",
+		"telini-greta": [{"grade": 10}]
+	}`
+	if err := os.WriteFile(path, []byte(initial), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	index := 0
+	state := materiale.State{
+		Version: 1,
+		Root:    "/tmp/materiale",
+		Cohorts: []materiale.Cohort{{
+			Class:           "1c",
+			Name:            "voto-intervento",
+			Valid:           true,
+			Manifest:        &materiale.Manifest{Date: strptr("2026-12-03"), Publish: true, Title: strptr("Voto di intervento")},
+			CorrectionCount: 1,
+			ClassSize:       1,
+			Kind:            "additional",
+			Title:           strptr("Voto di intervento"),
+			Students: []materiale.Student{{
+				Slug:           "telini-greta",
+				DisplayName:    "Telini Greta",
+				Class:          "1c",
+				Cohort:         "voto-intervento",
+				HasCorrection:  true,
+				Valid:          true,
+				CorrectionPath: &path,
+				Grade:          f64ptr(10),
+				GradeMax:       f64ptr(10),
+				CountInStats:   true,
+				Kind:           "additional",
+				Date:           strptr("2026-12-03"),
+				EntryIndex:     &index,
+			}},
+		}},
+	}
+
+	m := New(config.Default(), "/tmp/materiale", runner.New(config.Default(), "/tmp/materiale"))
+	m.state = state
+	m.loaded = true
+	m.mode = ModeGrades
+	m.clampGradeCursors()
+
+	next, cmd := m.Update(key("enter"))
+	m = next.(Model)
+	if cmd == nil {
+		t.Fatalf("enter should open the additional grades JSON, status = %q", m.status)
+	}
+
+	next, _ = m.Update(key("5"))
+	m = next.(Model)
+	if m.input == nil || m.input.Kind != InputIndividualGrade {
+		t.Fatal("5 should open the individual grade popup")
+	}
+	m.input.Value = "8"
+	next, cmd = m.Update(key("enter"))
+	m = next.(Model)
+	if cmd == nil {
+		t.Fatalf("saving the grade should reload, status = %q", m.status)
+	}
+
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var object map[string]any
+	if err := json.Unmarshal(data, &object); err != nil {
+		t.Fatal(err)
+	}
+	entries := object["telini-greta"].([]any)
+	entry := entries[0].(map[string]any)
+	if entry["grade"] != float64(8) {
+		t.Fatalf("grade = %v, want 8", entry["grade"])
+	}
+
+	next, _ = m.Update(key("a"))
+	m = next.(Model)
+	if m.input == nil || m.input.Kind != InputAnnotation {
+		t.Fatal("a should open the annotation popup for an individual grade")
+	}
+	m.input.Value = "Nota individuale"
+	next, _ = m.Update(key("enter"))
+	m = next.(Model)
+
+	data, err = os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(data, &object); err != nil {
+		t.Fatal(err)
+	}
+	entries = object["telini-greta"].([]any)
+	entry = entries[0].(map[string]any)
+	if entry["annotation"] != "Nota individuale" {
+		t.Fatalf("annotation = %v", entry["annotation"])
+	}
+}
+
 func TestGradeActions(t *testing.T) {
 	m := navigationModel()
 	m.mode = ModeGrades
@@ -491,23 +667,30 @@ func TestGradeActions(t *testing.T) {
 		t.Fatal("e should open the correction JSON")
 	}
 
-	next, _ = m.Update(key("t"))
+	if test := m.testByName("2-prova-1-recupero"); test != nil {
+		test.Sets[0].Source = "// test source"
+	}
+	next, cmd = m.Update(key("t"))
 	m = next.(Model)
+	if cmd == nil || !strings.Contains(m.status, "compiling test") {
+		t.Fatalf("t should start watching the test, status = %q", m.status)
+	}
+
+	m = press(m, "g", "t")
 	if m.mode != ModeTests {
-		t.Fatalf("t mode = %v, want tests", m.mode)
+		t.Fatalf("gt mode = %v, want tests", m.mode)
 	}
 	if test := m.selectedTest(); test == nil || test.Name != "2-prova-1-recupero" {
-		t.Fatalf("t selected test = %+v", test)
+		t.Fatalf("gt selected test = %+v", test)
 	}
 
 	m.mode = ModeGrades
 	m.clampGradeCursors()
 	selectGradesStudent(&m, "mezzena-nicolò")
 	m.clampGradeCursors()
-	next, _ = m.Update(key("c"))
-	m = next.(Model)
+	m = press(m, "g", "c")
 	if m.mode != ModeCorrections {
-		t.Fatalf("c mode = %v, want corrections", m.mode)
+		t.Fatalf("gc mode = %v, want corrections", m.mode)
 	}
 }
 
@@ -547,8 +730,7 @@ func TestGradesJumpToCorrection(t *testing.T) {
 	}
 	m.clampGradeCursors()
 
-	next, _ := m.Update(key("c"))
-	m = next.(Model)
+	m = press(m, "g", "c")
 	if m.mode != ModeCorrections {
 		t.Fatalf("mode = %v, want corrections", m.mode)
 	}

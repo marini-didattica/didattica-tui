@@ -56,6 +56,7 @@ type Model struct {
 	overlay *Overlay
 	picker  *Picker
 	finder  *Finder
+	input   *InputState
 
 	correctionSort sortState
 	testSort       sortState
@@ -93,12 +94,28 @@ type PickerItem struct {
 }
 
 type Picker struct {
-	Title    string
-	Kind     PickerKind
-	Items    []PickerItem
-	Cursor   int
-	Target   Focus
-	TestName string
+	Title      string
+	Kind       PickerKind
+	Items      []PickerItem
+	Cursor     int
+	Target     Focus
+	TestName   string
+	OpenEditor bool
+}
+
+type InputKind int
+
+const (
+	InputAnnotation InputKind = iota
+	InputGradeOverride
+	InputIndividualGrade
+)
+
+type InputState struct {
+	Kind  InputKind
+	Event gradeEvent
+	Value string
+	Label string
 }
 
 type stateLoadedMsg struct {
@@ -116,11 +133,12 @@ const (
 )
 
 type preparedMsg struct {
-	kind     preparedKind
-	label    string
-	editPath string
-	pdf      string
-	err      error
+	kind       preparedKind
+	label      string
+	editPath   string
+	pdf        string
+	openEditor bool
+	err        error
 }
 
 type editorDoneMsg struct {
