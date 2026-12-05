@@ -88,9 +88,6 @@ const (
 	mePointsMissing
 )
 
-// meCategoryTagWidth caps the tag segment inside a section banner.
-const meCategoryTagWidth = 12
-
 type meRow struct {
 	Kind  meRowKind
 	Field int
@@ -1977,6 +1974,27 @@ func meZeroValue(kind meValueKind) any {
 	}
 }
 
+// meDisplayLen is the rendered width of one property value: for per-set maps
+// it is the longest set value plus the " ∗" marker, so column widths derived
+// from it never truncate content that would fit.
+func meDisplayLen(raw any) int {
+	switch typed := raw.(type) {
+	case map[string]any:
+		best := 0
+		for _, value := range typed {
+			best = max(best, len([]rune(meFormatValue(meText, value))))
+		}
+		if len(typed) == 0 {
+			return 2
+		}
+		return best + 2
+	case nil:
+		return 1 // "—"
+	default:
+		return len([]rune(meFormatValue(meText, raw)))
+	}
+}
+
 // mePadLeft right-aligns plain text inside width terminal cells.
 func mePadLeft(value string, width int) string {
 	visible := lipgloss.Width(value)
@@ -2324,7 +2342,7 @@ func (e *ManifestEditor) renderLines(width int) ([]string, int) {
 			lines = append(lines, "")
 			lines = append(lines, e.renderTableTitle(width))
 			lines = append(lines, e.renderTableHeader(layout))
-			lines = append(lines, e.renderTableRule(layout, layout.headerRuleWidths()))
+			lines = append(lines, e.renderGridRule(layout))
 		}
 		switch row.Kind {
 		case meRowCategory:
@@ -2341,7 +2359,7 @@ func (e *ManifestEditor) renderLines(width int) ([]string, int) {
 			if index == e.Row {
 				selected = len(lines)
 			}
-			lines = append(lines, e.renderTotalRule(layout))
+			lines = append(lines, e.renderGridRule(layout))
 			lines = append(lines, e.renderTotalRow(index, row, layout))
 		}
 	}
@@ -2379,6 +2397,8 @@ func (e *ManifestEditor) renderTableTitle(width int) string {
 func (e *ManifestEditor) renderFieldRow(rowIndex int, field meField, width int) string {
 	text, placeholder := e.fieldDisplay(field)
 	labelWidth := 16
+	// Truncate only when the value really cannot fit the popup.
+	text = ui.Truncate(text, max(8, width-2-labelWidth-3))
 	label := ui.PadRight(field.Label, labelWidth)
 	value := text
 	if placeholder {
@@ -2397,7 +2417,7 @@ func (e *ManifestEditor) renderFieldRow(rowIndex int, field meField, width int) 
 		labelCell = meSelectedStyle.Render(label)
 	}
 	if selected && e.Cell == 1 {
-		valueCell = meSelectedStyle.Render(ui.Truncate(text, max(8, width-labelWidth-3)))
+		valueCell = meSelectedStyle.Render(value)
 	}
 	markerText := "  "
 	if selected {
@@ -2406,54 +2426,46 @@ func (e *ManifestEditor) renderFieldRow(rowIndex int, field meField, width int) 
 	return markerText + labelCell + ui.DimStyle.Render(" │ ") + valueCell
 }
 
-// renderTableHeader is the column header of the exercise grid.
+// renderTableHeader is the column header of the exercise grid. Its │
+// separators use the same dim style as the data rows.
 func (e *ManifestEditor) renderTableHeader(layout meTableLayout) string {
-	parts := []string{ui.PadRight("ID", layout.idWidth), ui.PadRight("EXERCISE", layout.nameWidth)}
+	cells := []string{
+		ui.Section.Render(ui.PadRight("ID", layout.idWidth)),
+		ui.Section.Render(ui.PadRight("EXERCISE", layout.nameWidth)),
+	}
 	for index, set := range e.Sets {
-		parts = append(parts, mePadLeft(set, layout.pointWidths[index]))
+		cells = append(cells, ui.Section.Render(mePadLeft(set, layout.pointWidths[index])))
 	}
 	if layout.showOptional {
-		parts = append(parts,
-			mePadLeft("DIFF", layout.diffWidth),
-			ui.PadRight("SETS", layout.setsWidth),
-			ui.PadRight("FILE", layout.fileWidth),
-			ui.PadRight("ANS", layout.answerWidth),
+		cells = append(cells,
+			ui.Section.Render(mePadLeft("DIFF", layout.diffWidth)),
+			ui.Section.Render(ui.PadRight("SETS", layout.setsWidth)),
+			ui.Section.Render(ui.PadRight("FILE", layout.fileWidth)),
+			ui.Section.Render(ui.PadRight("ANS", layout.answerWidth)),
 		)
 	}
-	return "  " + ui.Section.Render(strings.Join(parts, " │ "))
+	return "  " + strings.Join(cells, ui.DimStyle.Render(" │ "))
 }
 
-// renderTableRule draws the dim grid line under the header and above the
-// total, with ┼ junctions aligned under the │ column separators.
-func (e *ManifestEditor) renderTableRule(layout meTableLayout, widths []int) string {
-	parts := make([]string, 0, len(widths))
-	for _, ruleWidth := range widths {
-		parts = append(parts, strings.Repeat("─", max(1, ruleWidth)))
-	}
-	return "  " + ui.DimStyle.Render(strings.Join(parts, "─┼─"))
-}
-
-// meRuleWidth is the visible width of a rule built from widths.
-func meRuleWidth(widths []int) int {
-	total := 2
-	for index, ruleWidth := range widths {
-		total += ruleWidth
-		if index > 0 {
-			total += 3
+// renderGridRule draws the dim horizontal rule that frames the header and the
+// TOTAL row. Every position where a │ separator of the data rows falls gets a
+// ┼ junction, so the vertical lines cross it without gaps.
+func (e *ManifestEditor) renderGridRule(layout meTableLayout) string {
+	ruleWidth := max(3, layout.tableWidth())
+	runes := make([]rune, ruleWidth)
+	for index := range runes {
+		if index < 2 {
+			runes[index] = ' '
+		} else {
+			runes[index] = '─'
 		}
 	}
-	return total
-}
-
-// renderTotalRule is the grid line above the TOTAL row; it also spans the
-// optional columns so the band reaches the end of the table.
-func (e *ManifestEditor) renderTotalRule(layout meTableLayout) string {
-	widths := layout.totalRuleWidths()
-	rule := e.renderTableRule(layout, widths)
-	if extra := layout.tableWidth() - meRuleWidth(widths); extra > 0 {
-		rule += ui.DimStyle.Render(strings.Repeat("─", extra))
+	for _, x := range layout.junctions() {
+		if x >= 0 && x < len(runes) {
+			runes[x] = '┼'
+		}
 	}
-	return rule
+	return ui.DimStyle.Render(string(runes))
 }
 
 type meTableLayout struct {
@@ -2464,26 +2476,28 @@ type meTableLayout struct {
 	setsWidth    int
 	fileWidth    int
 	answerWidth  int
+	tagWidth     int
+	introWidth   int
 	showOptional bool
 }
 
-// headerRuleWidths returns the per-column widths of the grid line drawn under
-// the header, so its ┼ junctions line up with the │ separators.
-func (l meTableLayout) headerRuleWidths() []int {
-	widths := []int{l.idWidth, l.nameWidth}
-	widths = append(widths, l.pointWidths...)
+// junctions returns the x positions (inside a rendered line) of the │ column
+// separators, so horizontal rules can meet them with ┼ instead of leaving
+// gaps.
+func (l meTableLayout) junctions() []int {
+	cols := []int{l.idWidth, l.nameWidth}
+	cols = append(cols, l.pointWidths...)
 	if l.showOptional {
-		widths = append(widths, l.diffWidth, l.setsWidth, l.fileWidth, l.answerWidth)
+		cols = append(cols, l.diffWidth, l.setsWidth, l.fileWidth, l.answerWidth)
 	}
-	return widths
-}
-
-// totalRuleWidths is the grid line above the TOTAL row; its first segment
-// spans the id and name columns.
-func (l meTableLayout) totalRuleWidths() []int {
-	widths := []int{l.idWidth + 3 + l.nameWidth}
-	widths = append(widths, l.pointWidths...)
-	return widths
+	positions := make([]int, 0, max(0, len(cols)-1))
+	x := 2 // marker column
+	for _, colWidth := range cols[:max(0, len(cols)-1)] {
+		x += colWidth
+		positions = append(positions, x+1) // the │ sits one cell into the separator
+		x += 3                             // rest of the " │ " separator
+	}
+	return positions
 }
 
 // tableWidth is the visible width of one exercise row.
@@ -2499,60 +2513,81 @@ func (l meTableLayout) tableWidth() int {
 }
 
 func (e *ManifestEditor) tableLayout(width int) meTableLayout {
-	layout := meTableLayout{idWidth: 3, nameWidth: 8, diffWidth: 4, setsWidth: 8, fileWidth: 12, answerWidth: 8}
+	layout := meTableLayout{
+		idWidth: 3, nameWidth: 8, diffWidth: 4, setsWidth: 6,
+		fileWidth: 6, answerWidth: 6, tagWidth: 8, introWidth: 6,
+	}
 	layout.showOptional = e.ShowOptional
 
+	// Column widths come from the rendered content, so nothing is truncated
+	// while it fits. Shrinking only happens when the terminal is too narrow.
 	categories, _ := e.Data["categories"].([]any)
 	for _, raw := range categories {
 		category, ok := raw.(map[string]any)
 		if !ok {
 			continue
 		}
-		layout.idWidth = max(layout.idWidth, len(meFormatValue(meText, category["id"])))
-		layout.nameWidth = max(layout.nameWidth, len(meFormatValue(meText, category["title"])))
-		layout.setsWidth = max(layout.setsWidth, len(strings.Join(meSetList(category["sets"]), ",")))
+		layout.idWidth = max(layout.idWidth, meDisplayLen(category["id"]))
+		layout.nameWidth = max(layout.nameWidth, meDisplayLen(category["title"]))
+		layout.tagWidth = max(layout.tagWidth, meDisplayLen(category["tag"]))
+		layout.introWidth = max(layout.introWidth, meDisplayLen(category["intro"]))
+		layout.setsWidth = max(layout.setsWidth, len(strings.Join(meSetList(category["sets"]), ", ")))
 		exercises, _ := category["exercises"].([]any)
 		for _, item := range exercises {
 			exercise, ok := item.(map[string]any)
 			if !ok {
 				continue
 			}
-			layout.idWidth = max(layout.idWidth, len(meFormatValue(meText, exercise["id"])))
-			layout.nameWidth = max(layout.nameWidth, len(meFormatValue(meText, exercise["title"])))
-			layout.fileWidth = max(layout.fileWidth, len(meFormatValue(meText, exercise["file"])))
-			layout.answerWidth = max(layout.answerWidth, len(meFormatValue(meText, exercise["answer-file"])))
-			layout.setsWidth = max(layout.setsWidth, len(strings.Join(meSetList(exercise["sets"]), ",")))
+			layout.idWidth = max(layout.idWidth, meDisplayLen(exercise["id"]))
+			layout.nameWidth = max(layout.nameWidth, meDisplayLen(exercise["title"]))
+			layout.fileWidth = max(layout.fileWidth, meDisplayLen(exercise["file"]))
+			layout.answerWidth = max(layout.answerWidth, meDisplayLen(exercise["answer-file"]))
+			layout.setsWidth = max(layout.setsWidth, len(strings.Join(meSetList(exercise["sets"]), ", ")))
 		}
 	}
-	layout.nameWidth = min(30, max(8, layout.nameWidth))
-	layout.fileWidth = min(20, max(8, layout.fileWidth))
-	layout.answerWidth = min(16, max(6, layout.answerWidth))
-	layout.setsWidth = min(14, max(6, layout.setsWidth))
 	layout.pointWidths = make([]int, len(e.Sets))
 	for index, set := range e.Sets {
-		width := max(5, len(set), 7)
+		pointWidth := max(5, len(set), 7)
 		if sum, expected, ok, _ := e.setTotal(set); ok {
 			if expected != nil {
-				width = max(width, len(meNumberText(sum))+1+len(meNumberText(*expected)))
+				pointWidth = max(pointWidth, len(meNumberText(sum))+1+len(meNumberText(*expected)))
 			} else {
-				width = max(width, len(meNumberText(sum)))
+				pointWidth = max(pointWidth, len(meNumberText(sum)))
 			}
 		}
-		layout.pointWidths[index] = min(12, width)
+		layout.pointWidths[index] = min(12, pointWidth)
 	}
 
-	fixed := layout.tableWidth()
-	for fixed > width && layout.nameWidth > 8 {
+	// Shrink in priority order: the flexible text columns first, then the
+	// optional columns, and only as a last resort the points columns.
+	fits := func() bool { return layout.tableWidth() <= width }
+	for !fits() && layout.nameWidth > 12 {
 		layout.nameWidth--
-		fixed--
 	}
-	if layout.showOptional && fixed > width {
+	for !fits() && layout.fileWidth > 10 {
+		layout.fileWidth--
+	}
+	for !fits() && layout.answerWidth > 8 {
+		layout.answerWidth--
+	}
+	for !fits() && layout.setsWidth > 8 {
+		layout.setsWidth--
+	}
+	if !fits() && layout.showOptional {
 		layout.showOptional = false
-		fixed = layout.tableWidth()
 	}
-	for fixed > width && layout.nameWidth > 4 {
+	for !fits() && layout.nameWidth > 6 {
 		layout.nameWidth--
-		fixed--
+	}
+	if !fits() {
+		for index := range layout.pointWidths {
+			for !fits() && layout.pointWidths[index] > 3 {
+				layout.pointWidths[index]--
+			}
+			if fits() {
+				break
+			}
+		}
 	}
 	return layout
 }
@@ -2576,7 +2611,7 @@ func (e *ManifestEditor) renderCategoryBanner(rowIndex int, row meRow, layout me
 	tagText, _ := e.cellDisplay(row, 1)
 	titleText, _ := e.cellDisplay(row, 2)
 	idText = ui.Truncate(idText, layout.idWidth)
-	tagText = ui.Truncate(tagText, meCategoryTagWidth)
+	tagText = ui.Truncate(tagText, layout.tagWidth)
 	titleText = ui.Truncate(titleText, layout.nameWidth)
 
 	segment := func(cell int, text string) string {
@@ -2594,7 +2629,7 @@ func (e *ManifestEditor) renderCategoryBanner(rowIndex int, row meRow, layout me
 	if e.ShowOptional {
 		introText, _ := e.cellDisplay(row, 3)
 		setsText, _ := e.cellDisplay(row, 4)
-		introText = ui.Truncate(introText, layout.fileWidth)
+		introText = ui.Truncate(introText, layout.introWidth)
 		setsText = ui.Truncate(setsText, layout.setsWidth)
 		line += ui.DimStyle.Render(" · intro ") + segment(3, introText)
 		visible += 3 + len("intro ") + len([]rune(introText))
@@ -2602,8 +2637,20 @@ func (e *ManifestEditor) renderCategoryBanner(rowIndex int, row meRow, layout me
 		visible += 3 + len("sets ") + len([]rune(setsText))
 	}
 
+	// The rule fill closes the banner up to the table edge, crossing the
+	// column separators with ┼ junctions so the vertical lines stay unbroken.
 	if room := layout.tableWidth() - visible - 1; room > 0 {
-		line += ui.DimStyle.Render(" " + strings.Repeat("─", room))
+		fill := make([]rune, room)
+		for index := range fill {
+			fill[index] = '─'
+		}
+		for _, x := range layout.junctions() {
+			relative := x - visible - 1
+			if relative >= 0 && relative < len(fill) {
+				fill[relative] = '┼'
+			}
+		}
+		line += ui.DimStyle.Render(" " + string(fill))
 	}
 	return line
 }
@@ -2780,7 +2827,7 @@ func (e *ManifestEditor) renderPopupLines(width int) ([]string, int) {
 	if len(e.Sets) > 0 {
 		lines = append(lines,
 			"  "+ui.DimStyle.Render(ui.PadRight("SET", labelWidth)+"  VALUE"),
-			"  "+ui.DimStyle.Render(strings.Repeat("─", labelWidth+2)+"┼"+strings.Repeat("─", 5)),
+			"  "+ui.DimStyle.Render(strings.Repeat("─", labelWidth+2)+"┬"+strings.Repeat("─", 6)),
 		)
 	}
 	for index, set := range e.Sets {

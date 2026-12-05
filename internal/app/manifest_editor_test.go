@@ -410,6 +410,95 @@ func TestManifestEditorSectionBannerRendering(t *testing.T) {
 	}
 }
 
+func TestManifestEditorGridRulesAlignWithSeparators(t *testing.T) {
+	editor := newTestManifestEditor(t, testExamObject())
+	m := New(config.Default(), "/tmp/materiale", nil)
+	m.manifest = editor
+	m.width = 120
+	m.height = 45
+	m.loaded = true
+	m.status = ""
+
+	out := m.View()
+
+	type gridLine struct {
+		kind  string
+		index []int
+	}
+	var parsed []gridLine
+	for _, line := range strings.Split(out, "\n") {
+		switch {
+		case strings.Contains(line, "Primo"): // the exercise row
+			all := meLineIndexes(line, '│')
+			parsed = append(parsed, gridLine{"row", all[1 : len(all)-1]}) // drop the pane borders
+		case strings.HasPrefix(strings.TrimLeft(line, " │"), "──") && strings.Contains(line, "┼"):
+			parsed = append(parsed, gridLine{"rule", meLineIndexes(line, '┼')})
+		case strings.Contains(line, "▸"):
+			parsed = append(parsed, gridLine{"banner", meLineIndexes(line, '┼')})
+		}
+	}
+
+	var bars []int
+	rules := 0
+	for _, item := range parsed {
+		if item.kind == "row" {
+			bars = item.index
+		}
+	}
+	if len(bars) == 0 {
+		t.Fatal("exercise row not found in the rendered view")
+	}
+	for _, item := range parsed {
+		switch item.kind {
+		case "rule":
+			rules++
+			if !meSameIndexes(item.index, bars) {
+				t.Fatalf("grid rule junctions %v do not sit on the row separators %v", item.index, bars)
+			}
+		case "banner":
+			for _, x := range item.index {
+				if !meContainsInt(bars, x) {
+					t.Fatalf("banner junction %d not aligned with row separators %v", x, bars)
+				}
+			}
+		}
+	}
+	if rules < 2 {
+		t.Fatalf("expected the header and total rules, found %d", rules)
+	}
+}
+
+func meLineIndexes(line string, char rune) []int {
+	var out []int
+	for index, value := range []rune(line) {
+		if value == char {
+			out = append(out, index)
+		}
+	}
+	return out
+}
+
+func meSameIndexes(a, b []int) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for index := range a {
+		if a[index] != b[index] {
+			return false
+		}
+	}
+	return true
+}
+
+func meContainsInt(values []int, target int) bool {
+	for _, value := range values {
+		if value == target {
+			return true
+		}
+	}
+	return false
+}
+
 func TestManifestEditorOptionalColumnsToggle(t *testing.T) {
 	editor := newTestManifestEditor(t, testExamObject())
 	if editor.ShowOptional {
