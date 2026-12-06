@@ -117,6 +117,41 @@ func (m Model) openManifestPath(path, label string, kind manifestKind) (tea.Mode
 	return m.openManifestObject(path, label, kind, object, nil)
 }
 
+// switchMode activates a top-level pane. It backs the 1-4 keys both in the
+// normal view and while a manifest editor overlay is open: the overlay stays
+// on top and closes back onto the newly selected pane.
+func (m Model) switchMode(mode Mode) (tea.Model, tea.Cmd) {
+	if m.mode == mode {
+		return m, nil
+	}
+	m.pushHistory()
+	m.mode = mode
+	m.focus = FocusLeft
+	switch mode {
+	case ModeGrades:
+		m.clampGradeCursors()
+	default:
+		m.leftCursor = 0
+		m.rightCursor = 0
+		m.clampCursors()
+	}
+	m.setStatus(modeLabel(mode), false)
+	return m, nil
+}
+
+func modeLabel(mode Mode) string {
+	switch mode {
+	case ModeTests:
+		return "tests"
+	case ModeGrades:
+		return "grades"
+	case ModeSingleGrades:
+		return "single grades"
+	default:
+		return "corrections"
+	}
+}
+
 func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	key := msg.String()
 
@@ -225,43 +260,13 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case "1":
-		m.pushHistory()
-		m.mode = ModeCorrections
-		m.focus = FocusLeft
-		m.leftCursor = 0
-		m.rightCursor = 0
-		m.clampCursors()
-		m.setStatus("corrections", false)
-		return m, nil
+		return m.switchMode(ModeCorrections)
 	case "2":
-		m.pushHistory()
-		m.mode = ModeTests
-		m.focus = FocusLeft
-		m.leftCursor = 0
-		m.rightCursor = 0
-		m.clampCursors()
-		m.setStatus("tests", false)
-		return m, nil
+		return m.switchMode(ModeTests)
 	case "3":
-		if m.mode != ModeGrades {
-			m.pushHistory()
-			m.mode = ModeGrades
-			m.focus = FocusLeft
-			m.clampGradeCursors()
-			m.setStatus("grades", false)
-		}
-		return m, nil
+		return m.switchMode(ModeGrades)
 	case "4":
-		if m.mode != ModeSingleGrades {
-			m.pushHistory()
-			m.mode = ModeSingleGrades
-			m.focus = FocusLeft
-			m.leftCursor = 0
-			m.rightCursor = 0
-			m.clampCursors()
-			m.setStatus("single grades", false)
-		}
-		return m, nil
+		return m.switchMode(ModeSingleGrades)
 	case "r":
 		m.setStatus("reloading…", false)
 		return m, m.reloadCmd()

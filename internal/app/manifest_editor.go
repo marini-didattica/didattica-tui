@@ -2424,6 +2424,20 @@ func (m Model) handleManifestKey(key string) (tea.Model, tea.Cmd) {
 		editor.moveSection(1)
 	case "i", "enter":
 		editor.startEdit()
+	case "1", "2", "3", "4":
+		// Switch the pane underneath while the overlay stays open. These
+		// cases sit after the Editing/SetPopup checks, so digits still type
+		// into the value being edited.
+		mode := ModeCorrections
+		switch key {
+		case "2":
+			mode = ModeTests
+		case "3":
+			mode = ModeGrades
+		case "4":
+			mode = ModeSingleGrades
+		}
+		return m.switchMode(mode)
 	case "s":
 		editor.startSubstitute()
 	case "o":

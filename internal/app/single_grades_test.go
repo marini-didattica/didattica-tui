@@ -188,6 +188,49 @@ func TestSingleGradesCalendarNCanCreateFileAndGrade(t *testing.T) {
 	}
 }
 
+func TestPaneSwitchUnderManifestOverlay(t *testing.T) {
+	m := singleGradeTestModel(t)
+	m.mode = ModeCorrections
+	m.leftCursor = m.cohortIndex("2c", "voto-intervento")
+	m.clampCursors()
+
+	m = update(m, key("e"))
+	if m.manifest == nil {
+		t.Fatalf("expected the manifest editor, status = %q", m.status)
+	}
+
+	// The overlay stays open while the pane switches underneath.
+	m = press(m, "3")
+	if m.manifest == nil {
+		t.Fatal("the manifest overlay should stay open")
+	}
+	if m.mode != ModeGrades {
+		t.Fatalf("mode = %v, want grades", m.mode)
+	}
+
+	// Digits still type while a value is being edited.
+	m.manifest.Row = correctionFieldRow(t, m.manifest, "date")
+	m.manifest.Cell = 1
+	m.manifest.clamp()
+	m = press(m, "i")
+	m = press(m, "3")
+	if m.mode != ModeGrades {
+		t.Fatalf("typing 3 switched panes, mode = %v", m.mode)
+	}
+	if m.manifest == nil || !strings.HasSuffix(m.manifest.EditValue, "3") {
+		t.Fatalf("digit was not typed into the value: %q", m.manifest.EditValue)
+	}
+	m = press(m, "esc") // cancel editing
+	m = press(m, "esc") // close the overlay
+
+	if m.manifest != nil {
+		t.Fatal("esc should close the manifest editor")
+	}
+	if m.mode != ModeGrades {
+		t.Fatalf("esc should land on the switched pane, mode = %v", m.mode)
+	}
+}
+
 func TestSingleGradesPaneRendersFilesAndGrades(t *testing.T) {
 	m := singleGradeTestModel(t)
 	out := m.View()

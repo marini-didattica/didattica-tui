@@ -201,36 +201,7 @@ func (m Model) activateMode(mode Mode) (tea.Model, tea.Cmd) {
 	if m.mode == mode {
 		return m, nil
 	}
-	m.pushHistory()
-	switch mode {
-	case ModeTests:
-		m.mode = ModeTests
-		m.focus = FocusLeft
-		m.leftCursor = 0
-		m.rightCursor = 0
-		m.clampCursors()
-		m.setStatus("tests", false)
-	case ModeGrades:
-		m.mode = ModeGrades
-		m.focus = FocusLeft
-		m.clampGradeCursors()
-		m.setStatus("grades", false)
-	case ModeSingleGrades:
-		m.mode = ModeSingleGrades
-		m.focus = FocusLeft
-		m.leftCursor = 0
-		m.rightCursor = 0
-		m.clampCursors()
-		m.setStatus("single grades", false)
-	default:
-		m.mode = ModeCorrections
-		m.focus = FocusLeft
-		m.leftCursor = 0
-		m.rightCursor = 0
-		m.clampCursors()
-		m.setStatus("corrections", false)
-	}
-	return m, nil
+	return m.switchMode(mode)
 }
 
 func (m Model) modeAtX(x int) (Mode, bool) {
