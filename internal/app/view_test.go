@@ -79,6 +79,7 @@ func sampleState() materiale.State {
 				Grade:          f64ptr(5.545),
 				GradeConverted: f64ptr(5.545),
 				GradeMax:       f64ptr(10),
+				Published:      true,
 				CountInStats:   true,
 				Valid:          true,
 				Via:            "override",

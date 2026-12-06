@@ -56,9 +56,9 @@ func TestFormatGradeEventMarksAdjustments(t *testing.T) {
 		want  string
 	}{
 		{gradeEvent{Grade: 5.5, HasGrade: true}, "5.5"},
-		{gradeEvent{Grade: 4, HasGrade: true, GradeAdjusted: "raised"}, "4↑"},
-		{gradeEvent{Grade: 9, HasGrade: true, GradeAdjusted: "lowered"}, "9↓"},
-		{gradeEvent{Grade: 8, HasGrade: true, GradeAdjusted: "override"}, "8"},
+		{gradeEvent{Grade: 4, HasGrade: true, GradeAdjusted: "raised"}, "4.0↑"},
+		{gradeEvent{Grade: 9, HasGrade: true, GradeAdjusted: "lowered"}, "9.0↓"},
+		{gradeEvent{Grade: 8, HasGrade: true, GradeAdjusted: "override"}, "8.0"},
 		{gradeEvent{Grade: 10, HasGrade: true, Lode: true}, "10L"},
 	}
 	for _, test := range cases {
@@ -101,14 +101,14 @@ func TestRenderGradeCardUsesVariableWidth(t *testing.T) {
 		parts []string
 	}{
 		{name: "plain", event: gradeEvent{Grade: 5.5, HasGrade: true, CountInStats: true, Published: true}, width: gradeCardMinWidth},
-		{name: "override", event: gradeEvent{Grade: 5.5, HasGrade: true, CountInStats: true, Published: true, Override: true}, width: gradeCardMinWidth, parts: []string{"▕", "5.5"}},
-		{name: "not counted", event: gradeEvent{Grade: 6, HasGrade: true, CountInStats: false, Published: true}, width: gradeCardMinWidth + 3, parts: []string{"6", "⊘"}},
-		{name: "not published", event: gradeEvent{Grade: 6, HasGrade: true, CountInStats: true, Published: false}, width: gradeCardMinWidth, parts: []string{"6", "┆"}},
-		{name: "raised", event: gradeEvent{Grade: 4, HasGrade: true, CountInStats: true, Published: true, GradeAdjusted: "raised"}, width: gradeCardMinWidth + 3, parts: []string{"4", "↑"}},
-		{name: "annotation", event: gradeEvent{Grade: 6, HasGrade: true, CountInStats: true, Published: true, Annotation: "nota"}, width: gradeCardMinWidth + 3, parts: []string{"6", "!"}},
-		{name: "grade override", event: gradeEvent{Grade: 6, HasGrade: true, CountInStats: true, Published: true, GradeOverride: true}, width: gradeCardMinWidth + 3, parts: []string{"6", "◆"}},
-		{name: "both markers", event: gradeEvent{Grade: 4, HasGrade: true, CountInStats: false, Published: true, GradeAdjusted: "raised"}, width: gradeCardMinWidth + 4, parts: []string{"4", "⊘", "↑"}},
-		{name: "override and excluded", event: gradeEvent{Grade: 4, HasGrade: true, CountInStats: false, Published: true, Override: true}, width: gradeCardMinWidth + 3, parts: []string{"4", "▕", "⊘"}},
+		{name: "override", event: gradeEvent{Grade: 5.5, HasGrade: true, CountInStats: true, Published: true, Override: true}, width: gradeCardMinWidth, parts: []string{"▎", "🮇", "5.5"}},
+		{name: "not counted", event: gradeEvent{Grade: 6, HasGrade: true, CountInStats: false, Published: true}, width: gradeCardMinWidth + 3, parts: []string{"6.0", "⊘"}},
+		{name: "not published", event: gradeEvent{Grade: 6, HasGrade: true, CountInStats: true, Published: false}, width: gradeCardMinWidth, parts: []string{"6.0", "⡇", "⢸"}},
+		{name: "raised", event: gradeEvent{Grade: 4, HasGrade: true, CountInStats: true, Published: true, GradeAdjusted: "raised"}, width: gradeCardMinWidth + 3, parts: []string{"4.0", "↑"}},
+		{name: "annotation", event: gradeEvent{Grade: 6, HasGrade: true, CountInStats: true, Published: true, Annotation: "nota"}, width: gradeCardMinWidth + 3, parts: []string{"6.0", "!"}},
+		{name: "grade override", event: gradeEvent{Grade: 6, HasGrade: true, CountInStats: true, Published: true, GradeOverride: true}, width: gradeCardMinWidth + 3, parts: []string{"6.0", "◆"}},
+		{name: "both markers", event: gradeEvent{Grade: 4, HasGrade: true, CountInStats: false, Published: true, GradeAdjusted: "raised"}, width: gradeCardMinWidth + 4, parts: []string{"4.0", "⊘", "↑"}},
+		{name: "override and excluded", event: gradeEvent{Grade: 4, HasGrade: true, CountInStats: false, Published: true, Override: true}, width: gradeCardMinWidth + 3, parts: []string{"4.0", "▎", "🮇", "⊘"}},
 	}
 	for _, test := range cases {
 		card := renderGradeCard(test.event, 0, false, false)
@@ -395,15 +395,16 @@ func TestCalendarReflectsManifestPublish(t *testing.T) {
 	}
 
 	if !eventPublished() {
-		t.Fatal("a cohort with publish on must not mark its votes unpublished")
+		t.Fatal("a published correction must not mark its vote unpublished")
 	}
 
-	m.state.Cohorts[0].Manifest.Publish = false
+	// The per-correction publish override now drives the calendar marker.
+	m.state.Tests[0].Attempts[0].Published = false
 	if eventPublished() {
-		t.Fatal("manifest publish off must mark the cohort votes as not published")
+		t.Fatal("an unpublished correction must mark its vote as not published")
 	}
 	out := m.View()
-	if !strings.Contains(out, "┆") {
+	if !strings.Contains(out, "⡇") {
 		t.Fatalf("the calendar does not mark the unpublished vote\n%s", out)
 	}
 }
@@ -850,20 +851,31 @@ func TestGradesJumpToCorrection(t *testing.T) {
 // and the unpublished state a dashed left border.
 func TestGradeCardBordersCarryTheState(t *testing.T) {
 	plain := ansi.Strip(renderGradeCard(gradeEvent{Grade: 6, HasGrade: true, CountInStats: true, Published: true}, 0, false, false))
-	if strings.HasPrefix(plain, "┆") {
-		t.Fatalf("a published vote must not carry the dashed left border: %q", plain)
+	if strings.HasPrefix(plain, "⡇") || strings.HasPrefix(plain, "▎") {
+		t.Fatalf("a published vote must not carry border marks: %q", plain)
+	}
+	if got := []rune(plain); len(got) != gradeCardMinWidth || got[0] != ' ' {
+		t.Fatalf("a plain card must be 5 blank-edged cells: %q", plain)
 	}
 
-	unpublished := ansi.Strip(renderGradeCard(gradeEvent{Grade: 6, HasGrade: true, CountInStats: true}, 0, false, false))
-	if !strings.HasPrefix(unpublished, "┆") {
-		t.Fatalf("the dashed bar must be the left border: %q", unpublished)
+	unpublished := []rune(ansi.Strip(renderGradeCard(gradeEvent{Grade: 6, HasGrade: true, CountInStats: true}, 0, false, false)))
+	if len(unpublished) != gradeCardMinWidth || unpublished[0] != '⡇' || unpublished[gradeCardMinWidth-1] != '⢸' {
+		t.Fatalf("the dotted bars must frame the box: %q", string(unpublished))
 	}
 
 	override := []rune(ansi.Strip(renderGradeCard(
 		gradeEvent{Grade: 6, HasGrade: true, CountInStats: true, Published: true, Override: true},
 		0, false, false,
 	)))
-	if len(override) != gradeCardMinWidth || override[gradeCardMinWidth-1] != '▕' {
-		t.Fatalf("the override bar must be the right border: %q", string(override))
+	if len(override) != gradeCardMinWidth || override[0] != '▎' || override[gradeCardMinWidth-1] != '🮇' {
+		t.Fatalf("the solid bars must frame the box: %q", string(override))
+	}
+
+	both := []rune(ansi.Strip(renderGradeCard(
+		gradeEvent{Grade: 6, HasGrade: true, CountInStats: true, Override: true},
+		0, false, false,
+	)))
+	if len(both) != gradeCardMinWidth || both[0] != '⡇' || both[gradeCardMinWidth-1] != '🮇' {
+		t.Fatalf("unpublished and override must combine: %q", string(both))
 	}
 }

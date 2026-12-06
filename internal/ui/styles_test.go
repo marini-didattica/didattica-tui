@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 )
 
 func TestWrapWordsNeverTruncates(t *testing.T) {
@@ -68,6 +69,8 @@ func TestOverlayBottomRight(t *testing.T) {
 		"bbbbbbbbbb",
 		"cccccccccc",
 		"dddddddddd",
+		"eeeeeeeeee",
+		"ffffffffff",
 	}, "\n")
 	block := strings.Join([]string{
 		"xx",
@@ -76,20 +79,22 @@ func TestOverlayBottomRight(t *testing.T) {
 
 	out := OverlayBottomRight(base, block)
 	lines := strings.Split(out, "\n")
-	if len(lines) != 4 {
+	if len(lines) != 6 {
 		t.Fatalf("overlay changed the line count: %q", lines)
 	}
-	if lines[0] != "aaaaaaaaaa" {
-		t.Fatalf("the first line must be untouched: %q", lines[0])
+	if lines[0] != "aaaaaaaaaa" || lines[1] != "bbbbbbbbbb" {
+		t.Fatalf("the lines above the block must be untouched: %q", lines[:2])
 	}
-	if lines[1] != "bbbbbbbbxx" {
-		t.Fatalf("unexpected overlay line: %q", lines[1])
-	}
-	if lines[2] != "ccccccccyy" {
+	if lines[2] != "cccccc"+"xx"+"cc" {
 		t.Fatalf("unexpected overlay line: %q", lines[2])
 	}
-	if lines[3] != "dddddddddd" {
-		t.Fatalf("the last line must stay as the base bottom border: %q", lines[3])
+	if lines[3] != "dddddd"+"yy"+"dd" {
+		t.Fatalf("unexpected overlay line: %q", lines[3])
+	}
+	// One empty line of margin above the bottom border, and two cells of
+	// margin (padding + border) on the right.
+	if lines[4] != "eeeeeeeeee" || lines[5] != "ffffffffff" {
+		t.Fatalf("the bottom margin must stay empty: %q", lines[4:])
 	}
 	for index, line := range lines {
 		if got := len([]rune(line)); got != 10 {
@@ -103,19 +108,24 @@ func TestOverlayBottomRightKeepsANSI(t *testing.T) {
 	reset := "\x1b[0m"
 	base := strings.Join([]string{
 		"aaaaaaaaaa",
-		escape + "bbbbbbbbbb" + reset,
-		"cccccccccc",
+		"bbbbbbbbbb",
+		escape + "cccccccccc" + reset,
 		"dddddddddd",
+		"eeeeeeeeee",
+		"ffffffffff",
 	}, "\n")
 	out := OverlayBottomRight(base, "xx\nyy")
 	lines := strings.Split(out, "\n")
-	if len(lines) != 4 {
+	if len(lines) != 6 {
 		t.Fatalf("overlay changed the line count: %q", lines)
 	}
-	if lines[1] != escape+"bbbbbbbb"+reset+"xx" {
-		t.Fatalf("the covered line lost its styling: %q", lines[1])
+	if got := ansi.Strip(lines[2]); got != "ccccccxxcc" {
+		t.Fatalf("the covered line lost its styling: %q", got)
 	}
-	if got := lipgloss.Width(lines[1]); got != 10 {
+	if !strings.Contains(lines[2], escape) {
+		t.Fatalf("the base escape was dropped: %q", lines[2])
+	}
+	if got := lipgloss.Width(lines[2]); got != 10 {
 		t.Fatalf("covered line is %d cells wide, want 10", got)
 	}
 }
@@ -127,6 +137,10 @@ func TestOverlayBottomRightSkipsTinyBase(t *testing.T) {
 	}
 	if out := OverlayBottomRight(base, "xx\nyy\nzz"); out != base {
 		t.Fatalf("overlay taller than the base must be a no-op: %q", out)
+	}
+	narrow := strings.Join([]string{"aaaaa", "bbbbb", "ccccc", "ddddd", "eeeee"}, "\n")
+	if out := OverlayBottomRight(narrow, "xxx\nyyy"); out != narrow {
+		t.Fatalf("overlay wider than the base must be a no-op: %q", out)
 	}
 }
 

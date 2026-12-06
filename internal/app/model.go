@@ -62,6 +62,13 @@ type Model struct {
 	// manifestStash remembers the open manifest editor per pane, so an
 	// overlay hidden by a pane switch comes back when the pane is reopened.
 	manifestStash map[Mode]*ManifestEditor
+	// manifestBack and manifestForward remember the editor chain opened with
+	// m/t inside the overlay, so ctrl+o and ctrl+i navigate across manifests.
+	manifestBack    []*ManifestEditor
+	manifestForward []*ManifestEditor
+	// fieldClipboard is the value yanked with y in the manifest editor.
+	fieldClipboard string
+	clipboardSet   bool
 	// pendingDelete is the target the delete confirmation popup refers to.
 	pendingDelete *deleteTarget
 	// undoStack remembers the deletions performed in this session, most
@@ -333,6 +340,8 @@ func (m *Model) setMode(next Mode) {
 			}
 			m.manifestStash[m.mode] = m.manifest
 			m.manifest = nil
+			m.manifestBack = nil
+			m.manifestForward = nil
 		}
 		if stashed, ok := m.manifestStash[next]; ok && m.manifest == nil {
 			m.manifest = stashed

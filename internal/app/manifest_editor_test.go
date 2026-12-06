@@ -713,21 +713,23 @@ func TestCorrectionEditorShowsScoreSummary(t *testing.T) {
 		Cohorts: []materiale.Cohort{{
 			Class:    "2c",
 			Name:     "prova-1",
+			TestName: strptr("2-prova-1"),
 			Manifest: &materiale.Manifest{MinGrade: f64ptr(6), MaxGrade: f64ptr(10)},
 			Students: []materiale.Student{{
-				Slug:                "mezzena-nicolò",
-				DisplayName:         "Mezzena Nicolò",
-				Class:               "2c",
-				Cohort:              "prova-1",
-				HasCorrection:       true,
-				CorrectionPath:      strptr(path),
-				Total:               f64ptr(45),
-				MaxPoints:           f64ptr(110),
-				GradeConverted:      f64ptr(7.5),
-				Grade:               f64ptr(8.5),
-				GradeAdjusted:       strptr("raised"),
-				GradeOverride:       true,
-				GradeOverrideReason: strptr("orale"),
+				Slug:           "mezzena-nicolò",
+				DisplayName:    "Mezzena Nicolò",
+				Class:          "2c",
+				Cohort:         "prova-1",
+				HasCorrection:  true,
+				CorrectionPath: strptr(path),
+				MaxPoints:      f64ptr(110),
+			}},
+		}},
+		Tests: []materiale.Test{{
+			Name: "2-prova-1",
+			Sets: []materiale.Set{{
+				Name: "default", MaxPoints: 110, LaudeThreshold: 110,
+				GradeMin: 3, GradeMax: 10,
 			}},
 		}},
 	}
@@ -736,7 +738,7 @@ func TestCorrectionEditorShowsScoreSummary(t *testing.T) {
 		Kind: manifestCorrectionStudent,
 		Data: map[string]any{
 			"set":       "default",
-			"exercises": map[string]any{"E1": map[string]any{"score": float64(4)}},
+			"exercises": map[string]any{"E1": map[string]any{"score": float64(45)}},
 		},
 	}
 	editor.Fields = meBuildFields(editor)
@@ -749,14 +751,30 @@ func TestCorrectionEditorShowsScoreSummary(t *testing.T) {
 	m.height = 45
 	m.manifest = editor
 
+	// 45/110 converts to 5.9, is raised to the minimum of 6 and rounded.
 	out := m.View()
 	for _, expected := range []string{
-		"SCORE SUMMARY", "points     45 / 110", "converted  7.5",
-		"final      8.5↑◆", "raised to the minimum", "orale",
+		"SCORE SUMMARY", "points     45 / 110", "converted  5.9",
+		"final      6.0 ↑", "converted 5.9; raised to the minimum of 6.0",
 	} {
 		if !strings.Contains(out, expected) {
 			t.Fatalf("summary missing %q\n%s", expected, out)
 		}
+	}
+
+	// The summary follows the editor data, without a snapshot reload.
+	entry := editor.Data["exercises"].(map[string]any)["E1"].(map[string]any)
+	entry["score"] = float64(110)
+	out = m.View()
+	if !strings.Contains(out, "points     110 / 110") || !strings.Contains(out, "final      10.0") {
+		t.Fatalf("the summary did not follow the edited score\n%s", out)
+	}
+
+	// A manual override wins over the bounds and is rounded as well.
+	editor.Data["grade-override"] = []any{float64(9.7), "orale"}
+	out = m.View()
+	if !strings.Contains(out, "final      9.5 ◆") || !strings.Contains(out, "set manually: orale") {
+		t.Fatalf("the override is not reported next to the grade\n%s", out)
 	}
 }
 
@@ -1203,8 +1221,8 @@ func TestCorrectionEditorsExposeEveryPublishProperty(t *testing.T) {
 	}
 
 	student := newTestCorrectionEditor(t, "")
-	if labels := fieldLabels(student); labels["publish"] {
-		t.Fatalf("per-student publish is not a correction schema property: %v", labels)
+	if labels := fieldLabels(student); !labels["publish"] {
+		t.Fatalf("the correction editor must expose the per-correction publish override: %v", labels)
 	}
 
 	single := &ManifestEditor{
@@ -1450,5 +1468,88 @@ func TestMultilineEditBoxBordersAreMuted(t *testing.T) {
 	}
 	if found < 2 {
 		t.Fatalf("expected muted vertical borders on every text line, found %d\n%s", found, strings.Join(lines, "\n"))
+	}
+}
+
+// ctrl+o walks back through manifests opened with m and, with no chain left,
+// leaves the overlay and steps back in the pane history.
+func TestManifestOverlayHistory(t *testing.T) {
+	m, _ := deleteTestModel(t)
+	m.focus = FocusRight
+	m.rightCursor = m.studentIndex("mezzena-nicolò", "prova-1")
+
+	m = update(m, key("e"))
+	correctionEditor := m.manifest
+	if correctionEditor == nil || correctionEditor.Kind != manifestCorrectionStudent {
+		t.Fatalf("expected the correction editor, status = %q", m.status)
+	}
+
+	m = update(m, key("m"))
+	cohortEditor := m.manifest
+	if cohortEditor == nil || cohortEditor == correctionEditor || cohortEditor.Kind != manifestCorrection {
+		t.Fatalf("m should open the cohort manifest, status = %q", m.status)
+	}
+
+	m = update(m, key("ctrl+o"))
+	if m.manifest != correctionEditor {
+		t.Fatal("ctrl+o should return to the correction editor")
+	}
+	m = update(m, key("ctrl+n"))
+	if m.manifest != cohortEditor {
+		t.Fatal("ctrl+n should reopen the cohort manifest")
+	}
+
+	// No more overlays in the chain: ctrl+o closes the editor.
+	m = update(m, key("ctrl+o"))
+	if m.manifest != correctionEditor {
+		t.Fatal("ctrl+o should still walk the chain first")
+	}
+	m = update(m, key("ctrl+o"))
+	if m.manifest != nil {
+		t.Fatal("ctrl+o without history should close the overlay")
+	}
+}
+
+// y copies the value under the cursor and p writes it into any other field,
+// through the normal validation and persistence.
+func TestManifestEditorYankAndPaste(t *testing.T) {
+	editor := newTestCorrectionEditor(t, "prima")
+	m := New(config.Default(), "/tmp/materiale", nil)
+	m.state = sampleState()
+	m.loaded = true
+	m.width = 120
+	m.height = 45
+	m.manifest = editor
+
+	editor.Row = correctionFieldRow(t, editor, "set")
+	editor.Cell = 1
+	editor.clamp()
+	m = update(m, key("y"))
+	if !m.clipboardSet || m.fieldClipboard != "default" {
+		t.Fatalf("clipboard = %q (set %v), want the set value", m.fieldClipboard, m.clipboardSet)
+	}
+
+	editor.Row = correctionFieldRow(t, editor, "title")
+	editor.Cell = 1
+	editor.clamp()
+	m = update(m, key("p"))
+	if got, _ := editor.Data["title"].(string); got != "default" {
+		t.Fatalf("title = %q, want the pasted value", got)
+	}
+	written, err := readJSONObject(editor.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := written["title"].(string); got != "default" {
+		t.Fatalf("title on disk = %q, want the pasted value", got)
+	}
+
+	// Pasting into a number validates the value.
+	editor.Row = correctionFieldRow(t, editor, "score")
+	editor.Cell = 1
+	editor.clamp()
+	m = update(m, key("p"))
+	if editor.Status == "" || !strings.Contains(editor.Status, "invalid value") {
+		t.Fatalf("pasting text into score should fail, status = %q", editor.Status)
 	}
 }

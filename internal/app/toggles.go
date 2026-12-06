@@ -174,23 +174,34 @@ func (m Model) cohortTarget(cohort materiale.Cohort, prop boolProperty) (boolTar
 }
 
 // correctionTarget points at a correction file and the manifest of its cohort.
-// Corrections only carry count-in-stats: publish stays cohort-level.
+// Both count-in-stats and publish can be overridden per correction; the
+// override defaults to the manifest value.
 func (m Model) correctionTarget(class, name, correctionPath string, prop boolProperty, label string) (boolTarget, string, bool) {
 	cohort := m.cohortByName(class, name)
 	if cohort == nil || cohort.ManifestPath == "" {
 		return boolTarget{}, "cohort manifest not found", false
 	}
-	def := manifestBoolDefault(cohort.Kind, prop)
-	target := boolTarget{
+	object, err := readJSONObject(cohort.ManifestPath)
+	if err != nil {
+		return boolTarget{}, "read the cohort manifest: " + err.Error(), false
+	}
+	def := manifestBool(object, prop)
+	return boolTarget{
 		manifestPath:    cohort.ManifestPath,
 		manifestDefault: def,
+		itemPath:        correctionPath,
+		itemDefault:     def,
 		label:           label,
+	}, "", true
+}
+
+// manifestBool is the effective value of a manifest flag (schema defaults:
+// publish off, count-in-stats on).
+func manifestBool(object map[string]any, prop boolProperty) bool {
+	if value, ok := object[string(prop)].(bool); ok {
+		return value
 	}
-	if prop == propCount {
-		target.itemPath = correctionPath
-		target.itemDefault = def
-	}
-	return target, "", true
+	return prop == propCount
 }
 
 // additionalEntryTarget points at one entry of a single-grade file. The entry

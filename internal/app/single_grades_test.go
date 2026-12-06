@@ -131,7 +131,7 @@ func TestSingleGradesCalendarMarksUnpublishedVotes(t *testing.T) {
 	m.clampGradeCursors()
 
 	// The second vote of the student is unpublished: it must still be listed
-	// in the calendar and carry the open-circle marker on its card.
+	// in the calendar and carry the dotted border marks on its card.
 	found := false
 	data := m.gradeData()
 	for _, class := range data.Classes {
@@ -149,7 +149,7 @@ func TestSingleGradesCalendarMarksUnpublishedVotes(t *testing.T) {
 		t.Fatal("unpublished vote is missing from the calendar data")
 	}
 	out := m.View()
-	if !strings.Contains(out, "┆") {
+	if !strings.Contains(out, "⡇") {
 		t.Fatalf("unpublished vote is not marked in the calendar\n%s", out)
 	}
 }

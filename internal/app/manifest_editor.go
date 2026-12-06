@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"sort"
@@ -228,7 +229,24 @@ func (m Model) openManifestObject(path, label string, kind manifestKind, object 
 			editor.Sets = []string{"default"}
 		}
 	}
+	if m.manifest != nil {
+		m.manifestBack = append(m.manifestBack, m.manifest)
+		m.manifestForward = nil
+	} else {
+		m.manifestBack = nil
+		m.manifestForward = nil
+	}
 	editor.Fields = meBuildFields(editor)
+	if kind == manifestCorrectionStudent {
+		// The per-correction publish override defaults to the cohort manifest.
+		if _, cohort := m.studentAndCohortByCorrectionPath(path); cohort != nil && cohort.Manifest != nil {
+			for index := range editor.Fields {
+				if editor.Fields[index].Label == "publish" {
+					editor.Fields[index].Default = cohort.Manifest.Publish
+				}
+			}
+		}
+	}
 	editor.clamp()
 	m.manifest = editor
 	return m, nil
@@ -531,6 +549,7 @@ func meCorrectionStudentFields(editor *ManifestEditor) []meField {
 		{Label: "test", Path: mePath("test"), Kind: meText, Group: "DESCRIPTOR", Placeholder: "manifest test"},
 		{Label: "set", Path: mePath("set"), Kind: meText, Group: "DESCRIPTOR", Placeholder: "required"},
 		{Label: "import-answers", Path: mePath("import-answers"), Kind: meBool, Default: true, Group: "DESCRIPTOR"},
+		{Label: "publish", Path: mePath("publish"), Kind: meBool, Default: false, Group: "DESCRIPTOR"},
 		{Label: "count-in-stats", Path: mePath("count-in-stats"), Kind: meBool, Default: true, Group: "DESCRIPTOR"},
 		{Label: "grade-override", Path: mePath("grade-override"), Kind: meGradeOverride, Group: "DESCRIPTOR", Placeholder: "—"},
 		{Label: "date", Path: mePath("date"), Kind: meText, Group: "DESCRIPTOR", Placeholder: "YYYY-MM-DD"},
@@ -2467,6 +2486,14 @@ func (m Model) handleManifestKey(key string) (tea.Model, tea.Cmd) {
 		editor.moveSection(1)
 	case "i", "enter":
 		editor.startEdit()
+	case "y":
+		return m.yankField()
+	case "p":
+		return m.pasteField()
+	case "ctrl+o", "ctrl+p":
+		return m.manifestBackKey()
+	case "ctrl+i", "ctrl+n":
+		return m.manifestForwardKey()
 	case "/":
 		m.openManifestFinder()
 		return m, nil
@@ -2536,7 +2563,7 @@ func (m Model) handleManifestKey(key string) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 	case "?":
-		editor.setStatus("i edit · s substitute · o per-set · ge exercise · a columns · gg/G top/bottom · 0/$ first/last column · E external editor · esc close", false)
+		editor.setStatus("i edit · s substitute · o per-set · y/p copy/paste · ge exercise · a columns · ctrl+o back · E external editor · esc close", false)
 	}
 	editor.clamp()
 	return m, nil
@@ -2839,11 +2866,148 @@ func (m Model) handleManifestPopup(key string) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+// currentTarget describes the value under the cursor, mirroring what i would
+// edit: a field row or one exercise/category table cell.
+func (e *ManifestEditor) currentTarget() (meTarget, string, bool) {
+	rows := e.rows()
+	if e.Row < 0 || e.Row >= len(rows) {
+		return meTarget{}, "", false
+	}
+	row := rows[e.Row]
+	switch row.Kind {
+	case meRowField:
+		field := e.Fields[row.Field]
+		if field.ReadOnly || field.Kind == meReadOnly {
+			e.setStatus("this property is read-only", true)
+			return meTarget{}, "", false
+		}
+		return meTarget{Field: row.Field, Cat: -1, Ex: -1}, e.fieldEditText(field), true
+	case meRowTotal:
+		e.setStatus("totals are read-only", false)
+		return meTarget{}, "", false
+	}
+
+	name, set := e.tableCell(row, e.Cell)
+	if name == "" {
+		return meTarget{}, "", false
+	}
+	if name == "sets" || name == "id" {
+		return meTarget{Field: -1, Cat: row.Cat, Ex: row.Ex, Name: name},
+			e.tableEditText(row, name, ""), true
+	}
+	// Per-set properties: the row cell edits the shared value.
+	if name == "title" || name == "difficulty" || name == "tag" {
+		return meTarget{Field: -1, Cat: row.Cat, Ex: row.Ex, Name: name},
+			e.tableEditText(row, name, ""), true
+	}
+	return meTarget{Field: -1, Cat: row.Cat, Ex: row.Ex, Name: name, Set: set},
+		e.tableEditText(row, name, set), true
+}
+
+func (e *ManifestEditor) targetName(target meTarget) string {
+	if target.Field >= 0 && target.Field < len(e.Fields) {
+		return e.Fields[target.Field].Label
+	}
+	if target.Name != "" {
+		return target.Name
+	}
+	return "value"
+}
+
+// yankField copies the value under the cursor for pasting into any field.
+func (m Model) yankField() (tea.Model, tea.Cmd) {
+	editor := m.manifest
+	target, text, ok := editor.currentTarget()
+	if !ok {
+		return m, nil
+	}
+	m.fieldClipboard = text
+	m.clipboardSet = true
+	editor.setStatus("yanked "+editor.targetName(target), false)
+	return m, nil
+}
+
+// pasteField writes the yanked value into the cell under the cursor, through
+// the same validation as normal editing.
+func (m Model) pasteField() (tea.Model, tea.Cmd) {
+	editor := m.manifest
+	if !m.clipboardSet {
+		editor.setStatus("clipboard is empty · y copies a value", false)
+		return m, nil
+	}
+	target, _, ok := editor.currentTarget()
+	if !ok {
+		return m, nil
+	}
+
+	var err error
+	if target.Field >= 0 {
+		err = editor.applyFieldScalar(editor.Fields[target.Field], m.fieldClipboard)
+	} else {
+		err = editor.applyTableCell(target, m.fieldClipboard)
+	}
+	if err != nil {
+		editor.setStatus(err.Error(), true)
+		return m, nil
+	}
+	if err := editor.write(); err != nil {
+		editor.setStatus("write manifest: "+err.Error(), true)
+		return m, nil
+	}
+	editor.Fields = meBuildFields(editor)
+	editor.clamp()
+	editor.setStatus("pasted "+editor.targetName(target), false)
+	return m, nil
+}
+
+// manifestBackKey walks the overlay chain opened with m/t (ctrl+o). With no
+// chain it leaves the editor and steps back in the pane history.
+func (m Model) manifestBackKey() (tea.Model, tea.Cmd) {
+	if len(m.manifestBack) > 0 {
+		previous := m.manifestBack[len(m.manifestBack)-1]
+		m.manifestBack = m.manifestBack[:len(m.manifestBack)-1]
+		if m.manifest != nil {
+			m.manifestForward = append(m.manifestForward, m.manifest)
+		}
+		m.manifest = previous
+		previous.setStatus("back", false)
+		return m, nil
+	}
+
+	delete(m.manifestStash, m.mode)
+	m.manifest = nil
+	m.manifestForward = nil
+	if m.goBackLocation() {
+		m.setStatus("back", false)
+	} else {
+		m.setStatus("no previous location", false)
+	}
+	return m, nil
+}
+
+// manifestForwardKey reopens an overlay left with ctrl+o (ctrl+i).
+func (m Model) manifestForwardKey() (tea.Model, tea.Cmd) {
+	if len(m.manifestForward) == 0 {
+		m.setStatus("no next location", false)
+		return m, nil
+	}
+	next := m.manifestForward[len(m.manifestForward)-1]
+	m.manifestForward = m.manifestForward[:len(m.manifestForward)-1]
+	if m.manifest != nil {
+		m.manifestBack = append(m.manifestBack, m.manifest)
+	}
+	m.manifest = next
+	next.setStatus("forward", false)
+	return m, nil
+}
+
 func (m Model) closeManifestEditor() (tea.Model, tea.Cmd) {
 	if m.manifest != nil {
 		delete(m.manifestStash, m.mode)
 	}
 	m.manifest = nil
+	m.manifestBack = nil
+	m.manifestForward = nil
 	m.setStatus("manifest closed", false)
 	if m.cfg.RefreshAfterEditor {
 		return m, m.reloadCmd()
@@ -2854,78 +3018,245 @@ func (m Model) closeManifestEditor() (tea.Model, tea.Cmd) {
 // --- rendering -------------------------------------------------------------
 
 // correctionSummaryLines is the score summary shown at the bottom of the
-// correction editor. It mirrors the calendar symbols: ↑/↓ for a grade moved by
-// the manifest bounds and ◆ for a manual grade override.
+// correction editor. The grade is recomputed from the editor data on every
+// render, applying the whole correction pipeline: conversion, manifest bounds,
+// grade override and rounding. The symbols and the muted note sit next to the
+// final grade, mirroring what the correction document reports.
 func (m Model) correctionSummaryLines(editor *ManifestEditor) []string {
 	student, cohort := m.studentAndCohortByCorrectionPath(editor.Path)
 	if student == nil {
 		return nil
 	}
+	if absent, _ := editor.Data["absent"].(bool); absent {
+		return []string{"", ui.Section.Render("SCORE SUMMARY"), ui.DimStyle.Render("  student absent")}
+	}
 
 	points := "—"
-	if student.Total != nil && student.MaxPoints != nil {
-		points = formatPoints(student.Total) + " / " + formatPoints(student.MaxPoints)
-	} else if student.Total != nil {
-		points = formatPoints(student.Total)
-	}
-
-	converted := "—"
-	if student.GradeConverted != nil {
-		converted = formatGrade(student.GradeConverted)
-	}
-
-	final := "—"
-	if student.Grade != nil {
-		final = formatGrade(student.Grade)
-	}
-	if student.Lode != nil && *student.Lode {
-		final += "L"
-	}
-
-	var minGrade, maxGrade *float64
-	if cohort != nil && cohort.Manifest != nil {
-		minGrade = cohort.Manifest.MinGrade
-		maxGrade = cohort.Manifest.MaxGrade
-	}
-
-	symbols := ""
-	descriptions := make([]string, 0, 2)
-	switch pointerString(student.GradeAdjusted) {
-	case "raised":
-		symbols += "↑"
-		note := "grade ↑ raised by the manifest bounds"
-		if minGrade != nil {
-			note = "grade ↑ raised to the minimum of " + formatGrade(minGrade)
+	total, hasTotal := summaryTotal(editor.Data)
+	if hasTotal {
+		if student.MaxPoints != nil {
+			points = formatPoints(&total) + " / " + formatPoints(student.MaxPoints)
+		} else {
+			points = formatPoints(&total)
 		}
-		descriptions = append(descriptions, note)
-	case "lowered":
-		symbols += "↓"
-		note := "grade ↓ lowered by the manifest bounds"
-		if maxGrade != nil {
-			note = "grade ↓ lowered to the maximum of " + formatGrade(maxGrade)
-		}
-		descriptions = append(descriptions, note)
-	}
-	if student.GradeOverride {
-		symbols += "◆"
-		note := "grade ◆ final grade set manually"
-		if student.GradeOverrideReason != nil && *student.GradeOverrideReason != "" {
-			note += ": " + *student.GradeOverrideReason
-		}
-		descriptions = append(descriptions, note)
 	}
 
-	lines := []string{
+	grade := m.summaryGrade(editor, cohort, student, total, hasTotal)
+
+	final := ui.Text.Render("final      " + grade.final)
+	if grade.symbols != "" {
+		final += ui.Text.Render(" " + grade.symbols)
+	}
+	if grade.note != "" {
+		final += "  " + ui.DimStyle.Render(grade.note)
+	}
+
+	return []string{
 		"",
 		ui.Section.Render("SCORE SUMMARY"),
 		ui.Text.Render("points     " + points),
-		ui.Text.Render("converted  " + converted),
-		ui.Text.Render("final      " + final + symbols),
+		ui.Text.Render("converted  " + grade.converted),
+		final,
 	}
-	for _, description := range descriptions {
-		lines = append(lines, ui.DimStyle.Render("  "+description))
+}
+
+type summaryGradeResult struct {
+	converted string
+	final     string
+	symbols   string
+	note      string
+}
+
+// summaryGrade applies the correction pipeline to the editor data. It falls
+// back to the last snapshot values when the test or the scores are not known.
+func (m Model) summaryGrade(editor *ManifestEditor, cohort *materiale.Cohort, student *materiale.Student, total float64, hasTotal bool) summaryGradeResult {
+	var minGrade, maxGrade *float64
+	rounding := 0.5
+	if cohort != nil && cohort.Manifest != nil {
+		minGrade = cohort.Manifest.MinGrade
+		maxGrade = cohort.Manifest.MaxGrade
+		if cohort.Manifest.GradeRounding != nil && *cohort.Manifest.GradeRounding > 0 {
+			rounding = *cohort.Manifest.GradeRounding
+		}
 	}
-	return lines
+
+	set := m.summarySet(cohort, editor)
+	if hasTotal && set != nil {
+		base := set.LaudeThreshold
+		if base <= 0 && student.MaxPoints != nil {
+			base = *student.MaxPoints
+		}
+		minimum, maximum := gradeRange(set)
+		if auto, ok := normalizeGrade(&total, base, minimum, maximum); ok {
+			bounded := auto
+			if minGrade != nil && bounded < *minGrade {
+				bounded = *minGrade
+			}
+			if maxGrade != nil && bounded > *maxGrade {
+				bounded = *maxGrade
+			}
+
+			final := bounded
+			adjustment := ""
+			reason := ""
+			if override, overrideReason, ok := summaryOverride(editor.Data["grade-override"]); ok {
+				final = override
+				adjustment = "override"
+				reason = overrideReason
+			} else if bounded > auto {
+				adjustment = "raised"
+			} else if bounded < auto {
+				adjustment = "lowered"
+			}
+			final = roundToStep(final, rounding)
+
+			result := summaryGradeResult{
+				converted: formatGrade(&auto),
+				final:     summaryFinalText(final, total, set),
+			}
+			result.symbols, result.note = summaryAdjustment(adjustment, reason, auto, minGrade, maxGrade)
+			return result
+		}
+	}
+
+	// Fallback: the last snapshot values (for example while the test is not in
+	// the state yet). The snapshot final is unrounded, so round it here too.
+	result := summaryGradeResult{
+		converted: formatGrade(student.GradeConverted),
+		final:     formatGrade(student.Grade),
+	}
+	if student.Grade != nil {
+		rounded := roundToStep(*student.Grade, rounding)
+		result.final = summaryFinalText(rounded, 0, nil)
+		if student.Lode != nil && *student.Lode {
+			result.final = formatGrade(&rounded) + "L"
+		}
+	}
+	adjustment := pointerString(student.GradeAdjusted)
+	if adjustment == "" && student.GradeOverride {
+		adjustment = "override"
+	}
+	if student.GradeConverted != nil {
+		result.symbols, result.note = summaryAdjustment(
+			adjustment, pointerString(student.GradeOverrideReason),
+			*student.GradeConverted, minGrade, maxGrade,
+		)
+	} else if adjustment == "override" {
+		result.symbols, result.note = summaryAdjustment(
+			adjustment, pointerString(student.GradeOverrideReason), 0, minGrade, maxGrade,
+		)
+	}
+	return result
+}
+
+// summarySet resolves the exam set of the correction being edited.
+func (m Model) summarySet(cohort *materiale.Cohort, editor *ManifestEditor) *materiale.Set {
+	if cohort == nil {
+		return nil
+	}
+	testName := pointerString(cohort.TestName)
+	if override, ok := editor.Data["test"].(string); ok && override != "" {
+		testName = override
+	}
+	if testName == "" {
+		return nil
+	}
+	test := m.testByName(testName)
+	if test == nil {
+		return nil
+	}
+	setName, _ := editor.Data["set"].(string)
+	for index := range test.Sets {
+		if test.Sets[index].Name == setName {
+			return &test.Sets[index]
+		}
+	}
+	if len(test.Sets) > 0 {
+		return &test.Sets[0]
+	}
+	return nil
+}
+
+// summaryTotal sums the scores currently stored in the editor.
+func summaryTotal(data map[string]any) (float64, bool) {
+	exercises, ok := data["exercises"].(map[string]any)
+	if !ok {
+		return 0, false
+	}
+	total := 0.0
+	found := false
+	for _, raw := range exercises {
+		entry, ok := raw.(map[string]any)
+		if !ok {
+			continue
+		}
+		if score, ok := entry["score"].(float64); ok {
+			total += score
+			found = true
+		}
+	}
+	return total, found
+}
+
+// summaryOverride reads correction `grade-override` (number or [number, reason]).
+func summaryOverride(raw any) (float64, string, bool) {
+	switch value := raw.(type) {
+	case float64:
+		return value, "", true
+	case []any:
+		if len(value) == 0 {
+			return 0, "", false
+		}
+		number, ok := value[0].(float64)
+		if !ok {
+			return 0, "", false
+		}
+		reason := ""
+		if len(value) > 1 {
+			reason, _ = value[1].(string)
+		}
+		return number, reason, true
+	}
+	return 0, "", false
+}
+
+func roundToStep(value, step float64) float64 {
+	if step <= 0 {
+		return value
+	}
+	return math.Round(value/step) * step
+}
+
+func summaryFinalText(value float64, total float64, set *materiale.Set) string {
+	text := formatGrade(&value)
+	if set != nil && set.LaudeThreshold > 0 && total > set.LaudeThreshold {
+		text += "L"
+	}
+	return text
+}
+
+// summaryAdjustment returns the calendar symbol and the note reported by the
+// correction for the given adjustment.
+func summaryAdjustment(adjustment, reason string, auto float64, minGrade, maxGrade *float64) (string, string) {
+	switch adjustment {
+	case "override":
+		note := "set manually"
+		if reason != "" {
+			note = "set manually: " + reason
+		}
+		return "◆", note
+	case "raised":
+		if minGrade != nil {
+			return "↑", "converted " + formatGrade(&auto) + "; raised to the minimum of " + formatGrade(minGrade)
+		}
+		return "↑", "converted " + formatGrade(&auto) + "; raised to the manifest minimum"
+	case "lowered":
+		if maxGrade != nil {
+			return "↓", "converted " + formatGrade(&auto) + "; lowered to the maximum of " + formatGrade(maxGrade)
+		}
+		return "↓", "converted " + formatGrade(&auto) + "; lowered to the manifest maximum"
+	}
+	return "", ""
 }
 
 func (m Model) studentAndCohortByCorrectionPath(path string) (*materiale.Student, *materiale.Cohort) {

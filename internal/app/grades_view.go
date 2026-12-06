@@ -10,12 +10,11 @@ import (
 )
 
 const (
-	// A card is [left border] + a 4-cell grade body + [right border]. The
-	// left border turns into a dashed bar when the vote is not published and
-	// the right border into a solid bar when it comes from an override test.
-	// Optional markers are appended on the right, followed by one trailing
-	// blank cell when at least one marker is present.
-	gradeCardBodyWidth      = 4
+	// A card is always 5 cells: [left border] + a 3-cell grade body + [right
+	// border]. Solid border bars mark an override test, dotted braille bars a
+	// vote that is not published. Optional markers are appended on the right,
+	// followed by one trailing blank cell when at least one marker is present.
+	gradeCardBodyWidth      = 3
 	gradeCardMinWidth       = gradeCardBodyWidth + 2
 	gradeCardGap            = 2
 	gradeCohortGap          = 2
@@ -512,7 +511,7 @@ func gradeCardWidthFor(event gradeEvent) int {
 	return gradeCardMinWidth + 1 + markers + 1
 }
 
-// gradeUnpublishedColor marks the dashed left border of an unpublished vote.
+// gradeUnpublishedColor marks the dotted border bars of an unpublished vote.
 var gradeUnpublishedColor = lipgloss.AdaptiveColor{Light: "#9a6700", Dark: "#e0af68"}
 
 func renderGradeCard(event gradeEvent, colorIndex int, selected, highlighted bool) string {
@@ -530,26 +529,36 @@ func renderGradeCard(event gradeEvent, colorIndex int, selected, highlighted boo
 		bodyStyle = bodyStyle.Bold(true).Reverse(true)
 	}
 
-	// The card borders carry the state: a dashed left border for unpublished
-	// votes and a solid override-coloured right border for override tests.
-	left := lipgloss.NewStyle().Background(palette.Background).Render(" ")
-	if !event.Published {
-		left = lipgloss.NewStyle().
-			Background(palette.Background).
-			Foreground(gradeUnpublishedColor).
-			Bold(true).
-			Render("┆")
-	}
-	right := lipgloss.NewStyle().Background(palette.Background).Render(" ")
+	// The box is always 5 cells wide and its borders carry the state: solid
+	// bars (▎ 🮇) for an override test, dotted braille bars (⡇ ⢸) for a vote
+	// that is not published. Both states can overlap.
+	leftGlyph, rightGlyph := " ", " "
+	leftColor, rightColor := gradeOverrideColor, gradeOverrideColor
+	leftMarked, rightMarked := false, false
 	if event.Override {
-		right = lipgloss.NewStyle().
-			Background(palette.Background).
-			Foreground(gradeOverrideColor).
-			Bold(true).
-			Render("▕")
+		rightGlyph, rightMarked = "🮇", true
+		if event.Published {
+			leftGlyph, leftMarked = "▎", true
+		}
+	}
+	if !event.Published {
+		leftGlyph, leftColor, leftMarked = "⡇", gradeUnpublishedColor, true
+		if !event.Override {
+			rightGlyph, rightColor, rightMarked = "⢸", gradeUnpublishedColor, true
+		}
 	}
 
-	return left + bodyStyle.Render(text) + right +
+	borderStyle := func(color lipgloss.AdaptiveColor, marked bool) lipgloss.Style {
+		style := lipgloss.NewStyle().Background(palette.Background)
+		if marked {
+			style = style.Foreground(color).Bold(true)
+		}
+		return style
+	}
+
+	return borderStyle(leftColor, leftMarked).Render(leftGlyph) +
+		bodyStyle.Render(text) +
+		borderStyle(rightColor, rightMarked).Render(rightGlyph) +
 		renderGradeMarkers(event, gradeCardWidthFor(event)-gradeCardMinWidth, highlighted)
 }
 
@@ -635,8 +644,10 @@ func formatGradeValue(event gradeEvent) string {
 		return "—"
 	}
 	text := fmt.Sprintf("%.1f", event.Grade)
-	text = strings.TrimRight(text, "0")
-	text = strings.TrimRight(text, ".")
+	if event.Grade >= 10 {
+		// 10 and 10L are already three cells wide; no decimal tail.
+		text = fmt.Sprintf("%.0f", event.Grade)
+	}
 	if event.Lode {
 		text += "L"
 	}

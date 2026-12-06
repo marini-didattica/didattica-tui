@@ -163,7 +163,7 @@ sort order.
 |---|---|
 | `enter` | compile/watch the correction and edit it in the integrated editor |
 | `s` / `S` | count-in-stats: this correction / the shared manifest |
-| `p` / `P` | publish: the cohort manifest (corrections have no own publish key) |
+| `p` / `P` | publish: this correction override / the cohort manifest |
 | `C` | compile/watch `stats.typ` for this cohort |
 | `t` | tests mode at the **effective** test |
 | `e` | edit the correction in the integrated editor |
@@ -194,7 +194,7 @@ sort order.
 | `e` | edit the correction in the integrated editor |
 | `E` | edit the correction in the external editor |
 | `s` / `S` | count-in-stats: this correction / the shared manifest |
-| `p` / `P` | publish: the cohort manifest (corrections have no own publish key) |
+| `p` / `P` | publish: this correction override / the cohort manifest |
 | `d` | delete the correction file behind this attempt |
 | `gs` / `gx` | shell / file manager in the cohort directory |
 
@@ -222,7 +222,7 @@ cohort manifest, not on the test descriptor.
 | `o` | override the selected correction grade |
 | `s` | toggle count-in-stats for the selected grade (`x` is an alias) |
 | `S` | toggle count-in-stats in the shared manifest |
-| `p` | toggle publish for the selected vote (single grades: the per-vote override) |
+| `p` | toggle publish for the selected vote (per-vote override where the backend allows it) |
 | `P` | toggle publish in the manifest |
 | `d` | delete the selected grade (its correction file, or the single-grade entry) |
 | `t` | open the corresponding test tab |
@@ -234,11 +234,13 @@ cohort manifest, not on the test descriptor.
 The grades view groups attempts by class → student → month. Cards are colored
 by cohort; press `i` for the legend overlay, a small box floating over the
 calendar corner that maps each color to its cohort/test and explains every card
-symbol, while `gs` toggles the details panel of the selected grade. The right
-border of a card is a solid bar when the vote comes from an override test, and
-its left border is a dashed bar when the vote is not published; `⊘` marks a
-correction excluded from the statistics by `count-in-stats`. Unpublished votes
-stay visible and editable everywhere.
+symbol, while `gs` toggles the details panel of the selected grade. Every card
+is exactly five cells wide: solid border bars (`▎`/`🮇`) mark an override test
+and dotted braille bars (`⡇`/`⢸`) a vote that is not published, so both states
+can show at once. Single-digit grades are padded (`9` → `9.0`) to fill the box;
+`10` and `10L` stay as they are. `⊘` marks a correction excluded from the
+statistics by `count-in-stats`. Unpublished votes stay visible and editable
+everywhere.
 Grades use the same linear compression as `calcola-voto`: the raw score is
 mapped from `0..laude-threshold` onto the set’s `grade-min..grade-max`, then the
 manifest `min-grade`/`max-grade` bounds and any correction `grade-override` are
@@ -295,6 +297,8 @@ after every delete and undo, so the panes always match the disk.
 | `i` / `enter` | edit the selected value |
 | `s` | substitute: edit starting from an empty value (`esc` keeps the original) |
 | `o` | edit individual values per set |
+| `y` / `p` | copy the value under the cursor / paste it into the selected field |
+| `ctrl+o` / `ctrl+n` | back / forward across manifests opened with `m`; with no history it leaves the editor |
 | `a` | show / hide the optional fields (corrections start with score + comment only) |
 | `ge` | open the selected exercise file in the external editor |
 | `e` | edit the selected multiline field in the external editor |
@@ -310,10 +314,11 @@ after every delete and undo, so the panes always match the disk.
 In a multiline value (comments, annotations) `enter` saves the comment and
 `shift+enter` inserts a newline; the arrows (and `ctrl+u`/`ctrl+d`) move through
 the text. Long lines wrap in both the table and the edit box — nothing is ever
-cut with an ellipsis. The correction editor ends with a score summary: points,
-converted grade and final grade with the same `↑ ↓ ◆` symbols used in the
-calendar, plus the reason of any adjustment. Scrolling keeps the cursor near
-the middle of the box.
+cut with an ellipsis. The correction editor ends with a score summary computed
+live from the scores being edited: points, converted grade and the final grade
+after the manifest bounds, rounding and any override, followed by the same
+`↑ ↓ ◆` symbols as the calendar and the correction's own adjustment note.
+Scrolling keeps the cursor near the middle of the box.
 
 ## What the panes show
 
@@ -394,7 +399,11 @@ The TUI relies on a few small additions in `materiale`:
 - `scripts/lib/additional-grades.ts`: audit records keep their effective
   `publish` flag, so unpublished single votes stay visible to the TUI (only the
   published ones are staged by the build).
-- `scripts/tui.ts`: the JSON snapshot CLI (every student carries `published`).
+- `scripts/lib/publish-flags.ts`: `correctionPublished()`/`cohortPublished()`,
+  shared by the TUI snapshot, the publish step and the grade summaries.
+- `scripts/tui.ts`: the JSON snapshot CLI (every student and attempt carries
+  `published`, manifests carry `gradeRounding`).
+- `misc/correction.schema.json`: corrections accept a `publish` override.
 - `.gitignore`: ignores `.didattica-tui/`.
 
 Keeping these in `materiale` avoids duplicating exam parsing/scoring in Go and

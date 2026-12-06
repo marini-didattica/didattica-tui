@@ -140,6 +140,7 @@ func deleteTestModel(t *testing.T) (Model, materiale.State) {
 				Set:            strptr("default"),
 				Grade:          f64ptr(6),
 				GradeMax:       f64ptr(10),
+				Published:      true,
 				CountInStats:   true,
 				Valid:          true,
 				CorrectionPath: correctionPath,

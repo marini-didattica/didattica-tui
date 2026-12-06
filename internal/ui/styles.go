@@ -277,15 +277,15 @@ func cutWidth(value string, width int) (string, string) {
 	return value, ""
 }
 
-// OverlayBottomRight lays block over the bottom-right corner of base: the
-// block's right border aligns with the base's right border and its bottom
-// border sits one line above the base's. Every covered line keeps the width
-// of the base, so the layout below is unaffected. ANSI escapes of the base
-// (its right border in particular) are preserved.
+// OverlayBottomRight lays block over the bottom-right corner of base with a
+// consistent one-cell margin from the base's inner right edge and one-line
+// margin above its inner bottom edge. Every covered line keeps the width of
+// the base, so the layout below is unaffected. ANSI escapes of the base (its
+// right border in particular) are preserved.
 func OverlayBottomRight(base, block string) string {
 	baseLines := strings.Split(base, "\n")
 	blockLines := strings.Split(block, "\n")
-	if len(blockLines) == 0 || len(blockLines)+2 > len(baseLines) {
+	if len(blockLines) == 0 || len(blockLines)+3 > len(baseLines) {
 		return base
 	}
 
@@ -301,12 +301,12 @@ func OverlayBottomRight(base, block string) string {
 			baseWidth = width
 		}
 	}
-	if baseWidth < blockWidth+2 {
+	if baseWidth < blockWidth+4 {
 		return base
 	}
-	keep := baseWidth - blockWidth
+	keep := baseWidth - blockWidth - 2
 
-	start := len(baseLines) - 1 - len(blockLines)
+	start := len(baseLines) - 2 - len(blockLines)
 	if start < 1 {
 		return base
 	}

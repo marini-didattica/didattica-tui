@@ -120,21 +120,31 @@ func TestCalendarTogglesCorrectionAndManifest(t *testing.T) {
 		t.Fatalf("manifest count-in-stats = %#v, want false", manifest["count-in-stats"])
 	}
 
-	// p cannot write a per-correction publish: it toggles the manifest.
+	// p writes the per-correction publish override (manifest default: on).
 	m = press(m, "p")
+	correction, err = readJSONObject(correctionPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if correction["publish"] != false {
+		t.Fatalf("correction publish = %#v, want false", correction["publish"])
+	}
+	manifest, err = readJSONObject(manifestPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if manifest["publish"] != true {
+		t.Fatalf("the manifest publish must stay untouched, got %#v", manifest["publish"])
+	}
+
+	// P toggles the manifest regardless of the correction override.
+	m = press(m, "P")
 	manifest, err = readJSONObject(manifestPath)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if manifest["publish"] != false {
 		t.Fatalf("manifest publish = %#v, want false", manifest["publish"])
-	}
-	correction, err = readJSONObject(correctionPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := correction["publish"]; ok {
-		t.Fatal("a correction file must never get a publish key")
 	}
 }
 
@@ -187,17 +197,29 @@ func TestCorrectionsRightTogglesTheCorrection(t *testing.T) {
 		t.Fatal("the correction override should be removed when it matches the manifest")
 	}
 
-	// p toggles the cohort manifest (corrections have no publish of their own).
+	// p writes the per-correction publish override; toggling again clears it.
 	m = press(m, "p")
+	correction, err = readJSONObject(correctionPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if correction["publish"] != false {
+		t.Fatalf("correction publish = %#v, want false", correction["publish"])
+	}
+	m = press(m, "p")
+	correction, err = readJSONObject(correctionPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := correction["publish"]; ok {
+		t.Fatal("the correction publish override should be removed when it matches the manifest")
+	}
 	manifest, err := readJSONObject(manifestPath)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if manifest["publish"] != false {
-		t.Fatalf("manifest publish = %#v, want false", manifest["publish"])
-	}
-	if _, ok := correction["publish"]; ok {
-		t.Fatal("a correction file must never get a publish key")
+	if manifest["publish"] != true {
+		t.Fatalf("manifest publish = %#v, want it untouched", manifest["publish"])
 	}
 }
 

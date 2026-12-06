@@ -38,8 +38,8 @@ func (m Model) renderGradeLegend(class gradeClassData) string {
 		text   string
 		note   string
 	}{
-		{lipgloss.NewStyle().Foreground(gradeOverrideColor).Bold(true), "▕", "override test (right border)"},
-		{lipgloss.NewStyle().Foreground(gradeUnpublishedColor).Bold(true), "┆", "not published (left border)"},
+		{lipgloss.NewStyle().Foreground(gradeOverrideColor).Bold(true), "▎ 🮇", "override test (solid bars)"},
+		{lipgloss.NewStyle().Foreground(gradeUnpublishedColor).Bold(true), "⡇ ⢸", "not published (dotted bars)"},
 		{lipgloss.NewStyle().Foreground(ui.Dim).Bold(true), "⊘", "not counted in stats"},
 		{lipgloss.NewStyle().Foreground(ui.Dim), "↑", "grade raised"},
 		{lipgloss.NewStyle().Foreground(ui.Dim), "↓", "grade lowered"},

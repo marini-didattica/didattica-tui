@@ -70,6 +70,7 @@ type Attempt struct {
 	Lode                *bool      `json:"lode"`
 	Annotation          *string    `json:"annotation"`
 	CountInStats        bool       `json:"countInStats"`
+	Published           bool       `json:"published"`
 	Valid               bool       `json:"valid"`
 	Via                 string     `json:"via"`
 	TestOverride        bool       `json:"testOverride"`
@@ -115,6 +116,7 @@ type Manifest struct {
 	CountInStats  bool     `json:"countInStats"`
 	MinGrade      *float64 `json:"minGrade"`
 	MaxGrade      *float64 `json:"maxGrade"`
+	GradeRounding *float64 `json:"gradeRounding"`
 }
 
 type Student struct {
