@@ -89,14 +89,29 @@ func (m Model) handlePrepared(msg preparedMsg) (tea.Model, tea.Cmd) {
 	m.setStatus(msg.label+" · watching", false)
 
 	if msg.openEditor && msg.editPath != "" {
-		cmd := m.runner.EditorCommand(msg.editPath)
-		m.setStatus(msg.label+" · opening editor", false)
-		return m, tea.ExecProcess(cmd, func(err error) tea.Msg {
-			return editorDoneMsg{err: err}
-		})
+		return m.openManifestPath(msg.editPath, msg.label, manifestKindForPrepared(msg.kind))
 	}
 
 	return m, nil
+}
+
+// manifestKindForPrepared maps a compiled entry point back to the in-TUI
+// editor layout for the JSON that produced it.
+func manifestKindForPrepared(kind preparedKind) manifestKind {
+	if kind == prepareKindTest {
+		return manifestExam
+	}
+	return manifestCorrectionStudent
+}
+
+// openManifestPath opens the in-TUI editor on an already known JSON file.
+func (m Model) openManifestPath(path, label string, kind manifestKind) (tea.Model, tea.Cmd) {
+	object, err := readJSONObject(path)
+	if err != nil {
+		m.setStatus("open manifest: "+err.Error(), true)
+		return m, nil
+	}
+	return m.openManifestObject(path, label, kind, object, nil)
 }
 
 func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {

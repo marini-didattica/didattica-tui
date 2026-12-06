@@ -1,6 +1,9 @@
 package app
 
 import (
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -159,6 +162,76 @@ func TestCompileTestOpensSetPicker(t *testing.T) {
 	}
 	if !strings.Contains(m.picker.Title, "2-prova-1") {
 		t.Fatalf("picker title = %q", m.picker.Title)
+	}
+}
+
+func TestPreparedCorrectionOpensTUIEditor(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "correzione.json")
+	if err := os.WriteFile(path, []byte(`{"set":"default","exercises":{}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	m := navigationModel()
+	next, cmd := m.Update(preparedMsg{
+		kind:       prepareKindCorrection,
+		label:      "correction · Test",
+		editPath:   path,
+		openEditor: true,
+	})
+	m = next.(Model)
+	if cmd != nil {
+		t.Fatal("compiling a correction must not open an external editor")
+	}
+	if m.manifest == nil {
+		t.Fatalf("expected the in-TUI editor, status = %q", m.status)
+	}
+	if m.manifest.Kind != manifestCorrectionStudent {
+		t.Fatalf("kind = %v, want correction student", m.manifest.Kind)
+	}
+}
+
+func TestPreparedTestOpensTUIExamEditor(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "exam.json")
+	body, err := json.Marshal(testExamObject())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, body, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	m := navigationModel()
+	next, cmd := m.Update(preparedMsg{
+		kind:       prepareKindTest,
+		label:      "test · 2-prova-1 · default",
+		editPath:   path,
+		openEditor: true,
+	})
+	m = next.(Model)
+	if cmd != nil {
+		t.Fatal("compiling a test must not open an external editor")
+	}
+	if m.manifest == nil {
+		t.Fatalf("expected the in-TUI editor, status = %q", m.status)
+	}
+	if m.manifest.Kind != manifestExam {
+		t.Fatalf("kind = %v, want exam", m.manifest.Kind)
+	}
+}
+
+func TestPreparedWithoutEditorDoesNotOpenTUIEditor(t *testing.T) {
+	m := navigationModel()
+	next, cmd := m.Update(preparedMsg{
+		kind:     prepareKindTest,
+		label:    "test · 2-prova-1 · default",
+		editPath: filepath.Join(t.TempDir(), "exam.json"),
+	})
+	m = next.(Model)
+	if cmd != nil {
+		t.Fatal("no command expected")
+	}
+	if m.manifest != nil {
+		t.Fatal("a plain compile must not open the manifest editor")
 	}
 }
 

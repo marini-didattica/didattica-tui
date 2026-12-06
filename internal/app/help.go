@@ -80,7 +80,7 @@ func (m Model) helpOverlay() *Overlay {
 	correctionsLeft := keySection{
 		title: "Corrections · left",
 		hints: []keyHint{
-			{"enter", "edit the test JSON + compile/watch the test"},
+			{"enter", "compile/watch the test + edit its manifest in the TUI"},
 			{"s", "compile/watch stats.typ + zathura"},
 			{"t", "tests mode at the manifest test"},
 			{"e", "edit manifest.json in a popup"},
@@ -93,7 +93,7 @@ func (m Model) helpOverlay() *Overlay {
 	correctionsRight := keySection{
 		title: "Corrections · right",
 		hints: []keyHint{
-			{"enter", "compile/watch correction + zathura + nvim JSON"},
+			{"enter", "compile/watch correction + zathura + edit its JSON in the TUI"},
 			{"s", "compile/watch stats.typ for this cohort"},
 			{"t", "tests mode at the effective test"},
 			{"e", "edit correction.json in a popup"},
@@ -106,7 +106,7 @@ func (m Model) helpOverlay() *Overlay {
 	testsLeft := keySection{
 		title: "Tests · left",
 		hints: []keyHint{
-			{"enter", "edit the test JSON + compile/watch the test"},
+			{"enter", "compile/watch the test + edit its manifest in the TUI"},
 			{"c", "compile/watch the test (set picker when >1)"},
 			{"t", "tests mode (already here)"},
 			{"e", "edit the test descriptor in a popup"},
@@ -119,7 +119,7 @@ func (m Model) helpOverlay() *Overlay {
 	testsRight := keySection{
 		title: "Tests · right",
 		hints: []keyHint{
-			{"enter", "compile/watch correction + zathura + nvim JSON"},
+			{"enter", "compile/watch correction + zathura + edit its JSON in the TUI"},
 			{"t", "tests mode (already here)"},
 			{"e", "edit correction.json in a popup"},
 			{"E", "edit correction.json in the external editor"},
@@ -138,7 +138,7 @@ func (m Model) helpOverlay() *Overlay {
 			{"↑/↓ j/k", "previous / next student"},
 			{"K / J", "move 5 students up / down"},
 			{"tab", "cycle tests inside the selected month cell"},
-			{"enter", "open the selected grade JSON (individual grades) or correction PDF"},
+			{"enter", "open the selected grade JSON (individual grades) or compile/edit the correction in the TUI"},
 			{"5", "edit the selected individual grade"},
 			{"e", "edit correction.json"},
 			{"t", "edit/watch the corresponding test"},

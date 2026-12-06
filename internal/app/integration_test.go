@@ -69,7 +69,7 @@ func TestRealMaterialeView(t *testing.T) {
 }
 
 // Run with DIDATTICA_TUI_INTEGRATION=1 to compile a real correction and start
-// a real typst watch (zathura/editor are replaced by `true`).
+// a real typst watch (zathura is replaced by `true`).
 func TestOpenCorrectionFlow(t *testing.T) {
 	if os.Getenv("DIDATTICA_TUI_INTEGRATION") == "" {
 		t.Skip("set DIDATTICA_TUI_INTEGRATION=1 to run against ../../../materiale")
@@ -126,8 +126,14 @@ func TestOpenCorrectionFlow(t *testing.T) {
 
 	next, editorCmd := m.Update(prepared)
 	m = next.(Model)
-	if editorCmd == nil {
-		t.Fatalf("expected an editor command, status = %q", m.status)
+	if editorCmd != nil {
+		t.Fatal("compiling should open the in-TUI editor, not an external editor")
+	}
+	if m.manifest == nil {
+		t.Fatalf("expected the in-TUI manifest editor, status = %q", m.status)
+	}
+	if m.manifest.Kind != manifestCorrectionStudent {
+		t.Fatalf("manifest kind = %v, want correction student", m.manifest.Kind)
 	}
 
 	t.Cleanup(func() {
