@@ -876,7 +876,7 @@ func (m *Model) cycleGradeCard(delta int) {
 }
 
 func (m *Model) restoreGradeSelection(sel selection) {
-	m.mode = ModeGrades
+	m.setMode(ModeGrades)
 	data := m.gradeData()
 	if index := gradeClassIndex(data, sel.cohortClass); index >= 0 {
 		m.gradesClass = index

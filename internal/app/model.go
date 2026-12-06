@@ -59,6 +59,9 @@ type Model struct {
 	finder   *Finder
 	input    *InputState
 	manifest *ManifestEditor
+	// manifestStash remembers the open manifest editor per pane, so an
+	// overlay hidden by a pane switch comes back when the pane is reopened.
+	manifestStash map[Mode]*ManifestEditor
 
 	correctionSort sortState
 	testSort       sortState
@@ -308,13 +311,33 @@ func (m *Model) goForwardLocation() bool {
 	return true
 }
 
+// setMode switches the active pane and moves the open manifest overlay with
+// it: the overlay is hidden in the pane being left (remembered there) and
+// restored in the pane being entered, so it is never shown in a pane it does
+// not belong to.
+func (m *Model) setMode(next Mode) {
+	if m.mode != next {
+		if m.manifest != nil {
+			if m.manifestStash == nil {
+				m.manifestStash = make(map[Mode]*ManifestEditor)
+			}
+			m.manifestStash[m.mode] = m.manifest
+			m.manifest = nil
+		}
+		if stashed, ok := m.manifestStash[next]; ok && m.manifest == nil {
+			m.manifest = stashed
+		}
+	}
+	m.mode = next
+}
+
 func (m *Model) restoreSelection(sel selection) {
 	if sel.mode == ModeGrades {
 		m.restoreGradeSelection(sel)
 		return
 	}
 	if sel.mode == ModeTests {
-		m.mode = ModeTests
+		m.setMode(ModeTests)
 		if index := m.testIndex(sel.testName); index >= 0 {
 			m.leftCursor = index
 		}
@@ -325,7 +348,7 @@ func (m *Model) restoreSelection(sel selection) {
 		return
 	}
 	if sel.mode == ModeSingleGrades {
-		m.mode = ModeSingleGrades
+		m.setMode(ModeSingleGrades)
 		if index := m.singleGradeIndex(sel.cohortClass, sel.cohortName); index >= 0 {
 			m.leftCursor = index
 		}
@@ -336,7 +359,7 @@ func (m *Model) restoreSelection(sel selection) {
 		return
 	}
 
-	m.mode = ModeCorrections
+	m.setMode(ModeCorrections)
 	if index := m.cohortIndex(sel.cohortClass, sel.cohortName); index >= 0 {
 		m.leftCursor = index
 	}

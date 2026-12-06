@@ -81,6 +81,7 @@ func (m Model) helpOverlay() *Overlay {
 			{"t", "open the referenced test manifest (correction manifests)"},
 			{"space", "toggle a boolean property"},
 			{"E", "open the file in the external editor"},
+			{"1-4", "switch pane; the overlay hides here and is restored when you come back"},
 			{"esc", "close the editor"},
 		},
 	}

@@ -125,7 +125,7 @@ func (m Model) switchMode(mode Mode) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	m.pushHistory()
-	m.mode = mode
+	m.setMode(mode)
 	m.focus = FocusLeft
 	switch mode {
 	case ModeGrades:
@@ -636,7 +636,7 @@ func (m Model) gotoGradeTest() (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	m.pushHistory()
-	m.mode = ModeTests
+	m.setMode(ModeTests)
 	m.focus = FocusLeft
 	m.leftCursor = index
 	m.rightCursor = 0
@@ -1248,7 +1248,7 @@ func (m Model) gotoTestFromCorrection(useEffective bool) (tea.Model, tea.Cmd) {
 
 	student := m.selectedStudent()
 	m.pushHistory()
-	m.mode = ModeTests
+	m.setMode(ModeTests)
 	m.focus = FocusLeft
 	m.leftCursor = index
 	m.rightCursor = 0

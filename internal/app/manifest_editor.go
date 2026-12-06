@@ -2839,6 +2839,9 @@ func (m Model) handleManifestPopup(key string) (tea.Model, tea.Cmd) {
 }
 
 func (m Model) closeManifestEditor() (tea.Model, tea.Cmd) {
+	if m.manifest != nil {
+		delete(m.manifestStash, m.mode)
+	}
 	m.manifest = nil
 	m.setStatus("manifest closed", false)
 	if m.cfg.RefreshAfterEditor {

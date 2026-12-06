@@ -254,7 +254,7 @@ one, then opens the vote editor.
 | `t` | open the referenced test manifest (correction manifests) |
 | `space` | toggle a boolean property |
 | `E` | open the whole file in the external editor |
-| `1`–`4` | switch the pane underneath; the editor stays open and `esc` lands on the new pane |
+| `1`–`4` | switch pane; the overlay hides in the pane you leave and is restored when you come back (number keys or `ctrl+o`) |
 | `esc` | close the editor |
 
 In a multiline value (comments, annotations) `enter` inserts a newline, the

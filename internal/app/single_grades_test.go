@@ -199,13 +199,18 @@ func TestPaneSwitchUnderManifestOverlay(t *testing.T) {
 		t.Fatalf("expected the manifest editor, status = %q", m.status)
 	}
 
-	// The overlay stays open while the pane switches underneath.
+	// The overlay is per pane: it disappears in the pane being entered and
+	// comes back when the pane is reopened.
 	m = press(m, "3")
-	if m.manifest == nil {
-		t.Fatal("the manifest overlay should stay open")
+	if m.manifest != nil {
+		t.Fatal("the overlay must be hidden in the new pane")
 	}
 	if m.mode != ModeGrades {
 		t.Fatalf("mode = %v, want grades", m.mode)
+	}
+	m = press(m, "1")
+	if m.manifest == nil {
+		t.Fatal("returning to the pane should restore the overlay")
 	}
 
 	// Digits still type while a value is being edited.
@@ -214,7 +219,7 @@ func TestPaneSwitchUnderManifestOverlay(t *testing.T) {
 	m.manifest.clamp()
 	m = press(m, "i")
 	m = press(m, "3")
-	if m.mode != ModeGrades {
+	if m.mode != ModeCorrections {
 		t.Fatalf("typing 3 switched panes, mode = %v", m.mode)
 	}
 	if m.manifest == nil || !strings.HasSuffix(m.manifest.EditValue, "3") {
@@ -226,8 +231,75 @@ func TestPaneSwitchUnderManifestOverlay(t *testing.T) {
 	if m.manifest != nil {
 		t.Fatal("esc should close the manifest editor")
 	}
-	if m.mode != ModeGrades {
+	if m.mode != ModeCorrections {
 		t.Fatalf("esc should land on the switched pane, mode = %v", m.mode)
+	}
+}
+
+func TestOverlayIsPerPane(t *testing.T) {
+	m := singleGradeTestModel(t)
+	m.mode = ModeCorrections
+	m.leftCursor = m.cohortIndex("2c", "voto-intervento")
+	m.clampCursors()
+
+	m = update(m, key("e"))
+	first := m.manifest
+	if first == nil {
+		t.Fatalf("expected the manifest editor, status = %q", m.status)
+	}
+
+	// Switching panes hides the overlay; the new pane starts without one.
+	m = press(m, "2")
+	if m.mode != ModeTests {
+		t.Fatalf("mode = %v, want tests", m.mode)
+	}
+	if m.manifest != nil {
+		t.Fatal("the overlay must be hidden when switching pane")
+	}
+
+	// Coming back to the pane restores it.
+	m = press(m, "1")
+	if m.mode != ModeCorrections {
+		t.Fatalf("mode = %v, want corrections", m.mode)
+	}
+	if m.manifest != first {
+		t.Fatal("returning to the pane should restore its overlay")
+	}
+
+	// Closing it in this pane clears the memory for good.
+	m = press(m, "esc")
+	if m.manifest != nil {
+		t.Fatal("esc should close the overlay")
+	}
+	m = press(m, "2")
+	m = press(m, "1")
+	if m.manifest != nil {
+		t.Fatal("a closed overlay must not come back")
+	}
+}
+
+func TestOverlayFollowsHistoryNavigation(t *testing.T) {
+	m := singleGradeTestModel(t)
+	m.mode = ModeCorrections
+	m.leftCursor = m.cohortIndex("2c", "voto-intervento")
+	m.clampCursors()
+
+	m = update(m, key("e"))
+	first := m.manifest
+	if first == nil {
+		t.Fatalf("expected the manifest editor, status = %q", m.status)
+	}
+
+	m = press(m, "2")
+	if m.manifest != nil {
+		t.Fatal("switching panes must hide the overlay")
+	}
+	m = update(m, key("ctrl+o"))
+	if m.mode != ModeCorrections {
+		t.Fatalf("ctrl+o mode = %v, want corrections", m.mode)
+	}
+	if m.manifest != first {
+		t.Fatal("ctrl+o back to the pane should restore its overlay")
 	}
 }
 
