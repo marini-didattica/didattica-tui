@@ -33,8 +33,11 @@ type sortOption struct {
 
 func (m Model) sortFor(focus Focus) SortMode {
 	state := m.correctionSort
-	if m.mode == ModeTests {
+	switch m.mode {
+	case ModeTests:
 		state = m.testSort
+	case ModeSingleGrades:
+		state = m.singleSort
 	}
 	if focus == FocusRight {
 		return state.right
@@ -48,6 +51,14 @@ func (m *Model) setSortFor(focus Focus, mode SortMode) {
 			m.testSort.right = mode
 		} else {
 			m.testSort.left = mode
+		}
+		return
+	}
+	if m.mode == ModeSingleGrades {
+		if focus == FocusRight {
+			m.singleSort.right = mode
+		} else {
+			m.singleSort.left = mode
 		}
 		return
 	}
@@ -100,7 +111,7 @@ func (m Model) sortOptions() []sortOption {
 	}
 	// Only cohorts carry a manifest date. Test descriptors and students do not
 	// expose one in the snapshot, so date sorting is offered just here.
-	if m.mode == ModeCorrections && m.focus == FocusLeft {
+	if (m.mode == ModeCorrections || m.mode == ModeSingleGrades) && m.focus == FocusLeft {
 		options = append(options,
 			sortOption{Mode: SortDateAsc, Key: "d", Label: "date ascending"},
 			sortOption{Mode: SortDateDesc, Key: "D", Label: "date descending"},

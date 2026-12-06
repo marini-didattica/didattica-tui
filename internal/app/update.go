@@ -251,6 +251,17 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.setStatus("grades", false)
 		}
 		return m, nil
+	case "4":
+		if m.mode != ModeSingleGrades {
+			m.pushHistory()
+			m.mode = ModeSingleGrades
+			m.focus = FocusLeft
+			m.leftCursor = 0
+			m.rightCursor = 0
+			m.clampCursors()
+			m.setStatus("single grades", false)
+		}
+		return m, nil
 	case "r":
 		m.setStatus("reloading…", false)
 		return m, m.reloadCmd()
@@ -328,6 +339,8 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				return m.editAndWatchCurrentTest()
 			case ModeTests:
 				return m.editAndWatchSelectedTest()
+			case ModeSingleGrades:
+				return m.openSingleGradeManifest()
 			default:
 				if m.rightCount() == 0 {
 					m.setStatus("no students in the right pane", false)
@@ -338,6 +351,9 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 		}
+		if m.mode == ModeSingleGrades {
+			return m.openSelectedSingleGradeEditor()
+		}
 		return m.openCorrection()
 	}
 
@@ -346,6 +362,8 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.handleCorrectionsKey(key)
 	case ModeTests:
 		return m.handleTestsKey(key)
+	case ModeSingleGrades:
+		return m.handleSingleGradesKey(key)
 	}
 
 	return m, nil
@@ -375,6 +393,28 @@ func (m Model) handleTestsKey(key string) (tea.Model, tea.Cmd) {
 		return m.editCurrentManifest()
 	case "E":
 		return m.editCurrentManifestExternal()
+	}
+	return m, nil
+}
+
+func (m Model) handleSingleGradesKey(key string) (tea.Model, tea.Cmd) {
+	switch key {
+	case "e", "enter":
+		if m.focus == FocusLeft {
+			return m.openSingleGradeManifest()
+		}
+		return m.openSelectedSingleGradeEditor()
+	case "E":
+		path := m.selectedSingleGradeExternalPath()
+		if path == "" {
+			m.setStatus("no single-grade file selected", false)
+			return m, nil
+		}
+		label := "single grades"
+		if m.focus == FocusRight {
+			label = "single grade"
+		}
+		return m.editPath(path, label)
 	}
 	return m, nil
 }
@@ -1245,6 +1285,10 @@ func (m Model) currentDirectory() (string, string) {
 		}
 		if test := m.selectedTest(); test != nil {
 			return test.Dir, test.Name
+		}
+	case ModeSingleGrades:
+		if cohort := m.selectedSingleGradeCohort(); cohort != nil {
+			return cohort.Dir, cohort.Class + "/" + cohort.Name
 		}
 	default:
 		if cohort := m.selectedCohort(); cohort != nil {

@@ -29,6 +29,9 @@ func (m Model) contextNameFor(focus Focus) string {
 	if m.mode == ModeTests {
 		mode = "tests"
 	}
+	if m.mode == ModeSingleGrades {
+		mode = "single grades"
+	}
 	side := "left"
 	if focus == FocusRight {
 		side = "right"
@@ -47,7 +50,7 @@ func (m Model) helpOverlay() *Overlay {
 			{"ctrl+o", "go back to the previous view/location"},
 			{"ctrl+i", "go forward (ctrl+n also works; most terminals send ctrl+i as tab)"},
 			{"mouse", "click rows/cards, wheel scrolls, click picker/finder results"},
-			{"1 / 2 / 3", "corrections / tests / grades"},
+			{"1 / 2 / 3 / 4", "corrections / tests / grades / single grades"},
 			{"r", "reload the snapshot"},
 			{"g", "prefix: s shell · x files · t/c test/correction in grades · g top"},
 			{"?", "toggle this help"},
@@ -142,8 +145,10 @@ func (m Model) helpOverlay() *Overlay {
 			{"K / J", "move 5 students up / down"},
 			{"tab", "cycle tests inside the selected month cell"},
 			{"enter", "open the selected grade JSON (individual grades) or compile/edit the correction in the TUI"},
+			{"n", "add a grade to the selected student"},
 			{"5", "edit the selected individual grade"},
-			{"e", "edit correction.json"},
+			{"e", "edit the selected grade in the in-TUI editor"},
+			{"E", "edit the selected grade JSON in the external editor"},
 			{"t", "edit/watch the corresponding test"},
 			{"gt", "open the corresponding test tab"},
 			{"gc", "open the corresponding correction tab"},
@@ -153,6 +158,20 @@ func (m Model) helpOverlay() *Overlay {
 			{"x", "toggle count-in-stats"},
 			{"gx", "toggle empty months"},
 			{"s", "toggle the details panel"},
+		},
+	}
+
+	singleGrades := keySection{
+		title: "Single grades",
+		hints: []keyHint{
+			{"tab", "switch pane"},
+			{"↑/↓ j/k", "previous / next file or grade"},
+			{"enter / e", "edit the selected file manifest or single grade in the TUI"},
+			{"E", "open the selected file in the external editor"},
+			{"n", "new single-grade file (left) or new grade for the selected student (right)"},
+			{"/", "fuzzy find"},
+			{",", "sort"},
+			{"gs / gx", "shell / file manager"},
 		},
 	}
 
@@ -170,22 +189,30 @@ func (m Model) helpOverlay() *Overlay {
 		switch m.mode {
 		case ModeGrades:
 			current = grades
-			others = []keySection{correctionsLeft, correctionsRight, testsLeft, testsRight}
+			others = []keySection{correctionsLeft, correctionsRight, testsLeft, testsRight, singleGrades}
+		case ModeSingleGrades:
+			if m.focus == FocusLeft {
+				current = singleGrades
+				others = []keySection{correctionsLeft, correctionsRight, testsLeft, testsRight, grades}
+			} else {
+				current = singleGrades
+				others = []keySection{correctionsLeft, correctionsRight, testsLeft, testsRight, grades}
+			}
 		case ModeTests:
 			if m.focus == FocusLeft {
 				current = testsLeft
-				others = []keySection{testsRight, correctionsLeft, correctionsRight, grades}
+				others = []keySection{testsRight, correctionsLeft, correctionsRight, grades, singleGrades}
 			} else {
 				current = testsRight
-				others = []keySection{testsLeft, correctionsLeft, correctionsRight, grades}
+				others = []keySection{testsLeft, correctionsLeft, correctionsRight, grades, singleGrades}
 			}
 		default:
 			if m.focus == FocusLeft {
 				current = correctionsLeft
-				others = []keySection{correctionsRight, testsLeft, testsRight, grades}
+				others = []keySection{correctionsRight, testsLeft, testsRight, grades, singleGrades}
 			} else {
 				current = correctionsRight
-				others = []keySection{correctionsLeft, testsLeft, testsRight, grades}
+				others = []keySection{correctionsLeft, testsLeft, testsRight, grades, singleGrades}
 			}
 		}
 

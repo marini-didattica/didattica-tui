@@ -25,6 +25,7 @@ const (
 	manifestCorrection
 	manifestCorrectionStudent
 	manifestAdditional
+	manifestSingleGrade
 	manifestGeneric
 )
 
@@ -114,6 +115,10 @@ type ManifestEditor struct {
 	Data   map[string]any
 	Sets   []string
 	Fields []meField
+
+	// Single-grade editors address one entry inside Data[StudentKey][EntryIndex].
+	StudentKey string
+	EntryIndex int
 
 	Row       int
 	Cell      int
@@ -431,6 +436,8 @@ func meBuildFields(editor *ManifestEditor) []meField {
 		return meCorrectionStudentFields(editor)
 	case manifestAdditional:
 		return meAdditionalFields(editor.Data)
+	case manifestSingleGrade:
+		return meSingleGradeFields(editor)
 	default:
 		return meGenericFields(editor.Data)
 	}
@@ -526,6 +533,35 @@ func meCorrectionStudentFields(editor *ManifestEditor) []meField {
 		)
 	}
 	return fields
+}
+
+func meSingleGradeFields(editor *ManifestEditor) []meField {
+	filePublish := true
+	if value, ok := editor.Data["publish"].(bool); ok {
+		filePublish = value
+	}
+	fileCount := true
+	if value, ok := editor.Data["count-in-stats"].(bool); ok {
+		fileCount = value
+	}
+	fileDate := ""
+	if value, ok := editor.Data["date"].(string); ok {
+		fileDate = value
+	}
+	base := []meSegment{meKey(editor.StudentKey), meIdx(editor.EntryIndex)}
+	dateField := meField{Label: "date", Path: appendPath(base, "date"), Kind: meText, Group: "GRADE", Placeholder: "YYYY-MM-DD"}
+	if fileDate != "" {
+		dateField.Placeholder = fileDate
+		dateField.Default = fileDate
+	}
+	return []meField{
+		{Label: "grade", Path: appendPath(base, "grade"), Kind: meNumber, Group: "GRADE", Placeholder: "required"},
+		dateField,
+		{Label: "publish", Path: appendPath(base, "publish"), Kind: meBool, Default: filePublish, Group: "OPTIONS"},
+		{Label: "count-in-stats", Path: appendPath(base, "count-in-stats"), Kind: meBool, Default: fileCount, Group: "OPTIONS"},
+		{Label: "comment", Path: appendPath(base, "comment"), Kind: meText, Group: "NOTES", Placeholder: "—", Multiline: true},
+		{Label: "annotation", Path: appendPath(base, "annotation"), Kind: meText, Group: "NOTES", Placeholder: "—", Multiline: true},
+	}
 }
 
 func meAdditionalFields(data map[string]any) []meField {

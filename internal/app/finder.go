@@ -43,6 +43,16 @@ func (m Model) finderEntries(target Focus) []finderEntry {
 					search:   test.Name,
 				})
 			}
+		case ModeSingleGrades:
+			for position, index := range m.singleGradeOrder() {
+				cohort := m.state.Cohorts[index]
+				label := cohort.Class + " / " + cohort.Name
+				entries = append(entries, finderEntry{
+					position: position,
+					label:    label,
+					search:   label,
+				})
+			}
 		default:
 			for position := 0; position < m.leftCount(); position++ {
 				cohort := m.cohortAt(position)
@@ -56,6 +66,18 @@ func (m Model) finderEntries(target Focus) []finderEntry {
 					search:   label,
 				})
 			}
+		}
+		return entries
+	}
+
+	if m.mode == ModeSingleGrades {
+		for position, entry := range m.singleGradeEntries() {
+			label := fmt.Sprintf("%s · #%d", entry.StudentName, entry.Index+1)
+			entries = append(entries, finderEntry{
+				position: position,
+				label:    label,
+				search:   entry.StudentName + " " + entry.StudentKey + " " + entry.Cohort,
+			})
 		}
 		return entries
 	}

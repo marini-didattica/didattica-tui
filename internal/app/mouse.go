@@ -215,6 +215,13 @@ func (m Model) activateMode(mode Mode) (tea.Model, tea.Cmd) {
 		m.focus = FocusLeft
 		m.clampGradeCursors()
 		m.setStatus("grades", false)
+	case ModeSingleGrades:
+		m.mode = ModeSingleGrades
+		m.focus = FocusLeft
+		m.leftCursor = 0
+		m.rightCursor = 0
+		m.clampCursors()
+		m.setStatus("single grades", false)
 	default:
 		m.mode = ModeCorrections
 		m.focus = FocusLeft
@@ -239,6 +246,7 @@ func (m Model) modeAtX(x int) (Mode, bool) {
 		{ModeCorrections, "1 corrections"},
 		{ModeTests, "2 tests"},
 		{ModeGrades, "3 grades"},
+		{ModeSingleGrades, "4 singles"},
 	}
 	segments := make([]segment, 0, len(labels))
 	cursor := 0
@@ -334,6 +342,9 @@ func (m Model) handleListMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	if index == m.rightCursor && m.focus == FocusRight {
+		if m.mode == ModeSingleGrades {
+			return m.openSelectedSingleGradeEditor()
+		}
 		return m.openCorrection()
 	}
 	m.focus = FocusRight

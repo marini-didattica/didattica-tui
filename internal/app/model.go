@@ -18,6 +18,7 @@ const (
 	ModeCorrections Mode = iota
 	ModeTests
 	ModeGrades
+	ModeSingleGrades
 )
 
 type Focus int
@@ -61,6 +62,7 @@ type Model struct {
 
 	correctionSort sortState
 	testSort       sortState
+	singleSort     sortState
 
 	gradesClass     int
 	gradesRow       int
@@ -195,6 +197,7 @@ type selection struct {
 	testName      string
 	studentSlug   string
 	studentCohort string
+	singleIndex   int
 }
 
 func (m Model) currentSelection() selection {
@@ -227,6 +230,15 @@ func (m Model) currentSelection() selection {
 				sel.testName = event.TestName
 				sel.studentCohort = event.Cohort
 				sel.cohortName = event.Cohort
+			}
+		}
+	case ModeSingleGrades:
+		if cohort := m.selectedSingleGradeCohort(); cohort != nil {
+			sel.cohortClass = cohort.Class
+			sel.cohortName = cohort.Name
+			if entry, ok := m.selectedSingleGradeEntry(); ok {
+				sel.studentSlug = entry.StudentKey
+				sel.singleIndex = entry.Index
 			}
 		}
 	}
@@ -297,6 +309,17 @@ func (m *Model) restoreSelection(sel selection) {
 		m.clampCursors()
 		if attemptIndex := m.attemptIndex(sel.studentSlug, sel.studentCohort); attemptIndex >= 0 {
 			m.rightCursor = attemptIndex
+		}
+		return
+	}
+	if sel.mode == ModeSingleGrades {
+		m.mode = ModeSingleGrades
+		if index := m.singleGradeIndex(sel.cohortClass, sel.cohortName); index >= 0 {
+			m.leftCursor = index
+		}
+		m.clampCursors()
+		if index := m.singleGradeEntryPosition(sel.studentSlug, sel.singleIndex); index >= 0 {
+			m.rightCursor = index
 		}
 		return
 	}
@@ -433,6 +456,8 @@ func (m Model) leftCount() int {
 	switch m.mode {
 	case ModeTests:
 		return len(m.state.Tests)
+	case ModeSingleGrades:
+		return len(m.singleGradeOrder())
 	default:
 		return len(m.state.Cohorts)
 	}
@@ -442,6 +467,8 @@ func (m Model) rightCount() int {
 	switch m.mode {
 	case ModeTests:
 		return len(m.attemptOrder())
+	case ModeSingleGrades:
+		return len(m.singleGradeEntries())
 	default:
 		return len(m.studentOrder())
 	}

@@ -89,6 +89,7 @@ func (m Model) headerView() string {
 	corrections := "1 corrections"
 	tests := "2 tests"
 	grades := "3 grades"
+	singles := "4 singles"
 	if m.mode == ModeCorrections {
 		corrections = ui.ChipAccent("1 corrections")
 	} else {
@@ -104,6 +105,11 @@ func (m Model) headerView() string {
 	} else {
 		grades = ui.DimStyle.Render("3 grades")
 	}
+	if m.mode == ModeSingleGrades {
+		singles = ui.ChipAccent("4 singles")
+	} else {
+		singles = ui.DimStyle.Render("4 singles")
+	}
 
 	focus := "left"
 	if m.focus == FocusRight {
@@ -113,7 +119,7 @@ func (m Model) headerView() string {
 	if m.mode == ModeGrades {
 		focusChip = ui.ChipDim("class: " + m.gradeClassName())
 	}
-	line2 := ui.Spread(corrections+"   "+tests+"   "+grades, focusChip, m.width)
+	line2 := ui.Spread(corrections+"   "+tests+"   "+grades+"   "+singles, focusChip, m.width)
 
 	return lipgloss.JoinVertical(lipgloss.Left, line1, line2)
 }
@@ -152,6 +158,11 @@ func (m Model) hintLine() string {
 	switch m.mode {
 	case ModeGrades:
 		return "[ ] class · H/L month · h/l grade · j/k student · ⏎ json/pdf · 5 grade · a/A annotation · x stats · o override · gt/gc tabs · gx months"
+	case ModeSingleGrades:
+		if m.focus == FocusLeft {
+			return "↑↓ · ⇥ focus · ⏎/e manifest · E editor · n new file · / find · , sort · gs shell · gx files · ? help · q quit"
+		}
+		return "↑↓ · ⇥ focus · ⏎/e grade · E editor · n new grade · / find · , sort · gs shell · gx files · ? help · q quit"
 	case ModeTests:
 		if m.focus == FocusLeft {
 			return "↑↓ · ⇥ focus · / find · , sort · ⏎ watch test · c compile · e manifest · E editor · gs shell · gx files · ? help · q quit"
@@ -167,8 +178,11 @@ func (m Model) hintLine() string {
 
 func (m Model) renderLeftPane(width, height int) string {
 	title := "Corrections"
-	if m.mode == ModeTests {
+	switch m.mode {
+	case ModeTests:
 		title = "Tests"
+	case ModeSingleGrades:
+		title = "Single grades"
 	}
 	title = fmt.Sprintf("%s (%d)", title, m.leftCount())
 
@@ -183,6 +197,12 @@ func (m Model) renderRightPane(width, height int) string {
 		title = "Students"
 		if test := m.selectedTest(); test != nil {
 			title = "Students · " + test.Name
+		}
+	}
+	if m.mode == ModeSingleGrades {
+		title = "Grades"
+		if cohort := m.selectedSingleGradeCohort(); cohort != nil {
+			title = "Grades · " + cohort.Name
 		}
 	}
 	if m.mode == ModeCorrections {
@@ -224,6 +244,8 @@ func (m Model) leftItems() []viewItem {
 	switch m.mode {
 	case ModeTests:
 		return m.testItems()
+	case ModeSingleGrades:
+		return m.singleGradeItems()
 	default:
 		return m.cohortItems()
 	}
@@ -388,10 +410,14 @@ func (m Model) testItem(test materiale.Test, selected bool) viewItem {
 }
 
 func (m Model) rightItems() []viewItem {
-	if m.mode == ModeTests {
+	switch m.mode {
+	case ModeTests:
 		return m.attemptItems()
+	case ModeSingleGrades:
+		return m.singleGradeEntryItems()
+	default:
+		return m.studentItems()
 	}
-	return m.studentItems()
 }
 
 func (m Model) studentItems() []viewItem {
@@ -436,6 +462,108 @@ func (m Model) studentItems() []viewItem {
 	}
 
 	return items
+}
+
+func (m Model) singleGradeItems() []viewItem {
+	order := m.singleGradeOrder()
+	items := make([]viewItem, 0, len(order))
+	for position, index := range order {
+		items = append(items, m.additionalCohortItem(m.state.Cohorts[index], position == m.leftCursor))
+	}
+	if len(items) == 0 {
+		items = append(items, viewItem{lines: []string{ui.DimStyle.Render("No single-grade files")}})
+	}
+	return items
+}
+
+func (m Model) singleGradeEntryItems() []viewItem {
+	cohort := m.selectedSingleGradeCohort()
+	if cohort == nil {
+		return []viewItem{{lines: []string{ui.DimStyle.Render("Select a single-grade file")}}}
+	}
+	entries := m.singleGradeEntries()
+	if len(entries) == 0 {
+		return []viewItem{{lines: []string{ui.DimStyle.Render("No grades in this file")}}}
+	}
+
+	items := make([]viewItem, 0, len(entries)*2)
+	lastStudent := ""
+	for position, entry := range entries {
+		if entry.StudentName != lastStudent {
+			lastStudent = entry.StudentName
+			items = append(items, viewItem{
+				lines: []string{ui.Section.Render(entry.StudentName)},
+			})
+		}
+		items = append(items, m.singleGradeEntryItem(entry, position == m.rightCursor))
+	}
+	return items
+}
+
+func (m Model) singleGradeEntryItem(entry singleGradeEntry, selected bool) viewItem {
+	markerText := marker(selected)
+	line1 := markerText + "  " + nameStyle(entry.StudentName, selected, false) +
+		" " + ui.ChipDim("#"+meNumberText(float64(entry.Index+1)))
+
+	status := "counted"
+	if !entry.CountInStats {
+		status = "not counted"
+	}
+	pdf := "no pdf"
+	if entry.Linkable {
+		pdf = "pdf"
+	}
+	details := dash(entry.Date) + " · " + status + " · " + pdf
+	line2 := markerText + "  " + gradeTagLine(entry.Grade, nil, nil, details)
+	return viewItem{lines: []string{line1, line2}, selectable: true}
+}
+
+func (m Model) singleGradeDetail() []string {
+	cohort := m.selectedSingleGradeCohort()
+	if cohort == nil {
+		return []string{ui.DimStyle.Render("Select a single-grade file")}
+	}
+	title := cohort.Name
+	if cohort.Title != nil && *cohort.Title != "" {
+		title = *cohort.Title
+	}
+	if entry, ok := m.selectedSingleGradeEntry(); ok {
+		lines := []string{
+			ui.AppTitle.Render(entry.StudentName) + " " +
+				ui.DimStyle.Render(entry.Class+"/"+entry.Cohort),
+			ui.Text.Render("GRADE " + gradeLabel(entry.Grade, nil, nil)),
+			ui.DimStyle.Render("date " + dash(entry.Date) + " · entry #" + meNumberText(float64(entry.Index+1))),
+		}
+		if !entry.CountInStats {
+			lines = append(lines, ui.DimStyle.Render("not counted in stats"))
+		}
+		if entry.Annotation != "" {
+			lines = append(lines, "", ui.Section.Render("ANNOTATION"))
+			for _, line := range ui.Wrap(entry.Annotation, 70) {
+				lines = append(lines, ui.Text.Render(line))
+			}
+		}
+		return lines
+	}
+
+	lines := []string{
+		ui.AppTitle.Render(title) + " " + ui.DimStyle.Render(cohort.Class+"/"+cohort.Name),
+		ui.DimStyle.Render("date " + dash(manifestDate(cohort.Manifest))),
+		ui.DimStyle.Render("grades " + meNumberText(float64(len(cohort.Students)))),
+	}
+	if cohort.Manifest != nil {
+		publish := "off"
+		if cohort.Manifest.Publish {
+			publish = "on"
+		}
+		count := "off"
+		if cohort.Manifest.CountInStats {
+			count = "on"
+		}
+		lines = append(lines, ui.DimStyle.Render("publish "+publish+" · count-in-stats "+count))
+	}
+	lines = append(lines, ui.DimStyle.Render(cohort.ManifestPath))
+	return lines
 }
 
 func (m Model) studentItem(student materiale.Student, selected bool) viewItem {
@@ -570,10 +698,14 @@ func (m Model) attemptItem(attempt materiale.Attempt, selected bool) viewItem {
 }
 
 func (m Model) detailLines() []string {
-	if m.mode == ModeTests {
+	switch m.mode {
+	case ModeTests:
 		return m.attemptDetail()
+	case ModeSingleGrades:
+		return m.singleGradeDetail()
+	default:
+		return m.studentDetail()
 	}
-	return m.studentDetail()
 }
 
 func (m Model) studentDetail() []string {
