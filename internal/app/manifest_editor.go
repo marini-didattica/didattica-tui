@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -260,6 +261,52 @@ func (m Model) editCurrentManifestExternal() (tea.Model, tea.Cmd) {
 		return m.editManifest()
 	}
 	return m.editCorrection()
+}
+
+// openExerciseFile implements `ge`: it opens the Typst source of the selected
+// exercise in the configured external editor. Exercise paths in the manifest
+// are relative to the descriptor that contains them.
+func (m Model) openExerciseFile() (tea.Model, tea.Cmd) {
+	editor := m.manifest
+	if editor == nil {
+		return m, nil
+	}
+	rows := editor.rows()
+	if editor.Row < 0 || editor.Row >= len(rows) {
+		return m, nil
+	}
+	row := rows[editor.Row]
+	if row.Kind != meRowExercise {
+		editor.setStatus("ge: select an exercise row", true)
+		return m, nil
+	}
+	exercise := editor.exerciseMap(row.Cat, row.Ex)
+	if exercise == nil {
+		editor.setStatus("exercise not found", true)
+		return m, nil
+	}
+	file := meFormatValue(meText, exercise["file"])
+	if file == "" || file == "—" {
+		editor.setStatus("this exercise has no file", true)
+		return m, nil
+	}
+	path := file
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(filepath.Dir(editor.Path), file)
+	}
+	if _, err := os.Stat(path); err != nil {
+		editor.setStatus("exercise file: "+err.Error(), true)
+		return m, nil
+	}
+	if m.runner == nil {
+		editor.setStatus("no editor available", true)
+		return m, nil
+	}
+	editor.setStatus("editing "+file+"…", false)
+	cmd := m.runner.EditorCommand(path)
+	return m, tea.ExecProcess(cmd, func(err error) tea.Msg {
+		return editorDoneMsg{err: err}
+	})
 }
 
 // --- field construction ----------------------------------------------------
@@ -1340,11 +1387,28 @@ func (e *ManifestEditor) tableEditText(row meRow, name, set string) string {
 }
 
 func (e *ManifestEditor) startEdit() {
+	e.startEditMode(false)
+}
+
+// startSubstitute is `i` with an empty prompt: typing replaces the whole value
+// instead of appending to it. Cancelling with esc leaves the original value
+// untouched.
+func (e *ManifestEditor) startSubstitute() {
+	e.startEditMode(true)
+}
+
+func (e *ManifestEditor) startEditMode(empty bool) {
 	rows := e.rows()
 	if e.Row < 0 || e.Row >= len(rows) {
 		return
 	}
 	row := rows[e.Row]
+	value := func(text string) string {
+		if empty {
+			return ""
+		}
+		return text
+	}
 
 	if row.Kind == meRowField {
 		field := e.Fields[row.Field]
@@ -1357,7 +1421,7 @@ func (e *ManifestEditor) startEdit() {
 			return
 		}
 		e.Editing = true
-		e.EditValue = e.fieldEditText(field)
+		e.EditValue = value(e.fieldEditText(field))
 		e.EditTarget = meTarget{Field: row.Field, Cat: -1, Ex: -1}
 		e.EditFromPopup = false
 		return
@@ -1374,14 +1438,14 @@ func (e *ManifestEditor) startEdit() {
 	}
 	if name == "sets" {
 		e.Editing = true
-		e.EditValue = e.tableEditText(row, name, "")
+		e.EditValue = value(e.tableEditText(row, name, ""))
 		e.EditTarget = meTarget{Field: -1, Cat: row.Cat, Ex: row.Ex, Name: name}
 		e.EditFromPopup = false
 		return
 	}
 	if name == "id" {
 		e.Editing = true
-		e.EditValue = e.tableEditText(row, name, "")
+		e.EditValue = value(e.tableEditText(row, name, ""))
 		e.EditTarget = meTarget{Field: -1, Cat: row.Cat, Ex: row.Ex, Name: name}
 		e.EditFromPopup = false
 		return
@@ -1391,14 +1455,14 @@ func (e *ManifestEditor) startEdit() {
 	perSet := name == "points" || name == "title" || name == "difficulty" || name == "tag"
 	if perSet && name != "points" {
 		e.Editing = true
-		e.EditValue = e.tableEditText(row, name, "")
+		e.EditValue = value(e.tableEditText(row, name, ""))
 		e.EditTarget = meTarget{Field: -1, Cat: row.Cat, Ex: row.Ex, Name: name}
 		e.EditFromPopup = false
 		return
 	}
 
 	e.Editing = true
-	e.EditValue = e.tableEditText(row, name, set)
+	e.EditValue = value(e.tableEditText(row, name, set))
 	e.EditTarget = meTarget{Field: -1, Cat: row.Cat, Ex: row.Ex, Name: name, Set: set}
 	e.EditFromPopup = false
 }
@@ -2082,6 +2146,8 @@ func (m Model) handleManifestKey(key string) (tea.Model, tea.Cmd) {
 			editor.ShowOptional = !editor.ShowOptional
 			editor.clamp()
 			return m, nil
+		case "e":
+			return m.openExerciseFile()
 		default:
 			editor.clamp()
 			return m, nil
@@ -2121,6 +2187,8 @@ func (m Model) handleManifestKey(key string) (tea.Model, tea.Cmd) {
 		editor.moveRow(5)
 	case "i", "enter":
 		editor.startEdit()
+	case "s":
+		editor.startSubstitute()
 	case "o":
 		editor.startPerSet()
 	case "a":
@@ -2168,7 +2236,7 @@ func (m Model) handleManifestKey(key string) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 	case "?":
-		editor.setStatus("i edit · o per-set · a columns · gg/G top/bottom · 0/$ first/last column · E external editor · esc close", false)
+		editor.setStatus("i edit · s substitute · o per-set · ge exercise · a columns · gg/G top/bottom · 0/$ first/last column · E external editor · esc close", false)
 	case "ctrl+s":
 		if err := editor.write(); err != nil {
 			editor.setStatus("write manifest: "+err.Error(), true)
@@ -2311,7 +2379,7 @@ func (e *ManifestEditor) renderLines(width int) ([]string, int) {
 
 	lines := []string{}
 	selected := 0
-	hint := "j/k rows · h/l cells · 0/$ ends · gg/G top/bottom · tab set · i edit · o per-set · a columns · t test · E editor · esc close"
+	hint := "j/k rows · h/l cells · 0/$ ends · gg/G top/bottom · tab set · i edit · s substitute · o per-set · ge exercise · a columns · t test · E editor · esc close"
 	lines = append(lines, ui.DimStyle.Render(ui.Truncate(hint, width)))
 	lines = append(lines, "")
 

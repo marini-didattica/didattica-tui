@@ -9,6 +9,7 @@ import (
 
 	"didattica-tui/internal/config"
 	"didattica-tui/internal/materiale"
+	"didattica-tui/internal/runner"
 )
 
 func testExamObject() map[string]any {
@@ -497,6 +498,89 @@ func meContainsInt(values []int, target int) bool {
 		}
 	}
 	return false
+}
+
+func TestManifestEditorSubstituteStartsEmptyAndEscKeepsValue(t *testing.T) {
+	data := testExamObject()
+	editor := newTestManifestEditor(t, data)
+	m := New(config.Default(), "/tmp/materiale", nil)
+	m.manifest = editor
+	m.width = 120
+	m.height = 45
+
+	// Row 0 is the metadata title, a per-set text field.
+	editor.Row = 0
+	editor.Cell = 1
+	editor.clamp()
+	original := editor.fieldEditText(editor.Fields[0])
+	if original == "" {
+		t.Fatal("expected a non-empty original title")
+	}
+
+	m = press(m, "s")
+	if !editor.Editing {
+		t.Fatal("s should start editing")
+	}
+	if editor.EditValue != "" {
+		t.Fatalf("substitute prompt = %q, want empty", editor.EditValue)
+	}
+
+	m = press(m, "esc")
+	if editor.Editing {
+		t.Fatal("esc should stop editing")
+	}
+	if got := editor.fieldEditText(editor.Fields[0]); got != original {
+		t.Fatalf("value after esc = %q, want the original %q", got, original)
+	}
+
+	// i still pre-fills the current value.
+	m = press(m, "i")
+	if editor.EditValue != original {
+		t.Fatalf("edit prompt = %q, want %q", editor.EditValue, original)
+	}
+}
+
+func TestManifestEditorGoToExerciseOpensFile(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "parts"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	exercisePath := filepath.Join(dir, "parts", "E1.typ")
+	if err := os.WriteFile(exercisePath, []byte("#ex 1"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	editor := newTestManifestEditor(t, testExamObject())
+	editor.Path = filepath.Join(dir, "exam.json")
+	m := New(config.Default(), dir, runner.New(config.Default(), dir))
+	m.manifest = editor
+	m.width = 120
+	m.height = 45
+
+	exerciseRow := -1
+	for index, row := range editor.rows() {
+		if row.Kind == meRowExercise {
+			exerciseRow = index
+			break
+		}
+	}
+	if exerciseRow < 0 {
+		t.Fatal("exercise row not found")
+	}
+	editor.Row = exerciseRow
+	editor.clamp()
+
+	m = press(m, "g", "e")
+	if !strings.Contains(m.manifest.Status, "editing") {
+		t.Fatalf("ge status = %q", m.manifest.Status)
+	}
+
+	editor.Row = 0
+	editor.clamp()
+	m = press(m, "g", "e")
+	if !strings.Contains(m.manifest.Status, "select an exercise") {
+		t.Fatalf("ge on a non-exercise row status = %q", m.manifest.Status)
+	}
 }
 
 func TestManifestEditorOptionalColumnsToggle(t *testing.T) {

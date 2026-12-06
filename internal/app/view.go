@@ -144,7 +144,7 @@ func (m Model) footerView() string {
 
 func (m Model) hintLine() string {
 	if m.manifest != nil {
-		return "manifest · hjkl move · 0/$ ends · gg/G top/bottom · tab set · i edit · o per-set · a columns · E editor · esc close"
+		return "manifest · hjkl move · 0/$ ends · gg/G top/bottom · tab set · i edit · s substitute · o per-set · ge exercise · a columns · E editor · esc close"
 	}
 	if m.pendingG {
 		return "g…  s shell · x files · t tests · g top · esc cancel"
