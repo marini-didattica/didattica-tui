@@ -597,9 +597,13 @@ func TestGradeIndividualActions(t *testing.T) {
 
 	next, cmd := m.Update(key("enter"))
 	m = next.(Model)
-	if cmd == nil {
-		t.Fatalf("enter should open the additional grades JSON, status = %q", m.status)
+	if cmd != nil {
+		t.Fatal("enter should open the in-TUI editor, not an external editor")
 	}
+	if m.manifest == nil || m.manifest.Kind != manifestSingleGrade {
+		t.Fatalf("enter should open the single-grade editor, status = %q", m.status)
+	}
+	m = update(m, key("esc"))
 
 	next, _ = m.Update(key("5"))
 	m = next.(Model)

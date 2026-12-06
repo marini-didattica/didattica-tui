@@ -177,6 +177,28 @@ func (m Model) openSingleGradeEditor(entry singleGradeEntry) (tea.Model, tea.Cmd
 	return m.openSingleGradeObject(entry.Path, label, entry.StudentKey, entry.Index, object)
 }
 
+// openSingleGradeForStudent opens the single-grade editor on one additional
+// student entry, identified by its snapshot record.
+func (m Model) openSingleGradeForStudent(student *materiale.Student) (tea.Model, tea.Cmd) {
+	if student == nil || student.CorrectionPath == nil {
+		m.setStatus("this student has no grade file", true)
+		return m, nil
+	}
+	index := 0
+	if student.EntryIndex != nil {
+		index = *student.EntryIndex
+	}
+	entry := singleGradeEntry{
+		Class:       student.Class,
+		Cohort:      student.Cohort,
+		Path:        *student.CorrectionPath,
+		StudentKey:  student.Slug,
+		StudentName: student.DisplayName,
+		Index:       index,
+	}
+	return m.openSingleGradeEditor(entry)
+}
+
 func (m Model) openSelectedSingleGradeEditor() (tea.Model, tea.Cmd) {
 	entry, ok := m.selectedSingleGradeEntry()
 	if !ok {

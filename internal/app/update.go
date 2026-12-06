@@ -967,6 +967,10 @@ func (m Model) openCorrection() (tea.Model, tea.Cmd) {
 			m.setStatus("no student selected", false)
 			return m, nil
 		}
+		if student.Kind == "additional" {
+			// A single vote opens its own editor instead of compiling a PDF.
+			return m.openSingleGradeForStudent(student)
+		}
 		if !student.HasCorrection || student.CorrectionPath == nil || student.CorrectionSource == nil {
 			m.setStatus("this student has no correction", false)
 			return m, nil

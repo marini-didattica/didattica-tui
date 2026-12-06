@@ -403,8 +403,9 @@ func (m Model) openGradeItem() (tea.Model, tea.Cmd) {
 		m.setStatus("no grade selected", false)
 		return m, nil
 	}
-	if path, _, _, additional := m.additionalGradeContext(event); additional {
-		return m.editPath(path, "additional grades")
+	if _, _, _, additional := m.additionalGradeContext(event); additional {
+		// A single vote has no PDF to compile: open its TUI editor directly.
+		return m.editGradeCorrectionTUI()
 	}
 	return m.openGradeCorrectionFile()
 }

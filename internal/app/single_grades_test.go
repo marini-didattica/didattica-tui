@@ -108,7 +108,24 @@ func TestSingleGradesCalendarEOpensSingleGradeEditor(t *testing.T) {
 	}
 }
 
-func TestGradesCalendarMarksUnpublishedVotes(t *testing.T) {
+func TestCorrectionsRightEnterOpensSingleGradeEditor(t *testing.T) {
+	m := singleGradeTestModel(t)
+	m.mode = ModeCorrections
+	m.leftCursor = m.cohortIndex("2c", "voto-intervento")
+	m.clampCursors()
+	m.focus = FocusRight
+	m.rightCursor = 1
+
+	m = update(m, key("enter"))
+	if m.manifest == nil || m.manifest.Kind != manifestSingleGrade {
+		t.Fatalf("enter should open the single-grade editor, status = %q", m.status)
+	}
+	if m.manifest.StudentKey != "mezzena-nicolò" || m.manifest.EntryIndex != 1 {
+		t.Fatalf("target = %q #%d", m.manifest.StudentKey, m.manifest.EntryIndex)
+	}
+}
+
+func TestSingleGradesCalendarMarksUnpublishedVotes(t *testing.T) {
 	m := singleGradeTestModel(t)
 	m.mode = ModeGrades
 	m.clampGradeCursors()
