@@ -143,6 +143,9 @@ type ManifestEditor struct {
 
 	Status    string
 	StatusErr bool
+
+	// Summary holds extra read-only lines (score summary) appended by the view.
+	Summary []string
 }
 
 // --- opening ---------------------------------------------------------------
@@ -2715,6 +2718,83 @@ func (m Model) closeManifestEditor() (tea.Model, tea.Cmd) {
 
 // --- rendering -------------------------------------------------------------
 
+// correctionSummaryLines is the score summary shown at the bottom of the
+// correction editor. It mirrors the calendar symbols: ↑/↓ for a grade moved by
+// the manifest bounds and ◆ for a manual grade override.
+func (m Model) correctionSummaryLines(editor *ManifestEditor) []string {
+	student := m.studentByCorrectionPath(editor.Path)
+	if student == nil {
+		return nil
+	}
+
+	points := "—"
+	if student.Total != nil && student.MaxPoints != nil {
+		points = formatPoints(student.Total) + " / " + formatPoints(student.MaxPoints)
+	} else if student.Total != nil {
+		points = formatPoints(student.Total)
+	}
+
+	converted := "—"
+	if student.GradeConverted != nil {
+		converted = formatGrade(student.GradeConverted)
+	}
+
+	final := "—"
+	if student.Grade != nil {
+		final = formatGrade(student.Grade)
+	}
+	if student.Lode != nil && *student.Lode {
+		final += "L"
+	}
+
+	symbols := ""
+	descriptions := make([]string, 0, 2)
+	switch pointerString(student.GradeAdjusted) {
+	case "raised":
+		symbols += "↑"
+		descriptions = append(descriptions, "grade ↑ raised to the minimum allowed by the manifest")
+	case "lowered":
+		symbols += "↓"
+		descriptions = append(descriptions, "grade ↓ lowered to the maximum allowed by the manifest")
+	}
+	if student.GradeOverride {
+		symbols += "◆"
+		note := "grade ◆ final grade set manually"
+		if student.GradeOverrideReason != nil && *student.GradeOverrideReason != "" {
+			note += ": " + *student.GradeOverrideReason
+		}
+		descriptions = append(descriptions, note)
+	}
+
+	lines := []string{
+		"",
+		ui.Section.Render("SCORE SUMMARY"),
+		ui.Text.Render("points     " + points),
+		ui.Text.Render("converted  " + converted),
+		ui.Text.Render("final      " + final + symbols),
+	}
+	for _, description := range descriptions {
+		lines = append(lines, ui.DimStyle.Render("  "+description))
+	}
+	return lines
+}
+
+func (m Model) studentByCorrectionPath(path string) *materiale.Student {
+	if path == "" {
+		return nil
+	}
+	for cohortIndex := range m.state.Cohorts {
+		cohort := &m.state.Cohorts[cohortIndex]
+		for studentIndex := range cohort.Students {
+			student := &cohort.Students[studentIndex]
+			if pointerString(student.CorrectionPath) == path {
+				return student
+			}
+		}
+	}
+	return nil
+}
+
 func (m Model) renderManifestEditorView(width, height int) string {
 	editor := m.manifest
 	if editor == nil {
@@ -2727,6 +2807,9 @@ func (m Model) renderManifestEditorView(width, height int) string {
 	boxHeight := height
 	if boxHeight < 8 {
 		boxHeight = height
+	}
+	if editor.Kind == manifestCorrectionStudent {
+		editor.Summary = m.correctionSummaryLines(editor)
 	}
 	lines, selected := editor.renderLines(boxWidth - 4)
 	capacity := boxHeight - 3
@@ -2813,6 +2896,7 @@ func (e *ManifestEditor) renderLines(width int) ([]string, int) {
 		}
 	}
 
+	lines = append(lines, e.Summary...)
 	lines = append(lines, "")
 	if e.Status != "" {
 		style := ui.Success

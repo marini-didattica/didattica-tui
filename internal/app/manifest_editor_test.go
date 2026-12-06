@@ -703,6 +703,59 @@ func TestCorrectionEditorTextCursorMovesWithArrows(t *testing.T) {
 	}
 }
 
+func TestCorrectionEditorShowsScoreSummary(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "correzione.json")
+	state := materiale.State{
+		Version: 1,
+		Cohorts: []materiale.Cohort{{
+			Class: "2c",
+			Name:  "prova-1",
+			Students: []materiale.Student{{
+				Slug:                "mezzena-nicolò",
+				DisplayName:         "Mezzena Nicolò",
+				Class:               "2c",
+				Cohort:              "prova-1",
+				HasCorrection:       true,
+				CorrectionPath:      strptr(path),
+				Total:               f64ptr(45),
+				MaxPoints:           f64ptr(110),
+				GradeConverted:      f64ptr(7.5),
+				Grade:               f64ptr(8.5),
+				GradeAdjusted:       strptr("raised"),
+				GradeOverride:       true,
+				GradeOverrideReason: strptr("orale"),
+			}},
+		}},
+	}
+	editor := &ManifestEditor{
+		Path: path,
+		Kind: manifestCorrectionStudent,
+		Data: map[string]any{
+			"set":       "default",
+			"exercises": map[string]any{"E1": map[string]any{"score": float64(4)}},
+		},
+	}
+	editor.Fields = meBuildFields(editor)
+	editor.clamp()
+
+	m := New(config.Default(), "/tmp/materiale", nil)
+	m.state = state
+	m.loaded = true
+	m.width = 120
+	m.height = 45
+	m.manifest = editor
+
+	out := m.View()
+	for _, expected := range []string{
+		"SCORE SUMMARY", "points     45 / 110", "converted  7.5",
+		"final      8.5↑◆", "raised to the minimum", "orale",
+	} {
+		if !strings.Contains(out, expected) {
+			t.Fatalf("summary missing %q\n%s", expected, out)
+		}
+	}
+}
+
 func TestManifestEditorSectionSnapping(t *testing.T) {
 	data := map[string]any{
 		"set": "default",
