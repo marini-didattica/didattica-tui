@@ -2359,6 +2359,9 @@ func (m Model) handleManifestKey(key string) (tea.Model, tea.Cmd) {
 	if editor == nil {
 		return m, nil
 	}
+	if m.finder != nil && m.finder.Manifest {
+		return m.handleFinderKey(key)
+	}
 	if key == "ctrl+c" {
 		return m, tea.Quit
 	}
@@ -2424,6 +2427,9 @@ func (m Model) handleManifestKey(key string) (tea.Model, tea.Cmd) {
 		editor.moveSection(1)
 	case "i", "enter":
 		editor.startEdit()
+	case "/":
+		m.openManifestFinder()
+		return m, nil
 	case "1", "2", "3", "4":
 		// Switch the pane underneath while the overlay stays open. These
 		// cases sit after the Editing/SetPopup checks, so digits still type
@@ -2944,7 +2950,7 @@ func (e *ManifestEditor) renderLines(width int) ([]string, int) {
 
 	lines := []string{}
 	selected := 0
-	hint := "j/k rows · ctrl+j/k sections · h/l cells · 0/$ ends · gg/G ends · tab set · i edit · s substitute · o per-set · ge exercise · a fields · E editor · esc close"
+	hint := "j/k rows · ctrl+j/k sections · h/l cells · 0/$ ends · gg/G ends · / find · i edit · s substitute · o per-set · ge exercise · a fields · E editor · esc close"
 	lines = append(lines, ui.DimStyle.Render(ui.Truncate(hint, width)))
 	lines = append(lines, "")
 

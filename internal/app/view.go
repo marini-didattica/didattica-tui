@@ -67,6 +67,10 @@ func (m Model) View() string {
 
 	if m.manifest != nil {
 		body = m.renderManifestEditorView(m.width, bodyHeight)
+		// Modals opened on top of the editor (the row finder) render over it.
+		if m.overlay != nil || m.picker != nil || m.finder != nil || m.input != nil {
+			body = m.renderModal(m.width, bodyHeight)
+		}
 	} else if m.overlay != nil || m.picker != nil || m.finder != nil || m.input != nil {
 		body = m.renderModal(m.width, bodyHeight)
 	}
@@ -150,7 +154,7 @@ func (m Model) footerView() string {
 
 func (m Model) hintLine() string {
 	if m.manifest != nil {
-		return "manifest · hjkl move · ctrl/alt+j/k sections · i edit · s substitute · o per-set · ge exercise · a fields · e external field · E editor · esc close"
+		return "manifest · hjkl move · ctrl/alt+j/k sections · / find · i edit · s substitute · o per-set · ge exercise · a fields · e external field · E editor · esc close"
 	}
 	if m.pendingG {
 		return "g…  s shell · x files · t tests · g top · esc cancel"

@@ -69,6 +69,7 @@ func (m Model) helpOverlay() *Overlay {
 			{"gg / G", "first / last row"},
 			{"K / J", "move 5 rows up / down"},
 			{"tab / shift+tab", "cycle the active set (header values and point columns)"},
+			{"/", "fuzzy find the rows of this editor (fields, sections, exercises)"},
 			{"i / enter", "edit the selected value (shared value for per-set properties)"},
 			{"s", "substitute the selected value (starts empty; esc keeps the original)"},
 			{"o", "edit individual values per set"},

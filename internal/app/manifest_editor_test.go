@@ -1015,6 +1015,67 @@ func TestMultilineEditCtrlJKMovesLines(t *testing.T) {
 	}
 }
 
+func TestManifestFinderJumpsToRows(t *testing.T) {
+	data := map[string]any{
+		"set": "default",
+		"exercises": map[string]any{
+			"E1": map[string]any{"score": float64(1)},
+			"E2": map[string]any{"score": float64(2)},
+		},
+	}
+	editor := &ManifestEditor{Kind: manifestCorrectionStudent, Data: data}
+	editor.Fields = meBuildFields(editor)
+	editor.clamp()
+	m := New(config.Default(), "/tmp/materiale", nil)
+	m.state = sampleState()
+	m.loaded = true
+	m.width = 120
+	m.height = 45
+	m.manifest = editor
+
+	m = press(m, "/")
+	if m.finder == nil || !m.finder.Manifest {
+		t.Fatal("/ should open the manifest row finder")
+	}
+	out := m.View()
+	if !strings.Contains(out, "Find ·") {
+		t.Fatalf("the finder overlay is not rendered over the editor\n%s", out)
+	}
+
+	m = press(m, "E", "2")
+	m = update(m, key("enter"))
+	if m.finder != nil {
+		t.Fatal("enter should close the finder after the jump")
+	}
+	rows := editor.rows()
+	if editor.Row < 0 || editor.Row >= len(rows) || rows[editor.Row].Kind != meRowField {
+		t.Fatalf("jump landed outside the field rows: %d", editor.Row)
+	}
+	if got := editor.Fields[rows[editor.Row].Field].Group; got != "EXERCISE E2" {
+		t.Fatalf("jump landed in %q, want EXERCISE E2", got)
+	}
+}
+
+func TestManifestFinderDoesNotStealTyping(t *testing.T) {
+	editor := newTestCorrectionEditor(t, "nota")
+	m := New(config.Default(), "/tmp/materiale", nil)
+	m.manifest = editor
+	m.width = 120
+	m.height = 45
+
+	editor.Row = correctionFieldRow(t, editor, "comment")
+	editor.Cell = 1
+	editor.clamp()
+	m = press(m, "i")
+	m = press(m, "/")
+	if !editor.Editing {
+		t.Fatal("the edit should still be open")
+	}
+	if !strings.HasSuffix(editor.EditValue, "/") {
+		t.Fatalf("slash was not typed into the value: %q", editor.EditValue)
+	}
+}
+
 func TestManifestEditorSectionSnapping(t *testing.T) {
 	data := map[string]any{
 		"set": "default",

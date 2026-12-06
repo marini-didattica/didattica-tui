@@ -8,12 +8,14 @@ import (
 	"didattica-tui/internal/ui"
 )
 
-// Finder is the fuzzy search state for one pane.
+// Finder is the fuzzy search state for one pane. When Manifest is set the
+// search targets the rows of the open manifest editor instead of a list.
 type Finder struct {
-	Target  Focus
-	Query   string
-	Matches []int
-	Cursor  int
+	Target   Focus
+	Query    string
+	Matches  []int
+	Cursor   int
+	Manifest bool
 }
 
 type finderEntry struct {
@@ -129,6 +131,48 @@ func (m Model) finderEntries(target Focus) []finderEntry {
 	return entries
 }
 
+// manifestFinderEntries lists the rows of the open manifest editor: every
+// property (with its group and current value), every section banner, every
+// exercise and the total row.
+func (m Model) manifestFinderEntries() []finderEntry {
+	editor := m.manifest
+	if editor == nil {
+		return nil
+	}
+	rows := editor.rows()
+	entries := make([]finderEntry, 0, len(rows))
+	for index, row := range rows {
+		var label, search string
+		switch row.Kind {
+		case meRowField:
+			field := editor.Fields[row.Field]
+			label = field.Group + " · " + field.Label
+			search = label
+			if value, _ := editor.fieldDisplay(field); value != "" && value != "—" {
+				search += " " + value
+			}
+		case meRowCategory:
+			id, _ := editor.cellDisplay(row, 0)
+			tag, _ := editor.cellDisplay(row, 1)
+			title, _ := editor.cellDisplay(row, 2)
+			label = strings.TrimSpace(id + " · " + tag + " — " + title)
+			search = label
+		case meRowExercise:
+			id, _ := editor.cellDisplay(row, 0)
+			title, _ := editor.cellDisplay(row, 1)
+			label = strings.TrimSpace(id + " · " + title)
+			search = label
+		case meRowTotal:
+			label = "TOTAL"
+			search = label
+		default:
+			continue
+		}
+		entries = append(entries, finderEntry{position: index, label: label, search: search})
+	}
+	return entries
+}
+
 func (m *Model) openFinder() {
 	cursor := m.rightCursor
 	target := m.focus
@@ -142,11 +186,32 @@ func (m *Model) openFinder() {
 	m.refreshFinder(true)
 }
 
+// openManifestFinder starts a fuzzy search over the rows of the open editor.
+func (m *Model) openManifestFinder() {
+	if m.manifest == nil {
+		return
+	}
+	m.finder = &Finder{Manifest: true, Cursor: m.manifest.Row}
+	m.refreshFinder(true)
+}
+
+// finderEntryList returns the entries of the active finder, whichever scope
+// it targets (a pane list or the rows of the open manifest editor).
+func (m Model) finderEntryList() []finderEntry {
+	if m.finder == nil {
+		return nil
+	}
+	if m.finder.Manifest {
+		return m.manifestFinderEntries()
+	}
+	return m.finderEntries(m.finder.Target)
+}
+
 func (m *Model) refreshFinder(keepCursor bool) {
 	if m.finder == nil {
 		return
 	}
-	entries := m.finderEntries(m.finder.Target)
+	entries := m.finderEntryList()
 	query := strings.TrimSpace(m.finder.Query)
 
 	if query == "" {
@@ -202,7 +267,7 @@ func (m *Model) clampFinderCursor() {
 }
 
 func (m Model) finderLabel(target Focus, position int) string {
-	for _, entry := range m.finderEntries(target) {
+	for _, entry := range m.finderEntryList() {
 		if entry.position == position {
 			return entry.label
 		}
@@ -272,10 +337,14 @@ func (m Model) finderOverlay() *Overlay {
 
 	if len(finder.Matches) == 0 {
 		lines = append(lines, ui.DimStyle.Render("no matches"))
-		return &Overlay{Title: "Find · " + m.contextNameFor(finder.Target), Lines: lines}
+		title := "Find · " + m.contextNameFor(finder.Target)
+		if finder.Manifest && m.manifest != nil {
+			title = "Find · " + m.manifest.Label
+		}
+		return &Overlay{Title: title, Lines: lines}
 	}
 
-	entries := m.finderEntries(finder.Target)
+	entries := m.finderEntryList()
 	labels := make(map[int]string, len(entries))
 	for _, entry := range entries {
 		labels[entry.position] = entry.label
@@ -310,5 +379,9 @@ func (m Model) finderOverlay() *Overlay {
 	if end < len(finder.Matches) {
 		lines = append(lines, ui.DimStyle.Render(fmt.Sprintf("… %d more", len(finder.Matches)-end)))
 	}
-	return &Overlay{Title: "Find · " + m.contextNameFor(finder.Target), Lines: lines}
+	title := "Find · " + m.contextNameFor(finder.Target)
+	if finder.Manifest && m.manifest != nil {
+		title = "Find · " + m.manifest.Label
+	}
+	return &Overlay{Title: title, Lines: lines}
 }

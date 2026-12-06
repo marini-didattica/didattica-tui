@@ -882,6 +882,30 @@ func (m Model) confirmFinder() (tea.Model, tea.Cmd) {
 	target := m.finder.Target
 	position := m.finder.Matches[m.finder.Cursor]
 	label := m.finderLabel(target, position)
+	if m.finder.Manifest {
+		// Jump to a row of the open manifest editor, keeping the remembered
+		// column of the destination row.
+		m.finder = nil
+		editor := m.manifest
+		if editor == nil {
+			return m, nil
+		}
+		rows := editor.rows()
+		if position < 0 {
+			position = 0
+		}
+		if position >= len(rows) {
+			position = len(rows) - 1
+		}
+		if editor.Row >= 0 && editor.Row < len(rows) {
+			editor.storeCell(rows[editor.Row])
+		}
+		editor.Row = position
+		editor.restoreCell(rows[position])
+		editor.clamp()
+		m.setStatus("jump · "+label, false)
+		return m, nil
+	}
 	m.pushHistory()
 	m.finder = nil
 	if m.mode == ModeGrades {
