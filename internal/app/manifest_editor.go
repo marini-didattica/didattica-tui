@@ -2689,6 +2689,10 @@ func (e *ManifestEditor) renderEditLines(width int) ([]string, int) {
 	if width < 8 {
 		width = 8
 	}
+	hint := "enter save · esc cancel · arrows move"
+	if e.EditMultiline {
+		hint = "enter newline · ctrl+s save · esc cancel · arrows move"
+	}
 	marked := e.editTextWithCursor()
 	parts := strings.Split(marked, "\n")
 	cursorLine, _ := e.editLineColumn()
@@ -2698,11 +2702,11 @@ func (e *ManifestEditor) renderEditLines(width int) ([]string, int) {
 	if cursorLine < 0 {
 		cursorLine = 0
 	}
-	lines := make([]string, 0, len(parts))
+	lines := []string{ui.DimStyle.Render(ui.Truncate(hint, width))}
 	for _, part := range parts {
 		lines = append(lines, ui.Text.Render(ui.Truncate(part, width)))
 	}
-	return lines, cursorLine
+	return lines, cursorLine + 1
 }
 
 func (m Model) handleManifestPopup(key string) (tea.Model, tea.Cmd) {
@@ -2758,7 +2762,7 @@ func (m Model) closeManifestEditor() (tea.Model, tea.Cmd) {
 // correction editor. It mirrors the calendar symbols: ↑/↓ for a grade moved by
 // the manifest bounds and ◆ for a manual grade override.
 func (m Model) correctionSummaryLines(editor *ManifestEditor) []string {
-	student := m.studentByCorrectionPath(editor.Path)
+	student, cohort := m.studentAndCohortByCorrectionPath(editor.Path)
 	if student == nil {
 		return nil
 	}
@@ -2783,15 +2787,29 @@ func (m Model) correctionSummaryLines(editor *ManifestEditor) []string {
 		final += "L"
 	}
 
+	var minGrade, maxGrade *float64
+	if cohort != nil && cohort.Manifest != nil {
+		minGrade = cohort.Manifest.MinGrade
+		maxGrade = cohort.Manifest.MaxGrade
+	}
+
 	symbols := ""
 	descriptions := make([]string, 0, 2)
 	switch pointerString(student.GradeAdjusted) {
 	case "raised":
 		symbols += "↑"
-		descriptions = append(descriptions, "grade ↑ raised to the minimum allowed by the manifest")
+		note := "grade ↑ raised by the manifest bounds"
+		if minGrade != nil {
+			note = "grade ↑ raised to the minimum of " + formatGrade(minGrade)
+		}
+		descriptions = append(descriptions, note)
 	case "lowered":
 		symbols += "↓"
-		descriptions = append(descriptions, "grade ↓ lowered to the maximum allowed by the manifest")
+		note := "grade ↓ lowered by the manifest bounds"
+		if maxGrade != nil {
+			note = "grade ↓ lowered to the maximum of " + formatGrade(maxGrade)
+		}
+		descriptions = append(descriptions, note)
 	}
 	if student.GradeOverride {
 		symbols += "◆"
@@ -2815,20 +2833,20 @@ func (m Model) correctionSummaryLines(editor *ManifestEditor) []string {
 	return lines
 }
 
-func (m Model) studentByCorrectionPath(path string) *materiale.Student {
+func (m Model) studentAndCohortByCorrectionPath(path string) (*materiale.Student, *materiale.Cohort) {
 	if path == "" {
-		return nil
+		return nil, nil
 	}
 	for cohortIndex := range m.state.Cohorts {
 		cohort := &m.state.Cohorts[cohortIndex]
 		for studentIndex := range cohort.Students {
 			student := &cohort.Students[studentIndex]
 			if pointerString(student.CorrectionPath) == path {
-				return student
+				return student, cohort
 			}
 		}
 	}
-	return nil
+	return nil, nil
 }
 
 func (m Model) renderManifestEditorView(width, height int) string {

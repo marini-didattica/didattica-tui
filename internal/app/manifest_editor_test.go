@@ -708,8 +708,9 @@ func TestCorrectionEditorShowsScoreSummary(t *testing.T) {
 	state := materiale.State{
 		Version: 1,
 		Cohorts: []materiale.Cohort{{
-			Class: "2c",
-			Name:  "prova-1",
+			Class:    "2c",
+			Name:     "prova-1",
+			Manifest: &materiale.Manifest{MinGrade: f64ptr(6), MaxGrade: f64ptr(10)},
 			Students: []materiale.Student{{
 				Slug:                "mezzena-nicolò",
 				DisplayName:         "Mezzena Nicolò",
