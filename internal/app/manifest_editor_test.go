@@ -757,6 +757,72 @@ func TestCorrectionEditorShowsScoreSummary(t *testing.T) {
 	}
 }
 
+// The exercise column must survive the TOTAL row too: its set columns are
+// offset by one, so it must not share the exercise slot.
+func TestManifestEditorKeepsColumnAcrossTotalRow(t *testing.T) {
+	editor := newTestManifestEditor(t, testExamObject())
+	rows := editor.rows()
+	exerciseRow, totalRow := -1, -1
+	for index, row := range rows {
+		if row.Kind == meRowExercise && exerciseRow < 0 {
+			exerciseRow = index
+		}
+		if row.Kind == meRowTotal {
+			totalRow = index
+		}
+	}
+	if exerciseRow < 0 || totalRow < 0 {
+		t.Fatal("exercise or total row not found")
+	}
+
+	editor.Row = exerciseRow
+	editor.Cell = 3 // bes points
+	editor.clamp()
+	editor.moveRow(1) // onto the TOTAL row
+	if editor.Row != totalRow {
+		t.Fatalf("row %d is not the total row", editor.Row)
+	}
+	if editor.ExerciseCell != 3 {
+		t.Fatalf("exercise slot while on the total row = %d, want 3", editor.ExerciseCell)
+	}
+	editor.moveRow(-1)
+	if editor.Cell != 3 {
+		t.Fatalf("column after crossing the total row = %d, want 3", editor.Cell)
+	}
+}
+
+func TestManifestEditorGKeepsExerciseColumn(t *testing.T) {
+	editor := newTestManifestEditor(t, testExamObject())
+	m := New(config.Default(), "/tmp/materiale", nil)
+	m.manifest = editor
+	m.width = 120
+	m.height = 45
+
+	rows := editor.rows()
+	exerciseRow := -1
+	for index, row := range rows {
+		if row.Kind == meRowExercise {
+			exerciseRow = index
+			break
+		}
+	}
+	editor.Row = exerciseRow
+	editor.Cell = 3 // bes points
+	editor.clamp()
+
+	m = press(m, "G") // jump to the last row (the TOTAL)
+	if editor.Cell != 0 {
+		t.Fatalf("G should land on the total label, got cell %d", editor.Cell)
+	}
+	if editor.ExerciseCell != 3 {
+		t.Fatalf("G must not clobber the exercise slot, got %d", editor.ExerciseCell)
+	}
+	m = press(m, "k") // back up to the exercise row
+	if editor.Cell != 3 {
+		t.Fatalf("column after G and k = %d, want 3", editor.Cell)
+	}
+}
+
 func TestManifestEditorSectionSnapping(t *testing.T) {
 	data := map[string]any{
 		"set": "default",

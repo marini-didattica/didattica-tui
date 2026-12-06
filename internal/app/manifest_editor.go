@@ -1048,11 +1048,14 @@ func (e *ManifestEditor) clamp() {
 
 // storeCell remembers the current column in the slot that belongs to the kind
 // of row under the cursor (sections and exercises keep independent columns).
+// The TOTAL row is deliberately transparent: its set columns are offset by one
+// relative to the exercise grid, so storing its clamped cell would silently
+// shift the remembered exercise column when the cursor dips onto it.
 func (e *ManifestEditor) storeCell(row meRow) {
 	switch row.Kind {
 	case meRowCategory:
 		e.SectionCell = e.Cell
-	case meRowExercise, meRowTotal:
+	case meRowExercise:
 		e.ExerciseCell = e.Cell
 	}
 }
@@ -1061,7 +1064,7 @@ func (e *ManifestEditor) restoreCell(row meRow) {
 	switch row.Kind {
 	case meRowCategory:
 		e.Cell = e.SectionCell
-	case meRowExercise, meRowTotal:
+	case meRowExercise:
 		e.Cell = e.ExerciseCell
 	}
 }
