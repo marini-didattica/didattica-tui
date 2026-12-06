@@ -69,6 +69,7 @@ type meField struct {
 	PerSet      bool
 	Group       string
 	ReadOnly    bool
+	Multiline   bool
 }
 
 type meRowKind int
@@ -134,6 +135,9 @@ type ManifestEditor struct {
 
 	Editing       bool
 	EditValue     string
+	EditCursor    int
+	EditMultiline bool
+	EditScroll    int
 	EditTarget    meTarget
 	EditFromPopup bool
 
@@ -316,6 +320,78 @@ func (m Model) openExerciseFile() (tea.Model, tea.Cmd) {
 	})
 }
 
+// editMultilineFieldExternal opens the selected multiline property in the
+// external editor. The value is staged in a temp file and written back into
+// the JSON when the editor exits.
+func (m Model) editMultilineFieldExternal() (tea.Model, tea.Cmd) {
+	editor := m.manifest
+	if editor == nil {
+		return m, nil
+	}
+	rows := editor.rows()
+	if editor.Row < 0 || editor.Row >= len(rows) {
+		return m, nil
+	}
+	row := rows[editor.Row]
+	if row.Kind != meRowField {
+		editor.setStatus("e: select a multiline field", true)
+		return m, nil
+	}
+	field := editor.Fields[row.Field]
+	if !field.Multiline {
+		editor.setStatus("e: this field is not multiline", true)
+		return m, nil
+	}
+	if m.runner == nil {
+		editor.setStatus("no editor available", true)
+		return m, nil
+	}
+	value := editor.fieldEditText(field)
+	temp, err := os.CreateTemp("", "didattica-field-*.typ")
+	if err != nil {
+		editor.setStatus("temp file: "+err.Error(), true)
+		return m, nil
+	}
+	path := temp.Name()
+	if _, err := temp.WriteString(value); err != nil {
+		_ = temp.Close()
+		_ = os.Remove(path)
+		editor.setStatus("temp file: "+err.Error(), true)
+		return m, nil
+	}
+	_ = temp.Close()
+
+	target := meTarget{Field: row.Field, Cat: -1, Ex: -1}
+	editor.setStatus("editing "+field.Label+"…", false)
+	cmd := m.runner.EditorCommand(path)
+	return m, tea.ExecProcess(cmd, func(err error) tea.Msg {
+		return externalFieldEditedMsg{path: path, target: target, err: err}
+	})
+}
+
+func (m Model) handleExternalFieldEdited(msg externalFieldEditedMsg) (tea.Model, tea.Cmd) {
+	defer os.Remove(msg.path)
+	if msg.err != nil {
+		m.setStatus("editor: "+msg.err.Error(), true)
+		return m, nil
+	}
+	if m.manifest == nil {
+		return m, nil
+	}
+	data, err := os.ReadFile(msg.path)
+	if err != nil {
+		m.setStatus("read edited field: "+err.Error(), true)
+		return m, nil
+	}
+	value := strings.TrimSuffix(string(data), "\n")
+	editor := m.manifest
+	editor.EditTarget = msg.target
+	editor.EditValue = value
+	editor.EditFromPopup = false
+	editor.commit()
+	return m, nil
+}
+
 // --- field construction ----------------------------------------------------
 
 func meSetList(value any) []string {
@@ -349,7 +425,7 @@ func meBuildFields(editor *ManifestEditor) []meField {
 	case manifestCorrection:
 		return meCorrectionManifestFields()
 	case manifestCorrectionStudent:
-		return meCorrectionStudentFields(editor.Data)
+		return meCorrectionStudentFields(editor)
 	case manifestAdditional:
 		return meAdditionalFields(editor.Data)
 	default:
@@ -398,7 +474,8 @@ func meCorrectionManifestFields() []meField {
 	}
 }
 
-func meCorrectionStudentFields(data map[string]any) []meField {
+func meCorrectionStudentFields(editor *ManifestEditor) []meField {
+	data := editor.Data
 	fields := []meField{
 		{Label: "absent", Path: mePath("absent"), Kind: meBool, Default: false, Group: "DESCRIPTOR"},
 		{Label: "test", Path: mePath("test"), Kind: meText, Group: "DESCRIPTOR", Placeholder: "manifest test"},
@@ -432,11 +509,17 @@ func meCorrectionStudentFields(data map[string]any) []meField {
 		group := "EXERCISE " + id
 		base := []meSegment{meKey("exercises"), meKey(id)}
 		fields = append(fields,
-			meField{Label: "answer-file", Path: appendPath(base, "answer-file"), Kind: meText, Group: group, Placeholder: "required"},
 			meField{Label: "score", Path: appendPath(base, "score"), Kind: meNumber, Group: group, Placeholder: "required"},
-			meField{Label: "import-answer", Path: appendPath(base, "import-answer"), Kind: meBool, Default: true, Group: group},
-			meField{Label: "import-answers", Path: appendPath(base, "import-answers"), Kind: meBool, Default: true, Group: group},
-			meField{Label: "comment", Path: appendPath(base, "comment"), Kind: meText, Group: group, Placeholder: "—"},
+		)
+		if editor.ShowOptional {
+			fields = append(fields,
+				meField{Label: "answer-file", Path: appendPath(base, "answer-file"), Kind: meText, Group: group, Placeholder: "required"},
+				meField{Label: "import-answer", Path: appendPath(base, "import-answer"), Kind: meBool, Default: true, Group: group},
+				meField{Label: "import-answers", Path: appendPath(base, "import-answers"), Kind: meBool, Default: true, Group: group},
+			)
+		}
+		fields = append(fields,
+			meField{Label: "comment", Path: appendPath(base, "comment"), Kind: meText, Group: group, Placeholder: "—", Multiline: true},
 		)
 	}
 	return fields
@@ -1459,10 +1542,7 @@ func (e *ManifestEditor) startEditMode(empty bool) {
 			e.toggleField(field)
 			return
 		}
-		e.Editing = true
-		e.EditValue = value(e.fieldEditText(field))
-		e.EditTarget = meTarget{Field: row.Field, Cat: -1, Ex: -1}
-		e.EditFromPopup = false
+		e.beginEditing(value(e.fieldEditText(field)), meTarget{Field: row.Field, Cat: -1, Ex: -1}, field.Multiline)
 		return
 	}
 
@@ -1476,33 +1556,35 @@ func (e *ManifestEditor) startEditMode(empty bool) {
 		return
 	}
 	if name == "sets" {
-		e.Editing = true
-		e.EditValue = value(e.tableEditText(row, name, ""))
-		e.EditTarget = meTarget{Field: -1, Cat: row.Cat, Ex: row.Ex, Name: name}
-		e.EditFromPopup = false
+		e.beginEditing(value(e.tableEditText(row, name, "")), meTarget{Field: -1, Cat: row.Cat, Ex: row.Ex, Name: name}, false)
 		return
 	}
 	if name == "id" {
-		e.Editing = true
-		e.EditValue = value(e.tableEditText(row, name, ""))
-		e.EditTarget = meTarget{Field: -1, Cat: row.Cat, Ex: row.Ex, Name: name}
-		e.EditFromPopup = false
+		e.beginEditing(value(e.tableEditText(row, name, "")), meTarget{Field: -1, Cat: row.Cat, Ex: row.Ex, Name: name}, false)
 		return
 	}
 
 	// Per-set properties: `i` edits the shared value, `o` the per-set one.
 	perSet := name == "points" || name == "title" || name == "difficulty" || name == "tag"
 	if perSet && name != "points" {
-		e.Editing = true
-		e.EditValue = value(e.tableEditText(row, name, ""))
-		e.EditTarget = meTarget{Field: -1, Cat: row.Cat, Ex: row.Ex, Name: name}
-		e.EditFromPopup = false
+		e.beginEditing(value(e.tableEditText(row, name, "")), meTarget{Field: -1, Cat: row.Cat, Ex: row.Ex, Name: name}, false)
 		return
 	}
 
+	e.beginEditing(
+		value(e.tableEditText(row, name, set)),
+		meTarget{Field: -1, Cat: row.Cat, Ex: row.Ex, Name: name, Set: set},
+		false,
+	)
+}
+
+func (e *ManifestEditor) beginEditing(value string, target meTarget, multiline bool) {
 	e.Editing = true
-	e.EditValue = value(e.tableEditText(row, name, set))
-	e.EditTarget = meTarget{Field: -1, Cat: row.Cat, Ex: row.Ex, Name: name, Set: set}
+	e.EditValue = value
+	e.EditTarget = target
+	e.EditMultiline = multiline
+	e.EditCursor = len([]rune(value))
+	e.EditScroll = 0
 	e.EditFromPopup = false
 }
 
@@ -1657,6 +1739,9 @@ func (e *ManifestEditor) commit() {
 	e.setStatus("saved", false)
 	e.Editing = false
 	e.EditValue = ""
+	e.EditCursor = 0
+	e.EditMultiline = false
+	e.EditScroll = 0
 	if e.EditFromPopup {
 		e.SetPopup = true
 		e.clampPopup()
@@ -2130,6 +2215,16 @@ func meMapAllEqual(mapping map[string]any, sets []string) bool {
 	return true
 }
 
+func (e *ManifestEditor) toggleOptional() {
+	e.ShowOptional = !e.ShowOptional
+	// The correction editor builds its exercise fields from this flag: off
+	// shows only score and comment, on reveals the answer/import fields too.
+	if e.Kind == manifestCorrectionStudent {
+		e.Fields = meBuildFields(e)
+	}
+	e.clamp()
+}
+
 func (e *ManifestEditor) toggleField(field meField) {
 	current := false
 	if raw, ok := meGetPath(e.Data, field.Path); ok {
@@ -2182,8 +2277,7 @@ func (m Model) handleManifestKey(key string) (tea.Model, tea.Cmd) {
 			editor.clamp()
 			return m, nil
 		case "a":
-			editor.ShowOptional = !editor.ShowOptional
-			editor.clamp()
+			editor.toggleOptional()
 			return m, nil
 		case "e":
 			return m.openExerciseFile()
@@ -2231,8 +2325,7 @@ func (m Model) handleManifestKey(key string) (tea.Model, tea.Cmd) {
 	case "o":
 		editor.startPerSet()
 	case "a":
-		editor.ShowOptional = !editor.ShowOptional
-		editor.clamp()
+		editor.toggleOptional()
 	case "tab", "shift+tab":
 		if len(editor.Sets) > 0 {
 			delta := 1
@@ -2260,6 +2353,8 @@ func (m Model) handleManifestKey(key string) (tea.Model, tea.Cmd) {
 		label := editor.Label
 		m.manifest = nil
 		return m.editPath(path, label)
+	case "e":
+		return m.editMultilineFieldExternal()
 	case "t":
 		if editor.Kind == manifestCorrection {
 			raw, ok := meGetPath(editor.Data, mePath("test"))
@@ -2292,34 +2387,220 @@ func (m Model) handleManifestEditing(key string) (tea.Model, tea.Cmd) {
 	if editor == nil {
 		return m, nil
 	}
-	switch key {
-	case "esc":
+	if key == "ctrl+c" {
+		return m, tea.Quit
+	}
+	cancel := func() {
 		editor.Editing = false
 		editor.EditValue = ""
+		editor.EditCursor = 0
+		editor.EditMultiline = false
+		editor.EditScroll = 0
 		if editor.EditFromPopup {
 			editor.SetPopup = true
 		}
 		editor.EditFromPopup = false
-		return m, nil
-	case "enter":
-		editor.commit()
-		return m, nil
-	case "backspace", "ctrl+h":
-		runes := []rune(editor.EditValue)
-		if len(runes) > 0 {
-			editor.EditValue = string(runes[:len(runes)-1])
-		}
-		return m, nil
-	case "ctrl+u":
-		editor.EditValue = ""
-		return m, nil
-	default:
-		runes := []rune(key)
-		if len(runes) == 1 {
-			editor.EditValue += key
+	}
+
+	if editor.EditMultiline {
+		switch key {
+		case "esc":
+			cancel()
+		case "ctrl+s":
+			editor.commit()
+		case "enter":
+			editor.insertEditText("\n")
+		case "up":
+			editor.moveEditLine(-1)
+		case "down":
+			editor.moveEditLine(1)
+		case "left":
+			editor.moveEditRune(-1)
+		case "right":
+			editor.moveEditRune(1)
+		case "home":
+			editor.moveEditLineEdge(false)
+		case "end":
+			editor.moveEditLineEdge(true)
+		case "backspace", "ctrl+h":
+			editor.deleteEditBefore()
+		case "delete":
+			editor.deleteEditAfter()
+		case "ctrl+u":
+			editor.EditValue = ""
+			editor.EditCursor = 0
+			editor.EditScroll = 0
+		default:
+			if runes := []rune(key); len(runes) == 1 {
+				editor.insertEditText(key)
+			}
 		}
 		return m, nil
 	}
+
+	switch key {
+	case "esc":
+		cancel()
+	case "enter", "ctrl+s":
+		editor.commit()
+	case "left":
+		editor.moveEditRune(-1)
+	case "right":
+		editor.moveEditRune(1)
+	case "home":
+		editor.EditCursor = 0
+	case "end":
+		editor.EditCursor = len([]rune(editor.EditValue))
+	case "backspace", "ctrl+h":
+		editor.deleteEditBefore()
+	case "delete":
+		editor.deleteEditAfter()
+	case "ctrl+u":
+		editor.EditValue = ""
+		editor.EditCursor = 0
+		editor.EditScroll = 0
+	default:
+		if runes := []rune(key); len(runes) == 1 {
+			editor.insertEditText(key)
+		}
+	}
+	return m, nil
+}
+
+func (e *ManifestEditor) editRuneCount() int {
+	return len([]rune(e.EditValue))
+}
+
+func (e *ManifestEditor) clampEditCursor() {
+	if e.EditCursor < 0 {
+		e.EditCursor = 0
+	}
+	if e.EditCursor > e.editRuneCount() {
+		e.EditCursor = e.editRuneCount()
+	}
+}
+
+func (e *ManifestEditor) moveEditRune(delta int) {
+	e.EditCursor += delta
+	e.clampEditCursor()
+}
+
+func (e *ManifestEditor) insertEditText(text string) {
+	e.clampEditCursor()
+	runes := []rune(e.EditValue)
+	cursor := e.EditCursor
+	inserted := []rune(text)
+	out := make([]rune, 0, len(runes)+len(inserted))
+	out = append(out, runes[:cursor]...)
+	out = append(out, inserted...)
+	out = append(out, runes[cursor:]...)
+	e.EditValue = string(out)
+	e.EditCursor = cursor + len(inserted)
+}
+
+func (e *ManifestEditor) deleteEditBefore() {
+	e.clampEditCursor()
+	if e.EditCursor == 0 {
+		return
+	}
+	runes := []rune(e.EditValue)
+	e.EditValue = string(append(runes[:e.EditCursor-1], runes[e.EditCursor:]...))
+	e.EditCursor--
+}
+
+func (e *ManifestEditor) deleteEditAfter() {
+	e.clampEditCursor()
+	runes := []rune(e.EditValue)
+	if e.EditCursor >= len(runes) {
+		return
+	}
+	e.EditValue = string(append(runes[:e.EditCursor], runes[e.EditCursor+1:]...))
+}
+
+// editLineBounds returns the rune offsets of one line in EditValue.
+func (e *ManifestEditor) editLineBounds(line int) (start, end int) {
+	lines := strings.Split(e.EditValue, "\n")
+	if line < 0 {
+		line = 0
+	}
+	if line >= len(lines) {
+		line = len(lines) - 1
+	}
+	for index := 0; index < line; index++ {
+		start += len([]rune(lines[index])) + 1
+	}
+	end = start + len([]rune(lines[line]))
+	return start, end
+}
+
+func (e *ManifestEditor) editLineColumn() (line, column int) {
+	e.clampEditCursor()
+	runes := []rune(e.EditValue)
+	for index := 0; index < e.EditCursor; index++ {
+		if runes[index] == '\n' {
+			line++
+			column = 0
+			continue
+		}
+		column++
+	}
+	return line, column
+}
+
+func (e *ManifestEditor) moveEditLine(delta int) {
+	lines := strings.Split(e.EditValue, "\n")
+	line, column := e.editLineColumn()
+	line += delta
+	if line < 0 {
+		line = 0
+	}
+	if line >= len(lines) {
+		line = len(lines) - 1
+	}
+	start, end := e.editLineBounds(line)
+	if start+column > end {
+		column = end - start
+	}
+	e.EditCursor = start + column
+}
+
+func (e *ManifestEditor) moveEditLineEdge(endOfLine bool) {
+	line, _ := e.editLineColumn()
+	start, end := e.editLineBounds(line)
+	if endOfLine {
+		e.EditCursor = end
+	} else {
+		e.EditCursor = start
+	}
+}
+
+// editTextWithCursor inserts the visible cursor into the buffer.
+func (e *ManifestEditor) editTextWithCursor() string {
+	e.clampEditCursor()
+	runes := []rune(e.EditValue)
+	return string(runes[:e.EditCursor]) + "▌" + string(runes[e.EditCursor:])
+}
+
+// renderEditLines renders the editing prompt and returns the line that holds
+// the cursor, so the popup can scroll it into view.
+func (e *ManifestEditor) renderEditLines(width int) ([]string, int) {
+	if width < 8 {
+		width = 8
+	}
+	marked := e.editTextWithCursor()
+	parts := strings.Split(marked, "\n")
+	cursorLine, _ := e.editLineColumn()
+	if cursorLine >= len(parts) {
+		cursorLine = len(parts) - 1
+	}
+	if cursorLine < 0 {
+		cursorLine = 0
+	}
+	lines := make([]string, 0, len(parts))
+	for _, part := range parts {
+		lines = append(lines, ui.Text.Render(ui.Truncate(part, width)))
+	}
+	return lines, cursorLine
 }
 
 func (m Model) handleManifestPopup(key string) (tea.Model, tea.Cmd) {
@@ -2351,9 +2632,7 @@ func (m Model) handleManifestPopup(key string) (tea.Model, tea.Cmd) {
 		value, _ := editor.perSetValue(editor.PopupTarget, set)
 		target := editor.PopupTarget
 		target.Set = set
-		editor.Editing = true
-		editor.EditValue = value
-		editor.EditTarget = target
+		editor.beginEditing(value, target, false)
 		editor.EditFromPopup = true
 		return m, nil
 	case "o":
@@ -2437,7 +2716,7 @@ func (e *ManifestEditor) renderLines(width int) ([]string, int) {
 			if index == e.Row {
 				selected = len(lines)
 			}
-			lines = append(lines, e.renderFieldRow(index, field, width))
+			lines = append(lines, e.renderFieldRows(index, field, width)...)
 			continue
 		}
 		if !haveLayout {
@@ -2481,8 +2760,9 @@ func (e *ManifestEditor) renderLines(width int) ([]string, int) {
 	}
 	if e.Editing {
 		lines = append(lines, "")
-		selected = len(lines)
-		lines = append(lines, ui.Text.Render("> "+e.EditValue+"▌"))
+		editLines, cursorLine := e.renderEditLines(width - 2)
+		selected = len(lines) + cursorLine
+		lines = append(lines, editLines...)
 	}
 	return lines, selected
 }
@@ -2501,36 +2781,54 @@ func (e *ManifestEditor) renderTableTitle(width int) string {
 	return title
 }
 
-func (e *ManifestEditor) renderFieldRow(rowIndex int, field meField, width int) string {
+// renderFieldRows renders one property. Multiline values (comments) are shown
+// on several indented lines instead of being flattened into one line.
+func (e *ManifestEditor) renderFieldRows(rowIndex int, field meField, width int) []string {
 	text, placeholder := e.fieldDisplay(field)
 	labelWidth := 16
-	// Truncate only when the value really cannot fit the popup.
-	text = ui.Truncate(text, max(8, width-2-labelWidth-3))
-	label := ui.PadRight(field.Label, labelWidth)
-	value := text
-	if placeholder {
-		value = ui.DimStyle.Render(value)
-	} else {
-		value = ui.Text.Render(value)
-	}
-	if field.ReadOnly {
-		value = ui.DimStyle.Render(text)
+	valueWidth := max(8, width-2-labelWidth-3)
+	rawLines := strings.Split(text, "\n")
+	if len(rawLines) == 0 {
+		rawLines = []string{""}
 	}
 
 	selected := e.selectedCell(rowIndex)
-	labelCell := ui.DimStyle.Render(label)
-	valueCell := value
-	if selected && e.Cell == 0 {
-		labelCell = meSelectedStyle.Render(label)
-	}
-	if selected && e.Cell == 1 {
-		valueCell = meSelectedStyle.Render(value)
-	}
 	markerText := "  "
 	if selected {
 		markerText = ui.Selected.Render("▌ ")
 	}
-	return markerText + labelCell + ui.DimStyle.Render(" │ ") + valueCell
+	continuation := "  "
+
+	lines := make([]string, 0, len(rawLines))
+	for index, part := range rawLines {
+		part = ui.Truncate(part, valueWidth)
+		label := strings.Repeat(" ", labelWidth)
+		if index == 0 {
+			label = ui.PadRight(field.Label, labelWidth)
+		}
+		labelCell := ui.DimStyle.Render(label)
+		if selected && e.Cell == 0 && index == 0 {
+			labelCell = meSelectedStyle.Render(label)
+		}
+
+		valueCell := ui.Text.Render(part)
+		if placeholder {
+			valueCell = ui.DimStyle.Render(part)
+		}
+		if field.ReadOnly {
+			valueCell = ui.DimStyle.Render(part)
+		}
+		if selected && e.Cell == 1 {
+			valueCell = meSelectedStyle.Render(part)
+		}
+
+		marker := continuation
+		if index == 0 {
+			marker = markerText
+		}
+		lines = append(lines, marker+labelCell+ui.DimStyle.Render(" │ ")+valueCell)
+	}
+	return lines
 }
 
 // renderTableHeader is the column header of the exercise grid. Its │
@@ -2958,8 +3256,9 @@ func (e *ManifestEditor) renderPopupLines(width int) ([]string, int) {
 	}
 	if e.Editing {
 		lines = append(lines, "")
-		selected = len(lines)
-		lines = append(lines, ui.Text.Render("> "+e.EditValue+"▌"))
+		editLines, cursorLine := e.renderEditLines(width - 2)
+		selected = len(lines) + cursorLine
+		lines = append(lines, editLines...)
 	}
 	if e.Status != "" {
 		style := ui.Success

@@ -583,6 +583,126 @@ func TestManifestEditorGoToExerciseOpensFile(t *testing.T) {
 	}
 }
 
+func TestCorrectionEditorCompactExerciseFields(t *testing.T) {
+	data := map[string]any{
+		"set": "default",
+		"exercises": map[string]any{
+			"E1": map[string]any{
+				"answer-file": "e1.py",
+				"score":       float64(4),
+				"comment":     "ok",
+			},
+		},
+	}
+	editor := &ManifestEditor{Kind: manifestCorrectionStudent, Data: data}
+	editor.Fields = meBuildFields(editor)
+	editor.clamp()
+
+	labels := func() map[string]bool {
+		out := make(map[string]bool)
+		for _, field := range editor.Fields {
+			if field.Group == "EXERCISE E1" {
+				out[field.Label] = true
+			}
+		}
+		return out
+	}
+
+	got := labels()
+	for _, expected := range []string{"score", "comment"} {
+		if !got[expected] {
+			t.Fatalf("compact correction editor is missing %q: %v", expected, got)
+		}
+	}
+	for _, hidden := range []string{"answer-file", "import-answer", "import-answers"} {
+		if got[hidden] {
+			t.Fatalf("compact correction editor should hide %q: %v", hidden, got)
+		}
+	}
+
+	editor.toggleOptional()
+	got = labels()
+	for _, expected := range []string{"answer-file", "import-answer", "import-answers", "score", "comment"} {
+		if !got[expected] {
+			t.Fatalf("expanded correction editor is missing %q: %v", expected, got)
+		}
+	}
+}
+
+func TestCorrectionEditorMultilineCommentEditing(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "correzione.json")
+	data := map[string]any{
+		"set": "default",
+		"exercises": map[string]any{
+			"E1": map[string]any{
+				"score":   float64(4),
+				"comment": "prima\nseconda",
+			},
+		},
+	}
+	editor := &ManifestEditor{Path: path, Kind: manifestCorrectionStudent, Data: data}
+	editor.Fields = meBuildFields(editor)
+	editor.clamp()
+
+	commentRow := -1
+	for index, row := range editor.rows() {
+		if row.Kind == meRowField && editor.Fields[row.Field].Label == "comment" {
+			commentRow = index
+			break
+		}
+	}
+	if commentRow < 0 {
+		t.Fatal("comment field not found")
+	}
+	editor.Row = commentRow
+	editor.Cell = 1
+	editor.clamp()
+	editor.startEdit()
+	if !editor.Editing || !editor.EditMultiline {
+		t.Fatal("comment should open a multiline editor")
+	}
+	if editor.EditCursor != len([]rune("prima\nseconda")) {
+		t.Fatalf("cursor = %d, want the end of the value", editor.EditCursor)
+	}
+
+	// Move to the first line and insert text at its end.
+	editor.moveEditLine(-1)
+	editor.insertEditText("!")
+	editor.commit()
+
+	written, err := readJSONObject(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exercise := written["exercises"].(map[string]any)["E1"].(map[string]any)
+	if got, _ := exercise["comment"].(string); got != "prima!\nseconda" {
+		t.Fatalf("comment = %q, want %q", got, "prima!\nseconda")
+	}
+}
+
+func TestCorrectionEditorTextCursorMovesWithArrows(t *testing.T) {
+	editor := newTestManifestEditor(t, testExamObject())
+	editor.Row = 0 // metadata title
+	editor.Cell = 1
+	editor.clamp()
+	editor.startEdit()
+	original := editor.EditValue
+	if original == "" {
+		t.Fatal("expected a non-empty title")
+	}
+
+	editor.moveEditRune(-1)
+	editor.insertEditText("X")
+	runes := []rune(original)
+	want := string(runes[:len(runes)-1]) + "X" + string(runes[len(runes)-1:])
+	if editor.EditValue != want {
+		t.Fatalf("value = %q, want %q", editor.EditValue, want)
+	}
+	if editor.EditCursor != len(runes) {
+		t.Fatalf("cursor = %d, want %d", editor.EditCursor, len(runes))
+	}
+}
+
 func TestManifestEditorKeepsColumnAcrossSections(t *testing.T) {
 	data := testExamObject()
 	categories := data["categories"].([]any)

@@ -37,6 +37,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
+	case externalFieldEditedMsg:
+		return m.handleExternalFieldEdited(typed)
+
 	case actionDoneMsg:
 		if typed.err != nil {
 			m.setStatus(typed.label+": "+typed.err.Error(), true)

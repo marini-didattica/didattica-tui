@@ -146,6 +146,14 @@ type editorDoneMsg struct {
 	err error
 }
 
+// externalFieldEditedMsg is delivered after an external editor closes on a
+// multiline field value.
+type externalFieldEditedMsg struct {
+	path   string
+	target meTarget
+	err    error
+}
+
 type actionDoneMsg struct {
 	label string
 	err   error
