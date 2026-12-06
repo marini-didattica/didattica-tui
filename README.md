@@ -258,10 +258,12 @@ one, then opens the vote editor.
 | `esc` | close the editor |
 
 In a multiline value (comments, annotations) `enter` inserts a newline, the
-arrows (and `ctrl+u`/`ctrl+d`) move through the text, and `ctrl+s` saves. The
-correction editor ends with a score summary: points, converted grade and final
-grade with the same `↑ ↓ ◆` symbols used in the calendar, plus the reason of
-any adjustment. Scrolling keeps the cursor near the middle of the box.
+arrows (and `ctrl+u`/`ctrl+d`) move through the text, and `ctrl+s` saves. Long
+lines wrap in both the table and the edit box — nothing is ever cut with an
+ellipsis. The correction editor ends with a score summary: points, converted
+grade and final grade with the same `↑ ↓ ◆` symbols used in the calendar, plus
+the reason of any adjustment. Scrolling keeps the cursor near the middle of
+the box.
 
 ## What the panes show
 

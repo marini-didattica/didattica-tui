@@ -1219,6 +1219,45 @@ func TestCorrectionEditorsExposeEveryPublishProperty(t *testing.T) {
 	}
 }
 
+// A long comment must be fully visible: wrapped across lines in the table and
+// in the edit box, never cut with an ellipsis.
+func TestLongCommentIsNeverTruncated(t *testing.T) {
+	head := strings.Repeat("commento lunghissimo ", 7) // ~168 cells
+	tail := "FINE DEL COMMENTO"
+	editor := newTestCorrectionEditor(t, head+tail)
+	m := New(config.Default(), "/tmp/materiale", nil)
+	m.state = sampleState()
+	m.loaded = true
+	m.status = "" // the default "loading…" status carries its own ellipsis
+	m.width = 170
+	m.height = 45
+	m.manifest = editor
+
+	editor.Row = correctionFieldRow(t, editor, "comment")
+	editor.Cell = 1
+	editor.clamp()
+
+	out := m.View()
+	if strings.Contains(out, "…") {
+		t.Fatalf("the long comment is still truncated with an ellipsis\n%s", out)
+	}
+	if !strings.Contains(out, head[:40]) || !strings.Contains(out, tail) {
+		t.Fatalf("the table does not show the whole comment\n%s", out)
+	}
+
+	editor.startEdit()
+	out = m.View()
+	if strings.Contains(out, "…") {
+		t.Fatalf("the edit box truncates the comment with an ellipsis\n%s", out)
+	}
+	if !strings.Contains(out, head[:40]) || !strings.Contains(out, tail) {
+		t.Fatalf("the edit box does not show the whole comment\n%s", out)
+	}
+	if !strings.Contains(out, "MENTO▌") {
+		t.Fatalf("the cursor is not at the end of the comment\n%s", out)
+	}
+}
+
 func TestManifestEditorSectionSnapping(t *testing.T) {
 	data := map[string]any{
 		"set": "default",

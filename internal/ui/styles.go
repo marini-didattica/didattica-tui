@@ -184,3 +184,94 @@ func Pane(title string, body []string, width, height int, focused bool) string {
 		Padding(0, 1).
 		Render(strings.Join(content, "\n"))
 }
+
+// WrapWords wraps plain text on word boundaries, breaking words that do not
+// fit into width-sized chunks instead of truncating them with an ellipsis.
+func WrapWords(value string, width int) []string {
+	if width < 1 {
+		width = 1
+	}
+	var out []string
+	for _, paragraph := range strings.Split(value, "\n") {
+		paragraph = strings.TrimRight(paragraph, " \t\r")
+		if paragraph == "" {
+			out = append(out, "")
+			continue
+		}
+		line := ""
+		for _, word := range strings.Fields(paragraph) {
+			for lipgloss.Width(word) > width {
+				if line != "" {
+					out = append(out, line)
+					line = ""
+				}
+				var chunk string
+				chunk, word = cutWidth(word, width)
+				out = append(out, chunk)
+			}
+			if word == "" {
+				continue
+			}
+			if line == "" {
+				line = word
+				continue
+			}
+			if lipgloss.Width(line)+1+lipgloss.Width(word) <= width {
+				line += " " + word
+			} else {
+				out = append(out, line)
+				line = word
+			}
+		}
+		if line != "" {
+			out = append(out, line)
+		}
+	}
+	if len(out) == 0 {
+		out = append(out, "")
+	}
+	return out
+}
+
+// WrapRunes hard-wraps text into lines of at most width display cells,
+// preserving every rune exactly: no word logic, no whitespace collapsing.
+// Used where the text must be shown verbatim, such as edit boxes.
+func WrapRunes(value string, width int) []string {
+	if width < 1 {
+		width = 1
+	}
+	var out []string
+	for _, paragraph := range strings.Split(value, "\n") {
+		var line []rune
+		used := 0
+		for _, value := range paragraph {
+			cell := lipgloss.Width(string(value))
+			if used+cell > width && len(line) > 0 {
+				out = append(out, string(line))
+				line = line[:0]
+				used = 0
+			}
+			line = append(line, value)
+			used += cell
+		}
+		out = append(out, string(line))
+	}
+	if len(out) == 0 {
+		out = []string{""}
+	}
+	return out
+}
+
+// cutWidth splits value at the given display width.
+func cutWidth(value string, width int) (string, string) {
+	runes := []rune(value)
+	used := 0
+	for index, value := range runes {
+		cell := lipgloss.Width(string(value))
+		if used+cell > width {
+			return string(runes[:index]), string(runes[index:])
+		}
+		used += cell
+	}
+	return value, ""
+}

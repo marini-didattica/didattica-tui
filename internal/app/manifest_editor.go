@@ -2744,8 +2744,9 @@ func (e *ManifestEditor) editTextWithCursor() string {
 }
 
 // renderEditLines renders the editing prompt and returns the line that holds
-// the cursor, so the popup can scroll it into view. Multiline values are drawn
-// inside a labelled box so the textarea is clearly visible.
+// the cursor, so the popup can scroll it into view. The text is hard-wrapped:
+// long lines never get cut with an ellipsis, and multiline values are drawn
+// inside a labelled box.
 func (e *ManifestEditor) renderEditLines(width int) ([]string, int) {
 	if width < 10 {
 		width = 10
@@ -2756,37 +2757,39 @@ func (e *ManifestEditor) renderEditLines(width int) ([]string, int) {
 	}
 	lines := []string{ui.DimStyle.Render(ui.Truncate(hint, width))}
 
-	marked := e.editTextWithCursor()
-	parts := strings.Split(marked, "\n")
-	cursorLine, _ := e.editLineColumn()
-	if cursorLine >= len(parts) {
-		cursorLine = len(parts) - 1
-	}
-	if cursorLine < 0 {
-		cursorLine = 0
-	}
-
-	if !e.EditMultiline {
-		for _, part := range parts {
-			lines = append(lines, ui.Text.Render(ui.Truncate(part, width)))
+	inner := width
+	if e.EditMultiline {
+		title := ui.Truncate(e.editBoxTitle(), max(1, width-8))
+		top := "╭─ " + title + " "
+		fill := width - lipgloss.Width(top) - 1
+		if fill < 0 {
+			fill = 0
 		}
-		return lines, cursorLine + 1
+		lines = append(lines, ui.DimStyle.Render(top+strings.Repeat("─", fill)+"╮"))
+		inner = max(1, width-4)
 	}
 
-	title := ui.Truncate(e.editBoxTitle(), max(1, width-8))
-	top := "╭─ " + title + " "
-	fill := width - lipgloss.Width(top) - 1
-	if fill < 0 {
-		fill = 0
+	cursorDisplay := -1
+	marked := e.editTextWithCursor()
+	for _, part := range strings.Split(marked, "\n") {
+		for _, segment := range ui.WrapRunes(part, inner) {
+			if cursorDisplay < 0 && strings.Contains(segment, "▌") {
+				cursorDisplay = len(lines)
+			}
+			if e.EditMultiline {
+				lines = append(lines, ui.Text.Render("│ "+ui.PadRight(segment, inner)+" │"))
+			} else {
+				lines = append(lines, ui.Text.Render(segment))
+			}
+		}
 	}
-	lines = append(lines, ui.DimStyle.Render(top+strings.Repeat("─", fill)+"╮"))
-	inner := max(1, width-4)
-	for _, part := range parts {
-		cell := ui.PadRight(ui.Truncate(part, inner), inner)
-		lines = append(lines, ui.Text.Render("│ "+cell+" │"))
+	if e.EditMultiline {
+		lines = append(lines, ui.DimStyle.Render("╰"+strings.Repeat("─", max(0, width-2))+"╯"))
 	}
-	lines = append(lines, ui.DimStyle.Render("╰"+strings.Repeat("─", max(0, width-2))+"╯"))
-	return lines, cursorLine + 2
+	if cursorDisplay < 0 {
+		cursorDisplay = len(lines) - 1
+	}
+	return lines, cursorDisplay
 }
 
 // editBoxTitle is the label shown on the multiline edit box.
@@ -3089,14 +3092,23 @@ func (e *ManifestEditor) renderTableTitle(width int) string {
 }
 
 // renderFieldRows renders one property. Multiline values (comments) are shown
-// on several indented lines instead of being flattened into one line.
+// across several indented lines, wrapping long lines instead of truncating
+// them, so the whole comment is always visible.
 func (e *ManifestEditor) renderFieldRows(rowIndex int, field meField, width int) []string {
 	text, placeholder := e.fieldDisplay(field)
 	labelWidth := 16
 	valueWidth := max(8, width-2-labelWidth-3)
-	rawLines := strings.Split(text, "\n")
-	if len(rawLines) == 0 {
-		rawLines = []string{""}
+
+	var display []string
+	if field.Multiline {
+		for _, part := range strings.Split(text, "\n") {
+			display = append(display, ui.WrapWords(part, valueWidth)...)
+		}
+		if len(display) == 0 {
+			display = []string{""}
+		}
+	} else {
+		display = []string{ui.Truncate(text, valueWidth)}
 	}
 
 	selected := e.selectedCell(rowIndex)
@@ -3106,9 +3118,8 @@ func (e *ManifestEditor) renderFieldRows(rowIndex int, field meField, width int)
 	}
 	continuation := "  "
 
-	lines := make([]string, 0, len(rawLines))
-	for index, part := range rawLines {
-		part = ui.Truncate(part, valueWidth)
+	lines := make([]string, 0, len(display))
+	for index, part := range display {
 		label := strings.Repeat(" ", labelWidth)
 		if index == 0 {
 			label = ui.PadRight(field.Label, labelWidth)
