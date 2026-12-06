@@ -161,7 +161,7 @@ func (m Model) hintLine() string {
 	}
 	switch m.mode {
 	case ModeGrades:
-		return "[ ] class · H/L month · h/l grade · j/k student · ⏎ json/pdf · 5 grade · a/A annotation · x stats · o override · gt/gc tabs · gx months"
+		return "[ ] class · H/L month · h/l grade · j/k student · ⏎ json/pdf · 5 grade · a/A annotation · x stats · o override · i legend · gt/gc tabs · gx months"
 	case ModeSingleGrades:
 		if m.focus == FocusLeft {
 			return "↑↓ · ⇥ focus · ⏎/e manifest · E editor · n new file · / find · , sort · gs shell · gx files · ? help · q quit"

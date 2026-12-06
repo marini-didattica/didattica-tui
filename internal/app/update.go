@@ -500,6 +500,13 @@ func (m Model) handleGradesKey(key string) (tea.Model, tea.Cmd) {
 		} else {
 			m.setStatus("details panel closed", false)
 		}
+	case "i":
+		m.gradesLegend = !m.gradesLegend
+		if m.gradesLegend {
+			m.setStatus("legend opened · i closes", false)
+		} else {
+			m.setStatus("legend closed", false)
+		}
 	case "x":
 		return m.toggleGradeCountInStats()
 	case "a":

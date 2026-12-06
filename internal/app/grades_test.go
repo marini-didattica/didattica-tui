@@ -326,6 +326,52 @@ func TestGradesDataMarksOverrideAndDate(t *testing.T) {
 	}
 }
 
+// The legend overlay is hidden until i is pressed, shows both the color map
+// and the symbols, and floats inside the calendar pane without changing the
+// layout below it.
+func TestGradesLegendOverlay(t *testing.T) {
+	m := navigationModel()
+	m.mode = ModeGrades
+	m.clampGradeCursors()
+
+	if out := m.View(); strings.Contains(out, "SYMBOLS") {
+		t.Fatal("the legend must be hidden until i is pressed")
+	}
+
+	m = press(m, "i")
+	if !m.gradesLegend {
+		t.Fatal("i should toggle the legend on")
+	}
+	out := m.View()
+	for _, expected := range []string{
+		"Legend", "COLORS", "prova-1", "2-prova-1",
+		"SYMBOLS", "override test", "not counted in stats", "not published",
+		"grade raised", "grade lowered", "annotation", "grade override",
+	} {
+		if !strings.Contains(out, expected) {
+			t.Fatalf("the legend does not contain %q\n%s", expected, out)
+		}
+	}
+	lines := strings.Split(out, "\n")
+	width := 0
+	for _, line := range lines {
+		if lineWidth := lipgloss.Width(line); lineWidth > width {
+			width = lineWidth
+		}
+	}
+	if width > m.width {
+		t.Fatalf("the legend made the view %d cells wide, want at most %d", width, m.width)
+	}
+
+	m = press(m, "i")
+	if m.gradesLegend {
+		t.Fatal("i should toggle the legend off")
+	}
+	if out := m.View(); strings.Contains(out, "SYMBOLS") {
+		t.Fatal("the legend must hide again")
+	}
+}
+
 func TestCalendarReflectsManifestPublish(t *testing.T) {
 	m := navigationModel()
 	m.mode = ModeGrades

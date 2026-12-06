@@ -3,6 +3,8 @@ package ui
 import (
 	"strings"
 	"testing"
+
+	"github.com/charmbracelet/lipgloss"
 )
 
 func TestWrapWordsNeverTruncates(t *testing.T) {
@@ -57,6 +59,74 @@ func TestWrapRunesIsVerbatim(t *testing.T) {
 	want := strings.ReplaceAll(text, "\n", "")
 	if strings.Join(lines, "") != want {
 		t.Fatalf("wrapped text is not verbatim: %q", strings.Join(lines, ""))
+	}
+}
+
+func TestOverlayBottomRight(t *testing.T) {
+	base := strings.Join([]string{
+		"aaaaaaaaaa",
+		"bbbbbbbbbb",
+		"cccccccccc",
+		"dddddddddd",
+	}, "\n")
+	block := strings.Join([]string{
+		"xx",
+		"yy",
+	}, "\n")
+
+	out := OverlayBottomRight(base, block)
+	lines := strings.Split(out, "\n")
+	if len(lines) != 4 {
+		t.Fatalf("overlay changed the line count: %q", lines)
+	}
+	if lines[0] != "aaaaaaaaaa" {
+		t.Fatalf("the first line must be untouched: %q", lines[0])
+	}
+	if lines[1] != "bbbbbbbbxx" {
+		t.Fatalf("unexpected overlay line: %q", lines[1])
+	}
+	if lines[2] != "ccccccccyy" {
+		t.Fatalf("unexpected overlay line: %q", lines[2])
+	}
+	if lines[3] != "dddddddddd" {
+		t.Fatalf("the last line must stay as the base bottom border: %q", lines[3])
+	}
+	for index, line := range lines {
+		if got := len([]rune(line)); got != 10 {
+			t.Fatalf("line %d is %d cells wide, want 10: %q", index, got, line)
+		}
+	}
+}
+
+func TestOverlayBottomRightKeepsANSI(t *testing.T) {
+	escape := "\x1b[31m"
+	reset := "\x1b[0m"
+	base := strings.Join([]string{
+		"aaaaaaaaaa",
+		escape + "bbbbbbbbbb" + reset,
+		"cccccccccc",
+		"dddddddddd",
+	}, "\n")
+	out := OverlayBottomRight(base, "xx\nyy")
+	lines := strings.Split(out, "\n")
+	if len(lines) != 4 {
+		t.Fatalf("overlay changed the line count: %q", lines)
+	}
+	if lines[1] != escape+"bbbbbbbb"+reset+"xx" {
+		t.Fatalf("the covered line lost its styling: %q", lines[1])
+	}
+	if got := lipgloss.Width(lines[1]); got != 10 {
+		t.Fatalf("covered line is %d cells wide, want 10", got)
+	}
+}
+
+func TestOverlayBottomRightSkipsTinyBase(t *testing.T) {
+	base := "a\nb"
+	if out := OverlayBottomRight(base, "xxxxx\nxxxxx"); out != base {
+		t.Fatalf("overlay on a too small base must be a no-op: %q", out)
+	}
+	if out := OverlayBottomRight(base, "xx\nyy\nzz"); out != base {
+		t.Fatalf("overlay taller than the base must be a no-op: %q", out)
 	}
 }
 

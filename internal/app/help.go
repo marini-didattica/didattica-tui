@@ -163,6 +163,7 @@ func (m Model) helpOverlay() *Overlay {
 			{"x", "toggle count-in-stats"},
 			{"gx", "toggle empty months"},
 			{"s", "toggle the details panel"},
+			{"i", "toggle the legend overlay (colors and symbols)"},
 		},
 	}
 

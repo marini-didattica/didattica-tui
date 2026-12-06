@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 )
 
 var (
@@ -274,4 +275,46 @@ func cutWidth(value string, width int) (string, string) {
 		used += cell
 	}
 	return value, ""
+}
+
+// OverlayBottomRight lays block over the bottom-right corner of base: the
+// block's right border aligns with the base's right border and its bottom
+// border sits one line above the base's. Every covered line keeps the width
+// of the base, so the layout below is unaffected. ANSI escapes of the base
+// (its right border in particular) are preserved.
+func OverlayBottomRight(base, block string) string {
+	baseLines := strings.Split(base, "\n")
+	blockLines := strings.Split(block, "\n")
+	if len(blockLines) == 0 || len(blockLines)+2 > len(baseLines) {
+		return base
+	}
+
+	blockWidth := 0
+	for _, line := range blockLines {
+		if width := lipgloss.Width(line); width > blockWidth {
+			blockWidth = width
+		}
+	}
+	baseWidth := lipgloss.Width(baseLines[0])
+	for _, line := range baseLines[1:] {
+		if width := lipgloss.Width(line); width < baseWidth {
+			baseWidth = width
+		}
+	}
+	if baseWidth < blockWidth+2 {
+		return base
+	}
+	keep := baseWidth - blockWidth
+
+	start := len(baseLines) - 1 - len(blockLines)
+	if start < 1 {
+		return base
+	}
+	for index, blockLine := range blockLines {
+		target := start + index
+		padded := blockLine + strings.Repeat(" ", blockWidth-lipgloss.Width(blockLine))
+		line := baseLines[target]
+		baseLines[target] = ansi.Cut(line, 0, keep) + padded + ansi.Cut(line, keep+blockWidth, baseWidth)
+	}
+	return strings.Join(baseLines, "\n")
 }

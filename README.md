@@ -203,12 +203,15 @@ The tests left pane intentionally has no `s` / `t` shortcuts; it has `c` instead
 | `o` | override the selected correction grade |
 | `t` | open the corresponding test tab |
 | `c` | open the corresponding correction tab |
-| `s` | toggle the legend + student stats panel |
+| `s` | toggle the grade details panel |
+| `i` | toggle the legend overlay: colors → cohorts/tests and every card symbol |
 | `x` | toggle empty months |
 
 The grades view groups attempts by class → student → month. Cards are colored
-by cohort; the right panel shows the cohort/manifest-test legend together with
-the selected student’s stats. A small `▎` stripe marks a student who took an
+by cohort; press `i` for the legend overlay, a small box floating over the
+calendar corner that maps each color to its cohort/test and explains every card
+symbol, while `s` toggles the details panel of the selected grade. A small `▎`
+stripe marks a student who took an
 override test from `correction.json`; `⊘` marks a correction excluded from the
 statistics by `count-in-stats` and `○` a single vote whose `publish` is off —
 unpublished votes stay visible and editable everywhere.
@@ -288,8 +291,9 @@ shows set, total/max, grade and overrides.
 
 **Grades:** a class calendar with students as rows and months as columns. Each
 colored card is one test taken by that student; the color identifies the cohort.
-The collapsible right panel contains the cohort/manifest-test legend and the
-selected student's stats. Override tests carry a `▎` stripe. Grades are aligned
+The collapsible right panel shows the details of the selected grade, while `i`
+toggles a small legend overlay (colors → cohorts/tests, symbols) floating over
+the calendar. Override tests carry a `▎` stripe. Grades are aligned
 under their cohort inside each month, and month columns widen when a month
 contains more tests. From a selected grade, `enter` opens the correction as
 usual, `e` edits its JSON, `t` jumps to the test view and `c` to the correction

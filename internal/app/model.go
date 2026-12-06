@@ -73,6 +73,7 @@ type Model struct {
 	gradesCard      int
 	gradesPanelOpen bool
 	gradesShowEmpty bool
+	gradesLegend    bool
 
 	historyBack    []location
 	historyForward []location
