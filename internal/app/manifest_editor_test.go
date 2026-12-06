@@ -968,26 +968,26 @@ func TestSectionSnapKeys(t *testing.T) {
 	}
 
 	for _, msg := range []tea.KeyMsg{
-		{Type: tea.KeyCtrlJ},
-		{Type: tea.KeyCtrlJ},
-		{Type: tea.KeyCtrlK},
-		{Type: tea.KeyRunes, Runes: []rune("j"), Alt: true},
+		{Type: tea.KeyCtrlD},
+		{Type: tea.KeyCtrlD},
+		{Type: tea.KeyCtrlU},
+		{Type: tea.KeyRunes, Runes: []rune("d"), Alt: true},
 	} {
 		next, _ := m.Update(msg)
 		m = next.(Model)
 	}
 	if got := groupAt(); got != "EXERCISE E2" {
-		t.Fatalf("group after ctrl+j, ctrl+j, ctrl+k, alt+j = %q, want EXERCISE E2", got)
+		t.Fatalf("group after ctrl+d, ctrl+d, ctrl+u, alt+d = %q, want EXERCISE E2", got)
 	}
 
-	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("k"), Alt: true})
+	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("u"), Alt: true})
 	m = next.(Model)
 	if got := groupAt(); got != "EXERCISE E1" {
-		t.Fatalf("group after alt+k = %q, want EXERCISE E1", got)
+		t.Fatalf("group after alt+u = %q, want EXERCISE E1", got)
 	}
 }
 
-func TestMultilineEditCtrlJKMovesLines(t *testing.T) {
+func TestMultilineEditCtrlUDMovesLines(t *testing.T) {
 	editor := newTestCorrectionEditor(t, "prima\nseconda")
 	m := New(config.Default(), "/tmp/materiale", nil)
 	m.manifest = editor
@@ -1003,15 +1003,15 @@ func TestMultilineEditCtrlJKMovesLines(t *testing.T) {
 		t.Fatalf("cursor starts on line %d, want 1", line)
 	}
 
-	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyCtrlK})
+	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyCtrlU})
 	m = next.(Model)
 	if line, _ = editor.editLineColumn(); line != 0 {
-		t.Fatalf("ctrl+k moved to line %d, want 0", line)
+		t.Fatalf("ctrl+u moved to line %d, want 0", line)
 	}
-	next, _ = m.Update(tea.KeyMsg{Type: tea.KeyCtrlJ})
+	next, _ = m.Update(tea.KeyMsg{Type: tea.KeyCtrlD})
 	m = next.(Model)
 	if line, _ = editor.editLineColumn(); line != 1 {
-		t.Fatalf("ctrl+j moved to line %d, want 1", line)
+		t.Fatalf("ctrl+d moved to line %d, want 1", line)
 	}
 }
 
@@ -1206,15 +1206,15 @@ func TestManifestEditorSectionSnapping(t *testing.T) {
 	editor.clamp()
 	editor.moveSection(1)
 	if got := groupAt(); got != "EXERCISE E1" {
-		t.Fatalf("first ctrl+j group = %q, want EXERCISE E1", got)
+		t.Fatalf("first ctrl+d group = %q, want EXERCISE E1", got)
 	}
 	editor.moveSection(1)
 	if got := groupAt(); got != "EXERCISE E2" {
-		t.Fatalf("second ctrl+j group = %q, want EXERCISE E2", got)
+		t.Fatalf("second ctrl+d group = %q, want EXERCISE E2", got)
 	}
 	editor.moveSection(-1)
 	if got := groupAt(); got != "EXERCISE E1" {
-		t.Fatalf("ctrl+k group = %q, want EXERCISE E1", got)
+		t.Fatalf("ctrl+u group = %q, want EXERCISE E1", got)
 	}
 }
 

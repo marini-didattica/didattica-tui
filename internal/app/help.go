@@ -63,7 +63,7 @@ func (m Model) helpOverlay() *Overlay {
 		title: "Manifest editor",
 		hints: []keyHint{
 			{"j/k ↑/↓", "previous / next row"},
-			{"ctrl+j / ctrl+k", "snap to the next / previous section (alt+j / alt+k also work)"},
+			{"ctrl+d / ctrl+u", "snap to the next / previous section (alt+d / alt+u also work)"},
 			{"h/l ←/→", "previous / next column"},
 			{"0 / $", "first / last column"},
 			{"gg / G", "first / last row"},

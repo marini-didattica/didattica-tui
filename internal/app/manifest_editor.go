@@ -2457,13 +2457,13 @@ func (m Model) handleManifestKey(key string) (tea.Model, tea.Cmd) {
 		editor.Row = len(rows) - 1
 		editor.Cell = 0
 		editor.clamp()
-	case "K", "pgup", "ctrl+u":
+	case "K", "pgup":
 		editor.moveRow(-5)
-	case "J", "pgdown", "ctrl+d":
+	case "J", "pgdown":
 		editor.moveRow(5)
-	case "ctrl+k", "alt+k":
+	case "ctrl+u", "alt+u":
 		editor.moveSection(-1)
-	case "ctrl+j", "alt+j":
+	case "ctrl+d", "alt+d":
 		editor.moveSection(1)
 	case "i", "enter":
 		editor.startEdit()
@@ -2576,9 +2576,9 @@ func (m Model) handleManifestEditing(key string) (tea.Model, tea.Cmd) {
 			editor.commit()
 		case "enter":
 			editor.insertEditText("\n")
-		case "up", "ctrl+k", "alt+k":
+		case "up", "ctrl+u", "alt+u":
 			editor.moveEditLine(-1)
-		case "down", "ctrl+j", "alt+j":
+		case "down", "ctrl+d", "alt+d":
 			editor.moveEditLine(1)
 		case "left":
 			editor.moveEditRune(-1)
@@ -2592,10 +2592,6 @@ func (m Model) handleManifestEditing(key string) (tea.Model, tea.Cmd) {
 			editor.deleteEditBefore()
 		case "delete":
 			editor.deleteEditAfter()
-		case "ctrl+u":
-			editor.EditValue = ""
-			editor.EditCursor = 0
-			editor.EditScroll = 0
 		default:
 			if runes := []rune(key); len(runes) == 1 {
 				editor.insertEditText(key)
@@ -3004,7 +3000,7 @@ func (e *ManifestEditor) renderLines(width int) ([]string, int) {
 
 	lines := []string{}
 	selected := 0
-	hint := "j/k rows · ctrl+j/k sections · h/l cells · 0/$ ends · gg/G ends · / find · i edit · s substitute · o per-set · ge exercise · a fields · E editor · esc close"
+	hint := "j/k rows · ctrl+u/d sections · h/l cells · 0/$ ends · gg/G ends · / find · i edit · s substitute · o per-set · ge exercise · a fields · E editor · esc close"
 	lines = append(lines, ui.DimStyle.Render(ui.Truncate(hint, width)))
 	lines = append(lines, "")
 

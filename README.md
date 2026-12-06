@@ -241,7 +241,7 @@ one, then opens the vote editor.
 | key | action |
 |---|---|
 | `hjkl` / arrows | move rows and columns |
-| `ctrl+j` / `ctrl+k` | snap to the next / previous section (`alt+j` / `alt+k` too) |
+| `ctrl+u` / `ctrl+d` | snap to the previous / next section (`alt+u` / `alt+d` too) |
 | `gg` / `G` | first / last row · `0` / `$` first / last column |
 | `/` | fuzzy find the rows of this editor (groups, labels, values, exercises) |
 | `i` / `enter` | edit the selected value |
@@ -258,7 +258,7 @@ one, then opens the vote editor.
 | `esc` | close the editor |
 
 In a multiline value (comments, annotations) `enter` inserts a newline, the
-arrows (and `ctrl+j`/`ctrl+k`) move through the text, and `ctrl+s` saves. The
+arrows (and `ctrl+u`/`ctrl+d`) move through the text, and `ctrl+s` saves. The
 correction editor ends with a score summary: points, converted grade and final
 grade with the same `↑ ↓ ◆` symbols used in the calendar, plus the reason of
 any adjustment. Scrolling keeps the cursor near the middle of the box.
