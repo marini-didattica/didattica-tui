@@ -1061,6 +1061,65 @@ func (e *ManifestEditor) moveCell(delta int) {
 	e.clamp()
 }
 
+// sectionAnchors returns the rows that start a logical section: the first row
+// of every field group, every category banner and the total row.
+func (e *ManifestEditor) sectionAnchors(rows []meRow) []int {
+	anchors := make([]int, 0)
+	lastGroup := ""
+	haveGroup := false
+	for index, row := range rows {
+		switch row.Kind {
+		case meRowField:
+			group := e.Fields[row.Field].Group
+			if !haveGroup || group != lastGroup {
+				anchors = append(anchors, index)
+				lastGroup = group
+				haveGroup = true
+			}
+		case meRowCategory, meRowTotal:
+			anchors = append(anchors, index)
+		}
+	}
+	return anchors
+}
+
+// moveSection snaps the cursor to the previous/next section start.
+func (e *ManifestEditor) moveSection(delta int) {
+	rows := e.rows()
+	if len(rows) == 0 {
+		return
+	}
+	anchors := e.sectionAnchors(rows)
+	if len(anchors) == 0 {
+		return
+	}
+	target := -1
+	if delta > 0 {
+		for _, index := range anchors {
+			if index > e.Row {
+				target = index
+				break
+			}
+		}
+	} else {
+		for index := len(anchors) - 1; index >= 0; index-- {
+			if anchors[index] < e.Row {
+				target = anchors[index]
+				break
+			}
+		}
+	}
+	if target < 0 {
+		return
+	}
+	if e.Row >= 0 && e.Row < len(rows) {
+		e.storeCell(rows[e.Row])
+	}
+	e.Row = target
+	e.restoreCell(rows[target])
+	e.clamp()
+}
+
 func (e *ManifestEditor) activeSetName() string {
 	if len(e.Sets) == 0 {
 		return ""
@@ -2318,6 +2377,10 @@ func (m Model) handleManifestKey(key string) (tea.Model, tea.Cmd) {
 		editor.moveRow(-5)
 	case "J", "pgdown", "ctrl+d":
 		editor.moveRow(5)
+	case "ctrl+k":
+		editor.moveSection(-1)
+	case "ctrl+j":
+		editor.moveSection(1)
 	case "i", "enter":
 		editor.startEdit()
 	case "s":
@@ -2697,7 +2760,7 @@ func (e *ManifestEditor) renderLines(width int) ([]string, int) {
 
 	lines := []string{}
 	selected := 0
-	hint := "j/k rows · h/l cells · 0/$ ends · gg/G top/bottom · tab set · i edit · s substitute · o per-set · ge exercise · a columns · t test · E editor · esc close"
+	hint := "j/k rows · ctrl+j/k sections · h/l cells · 0/$ ends · gg/G ends · tab set · i edit · s substitute · o per-set · ge exercise · a fields · E editor · esc close"
 	lines = append(lines, ui.DimStyle.Render(ui.Truncate(hint, width)))
 	lines = append(lines, "")
 

@@ -60,6 +60,7 @@ func (m Model) helpOverlay() *Overlay {
 		title: "Manifest editor",
 		hints: []keyHint{
 			{"j/k ↑/↓", "previous / next row"},
+			{"ctrl+j / ctrl+k", "snap to the next / previous section"},
 			{"h/l ←/→", "previous / next column"},
 			{"0 / $", "first / last column"},
 			{"gg / G", "first / last row"},
@@ -69,7 +70,9 @@ func (m Model) helpOverlay() *Overlay {
 			{"s", "substitute the selected value (starts empty; esc keeps the original)"},
 			{"o", "edit individual values per set"},
 			{"ge", "open the selected exercise file in the external editor"},
-			{"a / ga", "show / hide optional columns (difficulty, sets, file, answer-file)"},
+			{"a / ga", "show / hide optional fields (corrections start with score + comment only)"},
+			{"enter / ctrl+s", "save · in a multiline comment enter adds a newline, ctrl+s saves"},
+			{"e", "edit the selected multiline field in the external editor"},
 			{"t", "open the referenced test manifest (correction manifests)"},
 			{"space", "toggle a boolean property"},
 			{"E", "open the file in the external editor"},

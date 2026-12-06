@@ -703,6 +703,42 @@ func TestCorrectionEditorTextCursorMovesWithArrows(t *testing.T) {
 	}
 }
 
+func TestManifestEditorSectionSnapping(t *testing.T) {
+	data := map[string]any{
+		"set": "default",
+		"exercises": map[string]any{
+			"E1": map[string]any{"score": float64(1)},
+			"E2": map[string]any{"score": float64(2)},
+		},
+	}
+	editor := &ManifestEditor{Kind: manifestCorrectionStudent, Data: data}
+	editor.Fields = meBuildFields(editor)
+	editor.clamp()
+
+	groupAt := func() string {
+		rows := editor.rows()
+		if editor.Row < 0 || editor.Row >= len(rows) || rows[editor.Row].Kind != meRowField {
+			return ""
+		}
+		return editor.Fields[rows[editor.Row].Field].Group
+	}
+
+	editor.Row = 0
+	editor.clamp()
+	editor.moveSection(1)
+	if got := groupAt(); got != "EXERCISE E1" {
+		t.Fatalf("first ctrl+j group = %q, want EXERCISE E1", got)
+	}
+	editor.moveSection(1)
+	if got := groupAt(); got != "EXERCISE E2" {
+		t.Fatalf("second ctrl+j group = %q, want EXERCISE E2", got)
+	}
+	editor.moveSection(-1)
+	if got := groupAt(); got != "EXERCISE E1" {
+		t.Fatalf("ctrl+k group = %q, want EXERCISE E1", got)
+	}
+}
+
 func TestManifestEditorKeepsColumnAcrossSections(t *testing.T) {
 	data := testExamObject()
 	categories := data["categories"].([]any)
