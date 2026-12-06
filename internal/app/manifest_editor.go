@@ -2418,9 +2418,9 @@ func (m Model) handleManifestKey(key string) (tea.Model, tea.Cmd) {
 		editor.moveRow(-5)
 	case "J", "pgdown", "ctrl+d":
 		editor.moveRow(5)
-	case "ctrl+k":
+	case "ctrl+k", "alt+k":
 		editor.moveSection(-1)
-	case "ctrl+j":
+	case "ctrl+j", "alt+j":
 		editor.moveSection(1)
 	case "i", "enter":
 		editor.startEdit()
@@ -2524,13 +2524,13 @@ func (m Model) handleManifestEditing(key string) (tea.Model, tea.Cmd) {
 		switch key {
 		case "esc":
 			cancel()
-		case "ctrl+s":
+		case "ctrl+s", "alt+s":
 			editor.commit()
 		case "enter":
 			editor.insertEditText("\n")
-		case "up":
+		case "up", "ctrl+k", "alt+k":
 			editor.moveEditLine(-1)
-		case "down":
+		case "down", "ctrl+j", "alt+j":
 			editor.moveEditLine(1)
 		case "left":
 			editor.moveEditRune(-1)

@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	tea "github.com/charmbracelet/bubbletea"
+
 	"didattica-tui/internal/config"
 	"didattica-tui/internal/materiale"
 	"didattica-tui/internal/runner"
@@ -936,6 +938,80 @@ func TestCorrectionEditorMultilineEditBoxRenders(t *testing.T) {
 		if !strings.Contains(out, expected) {
 			t.Fatalf("multiline edit box missing %q\n%s", expected, out)
 		}
+	}
+}
+
+// TestSectionSnapKeys exercises the section-snapping bindings through real
+// bubbletea key messages, including the alt alternates.
+func TestSectionSnapKeys(t *testing.T) {
+	data := map[string]any{
+		"set": "default",
+		"exercises": map[string]any{
+			"E1": map[string]any{"score": float64(1)},
+			"E2": map[string]any{"score": float64(2)},
+		},
+	}
+	editor := &ManifestEditor{Kind: manifestCorrectionStudent, Data: data}
+	editor.Fields = meBuildFields(editor)
+	editor.clamp()
+	m := New(config.Default(), "/tmp/materiale", nil)
+	m.manifest = editor
+	m.width = 120
+	m.height = 45
+
+	groupAt := func() string {
+		rows := editor.rows()
+		if editor.Row < 0 || editor.Row >= len(rows) || rows[editor.Row].Kind != meRowField {
+			return ""
+		}
+		return editor.Fields[rows[editor.Row].Field].Group
+	}
+
+	for _, msg := range []tea.KeyMsg{
+		{Type: tea.KeyCtrlJ},
+		{Type: tea.KeyCtrlJ},
+		{Type: tea.KeyCtrlK},
+		{Type: tea.KeyRunes, Runes: []rune("j"), Alt: true},
+	} {
+		next, _ := m.Update(msg)
+		m = next.(Model)
+	}
+	if got := groupAt(); got != "EXERCISE E2" {
+		t.Fatalf("group after ctrl+j, ctrl+j, ctrl+k, alt+j = %q, want EXERCISE E2", got)
+	}
+
+	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("k"), Alt: true})
+	m = next.(Model)
+	if got := groupAt(); got != "EXERCISE E1" {
+		t.Fatalf("group after alt+k = %q, want EXERCISE E1", got)
+	}
+}
+
+func TestMultilineEditCtrlJKMovesLines(t *testing.T) {
+	editor := newTestCorrectionEditor(t, "prima\nseconda")
+	m := New(config.Default(), "/tmp/materiale", nil)
+	m.manifest = editor
+	m.width = 120
+	m.height = 45
+
+	editor.Row = correctionFieldRow(t, editor, "comment")
+	editor.Cell = 1
+	editor.clamp()
+	editor.startEdit()
+	line, _ := editor.editLineColumn()
+	if line != 1 {
+		t.Fatalf("cursor starts on line %d, want 1", line)
+	}
+
+	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyCtrlK})
+	m = next.(Model)
+	if line, _ = editor.editLineColumn(); line != 0 {
+		t.Fatalf("ctrl+k moved to line %d, want 0", line)
+	}
+	next, _ = m.Update(tea.KeyMsg{Type: tea.KeyCtrlJ})
+	m = next.(Model)
+	if line, _ = editor.editLineColumn(); line != 1 {
+		t.Fatalf("ctrl+j moved to line %d, want 1", line)
 	}
 }
 
