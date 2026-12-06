@@ -107,6 +107,7 @@ const (
 	PickerCompileTest PickerKind = iota
 	PickerSort
 	PickerSingleGradeFile
+	PickerSingleGradeClass
 	PickerDelete
 )
 

@@ -491,3 +491,123 @@ func TestSingleGradesRightOpensSingleGradeEditor(t *testing.T) {
 		}
 	}
 }
+
+func multiClassSingleGradeModel(t *testing.T) Model {
+	t.Helper()
+	dir := t.TempDir()
+	state := materiale.State{
+		Version: 1,
+		Cohorts: []materiale.Cohort{
+			{Class: "1c", Name: "a", Kind: "additional", ManifestPath: filepath.Join(dir, "a.json")},
+			{Class: "2c", Name: "b", Kind: "additional", ManifestPath: filepath.Join(dir, "b.json")},
+		},
+	}
+	m := New(config.Default(), dir, nil)
+	m.state = state
+	m.loaded = true
+	m.width = 120
+	m.height = 40
+	m.mode = ModeSingleGrades
+	m.clampCursors()
+	return m
+}
+
+// n asks for the class of the new single-grade file, starting on the class
+// under the cursor.
+func TestNewSingleGradeFileAsksForClass(t *testing.T) {
+	m := multiClassSingleGradeModel(t)
+	m.leftCursor = m.singleGradeIndex("2c", "b")
+	m.clampCursors()
+
+	m = update(m, key("n"))
+	if m.picker == nil || m.picker.Kind != PickerSingleGradeClass {
+		t.Fatalf("expected the class picker, status = %q", m.status)
+	}
+	if got := m.picker.Items[m.picker.Cursor].Class; got != "2c" {
+		t.Fatalf("default class = %q, want the class under the cursor (2c)", got)
+	}
+
+	m.picker.Cursor = 0 // 1c
+	m = update(m, key("enter"))
+	if m.input == nil || m.input.NewClass != "1c" {
+		t.Fatalf("input class = %+v, want 1c", m.input)
+	}
+	m.input.Value = "voto-orale"
+	m = update(m, key("enter"))
+
+	path := filepath.Join(m.root, "content", "raw", "private", "admin", "corrections", "1c", "voto-orale.json")
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("the file was not created in 1c: %v", err)
+	}
+	object, err := readJSONObject(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if object["title"] != "voto orale" {
+		t.Fatalf("title = %#v", object["title"])
+	}
+	if _, ok := object["mezzena-nicolò"]; ok {
+		t.Fatal("no student entry should be added in the other class")
+	}
+}
+
+// The calendar flow keeps the student for their own class and drops it when
+// the chosen class is another one.
+func TestCalendarNewSingleGradeFileClassChoice(t *testing.T) {
+	m := singleGradeTestModel(t)
+	// Add another class to the snapshot.
+	m.state.Cohorts = append(m.state.Cohorts, materiale.Cohort{
+		Class: "1c", Name: "altro", Kind: "additional",
+		ManifestPath: filepath.Join(m.root, "altro.json"),
+	})
+	m.mode = ModeGrades
+	for index, class := range m.gradeData().Classes {
+		if class.Name == "2c" {
+			m.gradesClass = index
+		}
+	}
+	m.clampGradeCursors()
+	selectGradesStudent(&m, "mezzena-nicolò")
+	m.clampGradeCursors()
+
+	m = update(m, key("n"))
+	if m.picker == nil || m.picker.Kind != PickerSingleGradeFile {
+		t.Fatalf("expected the file picker, status = %q", m.status)
+	}
+	m.picker.Cursor = len(m.picker.Items) - 1 // create new
+	m = update(m, key("enter"))
+	if m.picker == nil || m.picker.Kind != PickerSingleGradeClass {
+		t.Fatalf("expected the class picker, status = %q", m.status)
+	}
+	if got := m.picker.Items[m.picker.Cursor].Class; got != "2c" {
+		t.Fatalf("default class = %q, want the class at n time (2c)", got)
+	}
+
+	// Pick the other class: the student entry must not follow.
+	for index, item := range m.picker.Items {
+		if item.Class == "1c" {
+			m.picker.Cursor = index
+		}
+	}
+	m = update(m, key("enter"))
+	if m.input == nil || m.input.NewClass != "1c" {
+		t.Fatalf("input class = %+v, want 1c", m.input)
+	}
+	if m.input.NewStudentKey != "" || m.input.NewOpenEntry {
+		t.Fatalf("student = %q open=%v, want no entry in another class", m.input.NewStudentKey, m.input.NewOpenEntry)
+	}
+	m.input.Value = "voto-orale"
+	m = update(m, key("enter"))
+
+	path := filepath.Join(m.root, "content", "raw", "private", "admin", "corrections", "1c", "voto-orale.json")
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("the file was not created in 1c: %v", err)
+	}
+	object, err := readJSONObject(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := object["mezzena-nicolò"]; ok {
+		t.Fatal("the student from 2c must not be added to a 1c file")
+	}
+}

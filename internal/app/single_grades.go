@@ -316,6 +316,77 @@ func (m Model) openSingleGradeFilePicker(class, studentKey, studentName string) 
 	return m, nil
 }
 
+// singleGradeClasses lists the classes known to the snapshot, sorted.
+func (m Model) singleGradeClasses() []string {
+	seen := make(map[string]bool, len(m.state.Cohorts))
+	classes := make([]string, 0, len(m.state.Cohorts))
+	for _, cohort := range m.state.Cohorts {
+		if cohort.Class == "" || seen[cohort.Class] {
+			continue
+		}
+		seen[cohort.Class] = true
+		classes = append(classes, cohort.Class)
+	}
+	sort.Strings(classes)
+	return classes
+}
+
+// openSingleGradeClassPicker asks which class the new single-grade file
+// belongs to. The cursor starts on the class under the cursor when n was
+// pressed; with a single class the picker is skipped.
+func (m Model) openSingleGradeClassPicker(defaultClass, studentKey, studentName string) (tea.Model, tea.Cmd) {
+	classes := m.singleGradeClasses()
+	if len(classes) == 0 {
+		if defaultClass == "" {
+			m.setStatus("no classes in the snapshot", true)
+			return m, nil
+		}
+		classes = []string{defaultClass}
+	}
+	if len(classes) == 1 {
+		return m.openSingleGradeFileInput(classes[0], studentKey, studentName)
+	}
+
+	items := make([]PickerItem, 0, len(classes))
+	cursor := 0
+	for index, class := range classes {
+		item := PickerItem{Label: class, Class: class}
+		if studentKey != "" && class == defaultClass {
+			// The student entry only makes sense in their own class.
+			item.StudentKey = studentKey
+			item.StudentName = studentName
+		}
+		items = append(items, item)
+		if class == defaultClass {
+			cursor = index
+		}
+	}
+	m.picker = &Picker{
+		Title:  "New single-grade file · choose a class",
+		Kind:   PickerSingleGradeClass,
+		Items:  items,
+		Cursor: cursor,
+	}
+	return m, nil
+}
+
+// openSingleGradeFileInput asks for the file name once the class is known.
+func (m Model) openSingleGradeFileInput(class, studentKey, studentName string) (tea.Model, tea.Cmd) {
+	if class == "" {
+		m.setStatus("no class selected", false)
+		return m, nil
+	}
+	m.input = &InputState{
+		Kind:           InputNewSingleGradeFile,
+		Label:          "New single-grade file · " + class,
+		NewClass:       class,
+		NewStudentKey:  studentKey,
+		NewStudentName: studentName,
+		NewOpenEntry:   studentKey != "",
+	}
+	return m, nil
+}
+
 func (m Model) openGradeNewSingleGradePicker() (tea.Model, tea.Cmd) {
 	class, ok := m.selectedGradeClass()
 	if !ok {
@@ -371,12 +442,7 @@ func (m Model) newSingleGradeFromPane() (tea.Model, tea.Cmd) {
 		m.setStatus("no class selected", false)
 		return m, nil
 	}
-	m.input = &InputState{
-		Kind:     InputNewSingleGradeFile,
-		Label:    "New single-grade file · " + class,
-		NewClass: class,
-	}
-	return m, nil
+	return m.openSingleGradeClassPicker(class, "", "")
 }
 
 func sanitizeSingleGradeName(raw string) string {

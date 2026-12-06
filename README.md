@@ -148,7 +148,7 @@ under the cursor); `ctrl+i` (or `ctrl+n`) moves forward again after going back.
 | `t` | tests mode at the manifest test |
 | `e` | edit `manifest.json` in the integrated editor |
 | `E` | edit `manifest.json` in the external editor |
-| `n` | create a new single-grade file in this class |
+| `n` | create a new single-grade file (choose the class; the picker defaults to the selected one) |
 | `d` | delete the whole cohort (manifest, answers, corrections) |
 | `ctrl+u` / `ctrl+d` | previous / next class |
 | `gs` | shell in the cohort directory |
@@ -168,7 +168,7 @@ sort order.
 | `t` | tests mode at the **effective** test |
 | `e` | edit the correction in the integrated editor |
 | `E` | edit the correction in the external editor |
-| `n` | add a single grade to this student (pick or create the file) |
+| `n` | add a single grade to this student (pick or create the file; the new-file class defaults to the selected one) |
 | `d` | delete this student's correction file |
 | `ctrl+u` / `ctrl+d` | previous / next class |
 | `gs` / `gx` | shell / file manager in the cohort directory |
@@ -214,7 +214,7 @@ cohort manifest, not on the test descriptor.
 | `tab` / `shift+tab` | cycle tests inside the selected month cell |
 | `/` | fuzzy find a student in the selected class |
 | `enter` | single votes open the integrated editor; test votes compile and open the correction |
-| `n` | add a single grade to this student (pick or create the file) |
+| `n` | add a single grade to this student (pick or create the file; the new-file class defaults to the selected one) |
 | `e` | edit the selected grade in the integrated editor |
 | `E` | edit the selected grade JSON in the external editor |
 | `5` | edit the selected individual grade |
@@ -257,7 +257,7 @@ the override and the override reason.
 | `ctrl+u` / `ctrl+d` | previous / next class |
 | `enter` / `e` | edit the selected file manifest (left) or single vote (right) in the integrated editor |
 | `E` | open the selected JSON file in the external editor |
-| `n` | new single-grade file in this class (left) / new vote for the selected student (right) |
+| `n` | new single-grade file (left; choose the class) / new vote for the selected student (right) |
 | `s` / `S` | count-in-stats: the selected file/vote / the whole file |
 | `p` / `P` | publish: the selected vote override / the whole file |
 | `d` | delete the selected file (left) or single vote (right) |

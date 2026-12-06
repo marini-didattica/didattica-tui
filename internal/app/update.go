@@ -895,18 +895,12 @@ func (m Model) confirmPicker() (tea.Model, tea.Cmd) {
 		return m.prepareTest(test.Name, test.DescriptorPath, item.Set, item.Source, picker.OpenEditor)
 	case PickerSingleGradeFile:
 		if item.IsNew {
-			m.input = &InputState{
-				Kind:           InputNewSingleGradeFile,
-				Label:          "New single-grade file · " + item.Class,
-				NewClass:       item.Class,
-				NewStudentKey:  item.StudentKey,
-				NewStudentName: item.StudentName,
-				NewOpenEntry:   item.StudentKey != "",
-			}
-			return m, nil
+			return m.openSingleGradeClassPicker(item.Class, item.StudentKey, item.StudentName)
 		}
 		label := "new grade · " + item.StudentName
 		return m.appendSingleGradeEntry(item.Path, item.StudentKey, label)
+	case PickerSingleGradeClass:
+		return m.openSingleGradeFileInput(item.Class, item.StudentKey, item.StudentName)
 	}
 	return m, nil
 }
