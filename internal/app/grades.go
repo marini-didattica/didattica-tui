@@ -51,6 +51,7 @@ type gradeCohortInfo struct {
 	Key        string
 	MainTest   string
 	Date       string
+	Publish    bool
 	ColorIndex int
 }
 
@@ -126,6 +127,7 @@ func (m Model) gradeData() gradeData {
 			Key:        key,
 			MainTest:   pointerString(cohort.TestName),
 			Date:       manifestDate(cohort.Manifest),
+			Publish:    cohort.Manifest != nil && cohort.Manifest.Publish,
 			ColorIndex: colorIndex[key],
 		}
 		data.Cohorts[key] = info
@@ -164,6 +166,7 @@ func (m Model) gradeData() gradeData {
 					Class:      attempt.Class,
 					Name:       attempt.Cohort,
 					Key:        key,
+					Publish:    true,
 					ColorIndex: 0,
 				}
 				data.Cohorts[key] = cohortInfo
@@ -225,7 +228,7 @@ func (m Model) gradeData() gradeData {
 					attempt.Via == "override" ||
 					(cohortInfo.MainTest != "" && test.Name != cohortInfo.MainTest),
 				CountInStats:        attempt.CountInStats,
-				Published:           true,
+				Published:           cohortInfo.Publish,
 				GradeAdjusted:       pointerString(attempt.GradeAdjusted),
 				GradeOverride:       attempt.GradeOverride,
 				GradeOverrideReason: pointerString(attempt.GradeOverrideReason),

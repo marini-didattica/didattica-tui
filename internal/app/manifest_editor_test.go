@@ -1182,6 +1182,43 @@ func TestEditorScrollOffsetCentersTheCursor(t *testing.T) {
 	}
 }
 
+// Every publish-related property of the backend schemas must be reachable
+// from the integrated editors. Correction descriptors have no per-student
+// publish key at all: their votes inherit the cohort manifest flags.
+func TestCorrectionEditorsExposeEveryPublishProperty(t *testing.T) {
+	fieldLabels := func(editor *ManifestEditor) map[string]bool {
+		out := make(map[string]bool)
+		for _, field := range editor.Fields {
+			out[field.Label] = true
+		}
+		return out
+	}
+
+	manifest := &ManifestEditor{Kind: manifestCorrection, Data: map[string]any{}}
+	manifest.Fields = meBuildFields(manifest)
+	labels := fieldLabels(manifest)
+	if !labels["publish"] || !labels["force-publish"] {
+		t.Fatalf("the manifest editor must expose publish and force-publish: %v", labels)
+	}
+
+	student := newTestCorrectionEditor(t, "")
+	if labels := fieldLabels(student); labels["publish"] {
+		t.Fatalf("per-student publish is not a correction schema property: %v", labels)
+	}
+
+	single := &ManifestEditor{
+		Kind:       manifestSingleGrade,
+		Path:       filepath.Join(t.TempDir(), "voto.json"),
+		Data:       map[string]any{"date": "2026-12-05", "title": "Voto"},
+		StudentKey: "student",
+		EntryIndex: 0,
+	}
+	single.Fields = meBuildFields(single)
+	if !fieldLabels(single)["publish"] {
+		t.Fatal("the single-grade editor must expose the per-entry publish override")
+	}
+}
+
 func TestManifestEditorSectionSnapping(t *testing.T) {
 	data := map[string]any{
 		"set": "default",

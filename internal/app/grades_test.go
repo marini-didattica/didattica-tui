@@ -326,6 +326,41 @@ func TestGradesDataMarksOverrideAndDate(t *testing.T) {
 	}
 }
 
+func TestCalendarReflectsManifestPublish(t *testing.T) {
+	m := navigationModel()
+	m.mode = ModeGrades
+	m.clampGradeCursors()
+
+	eventPublished := func() bool {
+		data := m.gradeData()
+		for _, class := range data.Classes {
+			for _, student := range class.Students {
+				for _, events := range student.Events {
+					for _, event := range events {
+						if event.Class == "2c" && event.Cohort == "prova-1" {
+							return event.Published
+						}
+					}
+				}
+			}
+		}
+		return true
+	}
+
+	if !eventPublished() {
+		t.Fatal("a cohort with publish on must not mark its votes unpublished")
+	}
+
+	m.state.Cohorts[0].Manifest.Publish = false
+	if eventPublished() {
+		t.Fatal("manifest publish off must mark the cohort votes as not published")
+	}
+	out := m.View()
+	if !strings.Contains(out, "○") {
+		t.Fatalf("the calendar does not mark the unpublished vote\n%s", out)
+	}
+}
+
 func TestGradesViewSurvivesSizes(t *testing.T) {
 	for _, size := range [][2]int{{80, 24}, {60, 14}, {200, 60}} {
 		m := navigationModel()
