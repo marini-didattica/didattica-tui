@@ -2965,21 +2965,33 @@ func (m Model) renderManifestEditorView(width, height int) string {
 	if capacity < 1 {
 		capacity = 1
 	}
-	offset := 0
-	if selected >= capacity {
-		offset = selected - capacity + 1
-	}
-	if maxOffset := len(lines) - capacity; offset > maxOffset {
-		offset = maxOffset
-	}
-	if offset < 0 {
-		offset = 0
-	}
+	offset := editorScrollOffset(selected, capacity, len(lines))
 	if len(lines) > capacity {
 		lines = lines[offset : offset+capacity]
 	}
 	pane := ui.Pane(editor.Label, lines, boxWidth, boxHeight, true)
 	return lipgloss.Place(width, height, lipgloss.Center, lipgloss.Center, pane)
+}
+
+// editorScrollOffset keeps the selected line near the middle of the viewport,
+// mirroring the pane lists: the cursor only touches the top and bottom edges
+// at the ends of the content, instead of being pinned to the last line.
+func editorScrollOffset(selected, capacity, lineCount int) int {
+	if capacity < 1 {
+		capacity = 1
+	}
+	maxOffset := lineCount - capacity
+	if maxOffset < 0 {
+		maxOffset = 0
+	}
+	offset := selected - capacity/2
+	if offset > maxOffset {
+		offset = maxOffset
+	}
+	if offset < 0 {
+		offset = 0
+	}
+	return offset
 }
 
 func (e *ManifestEditor) renderLines(width int) ([]string, int) {

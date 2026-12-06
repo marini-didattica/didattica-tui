@@ -1151,6 +1151,37 @@ func TestManifestFinderDoesNotStealTyping(t *testing.T) {
 	}
 }
 
+func TestEditorScrollOffsetCentersTheCursor(t *testing.T) {
+	const capacity = 13
+	const lineCount = 40
+
+	// Top of the content: start at the first line.
+	if got := editorScrollOffset(0, capacity, lineCount); got != 0 {
+		t.Fatalf("offset at 0 = %d, want 0", got)
+	}
+	// The upper half still shows the first lines.
+	if got := editorScrollOffset(capacity/2, capacity, lineCount); got != 0 {
+		t.Fatalf("offset at the middle threshold = %d, want 0", got)
+	}
+	// Middle of a long editor: the cursor stays centered instead of being
+	// glued to the bottom edge of the box (the old bottom-pin behaviour).
+	offset := editorScrollOffset(26, capacity, lineCount)
+	if offset != 26-capacity/2 {
+		t.Fatalf("offset at 26 = %d, want %d", offset, 26-capacity/2)
+	}
+	if relative := 26 - offset; relative != capacity/2 {
+		t.Fatalf("cursor sits at viewport row %d, want %d", relative, capacity/2)
+	}
+	// The very end still shows the last lines.
+	if got := editorScrollOffset(lineCount-1, capacity, lineCount); got != lineCount-capacity {
+		t.Fatalf("offset at the end = %d, want %d", got, lineCount-capacity)
+	}
+	// Short content never scrolls.
+	if got := editorScrollOffset(5, capacity, 10); got != 0 {
+		t.Fatalf("offset in short content = %d, want 0", got)
+	}
+}
+
 func TestManifestEditorSectionSnapping(t *testing.T) {
 	data := map[string]any{
 		"set": "default",
