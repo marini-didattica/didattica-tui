@@ -170,9 +170,9 @@ func (m Model) hintLine() string {
 		return "↑↓ · ⇥ focus · / find · , sort · ⏎ open correction · t tests · e json · E editor · gs shell · gx files · ? help · q quit"
 	default:
 		if m.focus == FocusLeft {
-			return "↑↓ · ⇥ focus · / find · , sort · ⏎ watch test · s stats · t tests · e manifest · E editor · ? help · q quit"
+			return "↑↓ · ⇥ focus · / find · , sort · ⏎ watch test · s stats · t tests · e manifest · n grade · E editor · ? help · q quit"
 		}
-		return "↑↓ · ⇥ focus · / find · , sort · ⏎ open · s stats · t tests · e json · E editor · ? help · q quit"
+		return "↑↓ · ⇥ focus · / find · , sort · ⏎ open · n grade · s stats · t tests · e json · E editor · ? help · q quit"
 	}
 }
 
@@ -253,9 +253,17 @@ func (m Model) leftItems() []viewItem {
 
 func (m Model) cohortItems() []viewItem {
 	order := m.cohortOrder()
-	items := make([]viewItem, 0, len(order))
+	items := make([]viewItem, 0, len(order)+4)
+	lastClass := ""
 	for position, index := range order {
-		items = append(items, m.cohortItem(m.state.Cohorts[index], position == m.leftCursor))
+		cohort := m.state.Cohorts[index]
+		if cohort.Class != lastClass {
+			lastClass = cohort.Class
+			items = append(items, viewItem{
+				lines: []string{ui.Section.Render(strings.ToUpper(cohort.Class))},
+			})
+		}
+		items = append(items, m.cohortItem(cohort, position == m.leftCursor))
 	}
 	if len(items) == 0 {
 		items = append(items, viewItem{lines: []string{ui.DimStyle.Render("No cohorts")}})
@@ -466,9 +474,17 @@ func (m Model) studentItems() []viewItem {
 
 func (m Model) singleGradeItems() []viewItem {
 	order := m.singleGradeOrder()
-	items := make([]viewItem, 0, len(order))
+	items := make([]viewItem, 0, len(order)+4)
+	lastClass := ""
 	for position, index := range order {
-		items = append(items, m.additionalCohortItem(m.state.Cohorts[index], position == m.leftCursor))
+		cohort := m.state.Cohorts[index]
+		if cohort.Class != lastClass {
+			lastClass = cohort.Class
+			items = append(items, viewItem{
+				lines: []string{ui.Section.Render(strings.ToUpper(cohort.Class))},
+			})
+		}
+		items = append(items, m.additionalCohortItem(cohort, position == m.leftCursor))
 	}
 	if len(items) == 0 {
 		items = append(items, viewItem{lines: []string{ui.DimStyle.Render("No single-grade files")}})

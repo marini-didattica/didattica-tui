@@ -39,9 +39,14 @@ func (m Model) singleGradeOrder() []int {
 		}
 	}
 	mode := m.singleSort.left
+	// Group by class first, like the corrections pane, so the headers stay
+	// contiguous under every sort mode.
 	sort.SliceStable(order, func(i, j int) bool {
 		a := m.state.Cohorts[order[i]]
 		b := m.state.Cohorts[order[j]]
+		if strings.ToLower(a.Class) != strings.ToLower(b.Class) {
+			return strings.ToLower(a.Class) < strings.ToLower(b.Class)
+		}
 		return lessByMode(
 			mode,
 			cohortName(a), cohortName(b),
@@ -325,20 +330,38 @@ func (m Model) openGradeNewSingleGradePicker() (tea.Model, tea.Cmd) {
 	return m.openSingleGradeFilePicker(class.Name, student.Slug, student.Name)
 }
 
+// newSingleGradeFromPane backs `n`. On a cohort/file row (left focus) it
+// creates a new single-grade file in the class of the current selection; on a
+// student/vote row (right focus) it adds a new vote for that student, choosing
+// or creating the file exactly like the calendar flow.
 func (m Model) newSingleGradeFromPane() (tea.Model, tea.Cmd) {
-	if m.focus == FocusRight {
-		entry, ok := m.selectedSingleGradeEntry()
-		if !ok {
-			m.setStatus("select a grade first", false)
-			return m, nil
+	class := ""
+
+	switch m.mode {
+	case ModeSingleGrades:
+		if m.focus == FocusRight {
+			if entry, ok := m.selectedSingleGradeEntry(); ok {
+				// The file is already selected here: append directly.
+				return m.appendSingleGradeEntry(entry.Path, entry.StudentKey, "new grade · "+entry.StudentName)
+			}
 		}
-		return m.appendSingleGradeEntry(entry.Path, entry.StudentKey, "new grade · "+entry.StudentName)
+		if cohort := m.selectedSingleGradeCohort(); cohort != nil {
+			class = cohort.Class
+		}
+	case ModeCorrections:
+		if m.focus == FocusRight {
+			student := m.selectedStudent()
+			if student == nil {
+				m.setStatus("no student selected", false)
+				return m, nil
+			}
+			return m.openSingleGradeFilePicker(student.Class, student.Slug, student.DisplayName)
+		}
+		if cohort := m.selectedCohort(); cohort != nil {
+			class = cohort.Class
+		}
 	}
 
-	class := ""
-	if cohort := m.selectedSingleGradeCohort(); cohort != nil {
-		class = cohort.Class
-	}
 	if class == "" {
 		if selected, ok := m.selectedGradeClass(); ok {
 			class = selected.Name

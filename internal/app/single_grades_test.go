@@ -231,6 +231,78 @@ func TestPaneSwitchUnderManifestOverlay(t *testing.T) {
 	}
 }
 
+func TestPanesGroupEntriesByClass(t *testing.T) {
+	m := singleGradeTestModel(t)
+	// A second single-grade file in another class, with a later date so a
+	// date sort would love to move it first.
+	m.state.Cohorts = append(m.state.Cohorts, materiale.Cohort{
+		Class:        "1c",
+		Name:         "voto-orale",
+		Dir:          m.root,
+		ManifestPath: filepath.Join(m.root, "voto-orale.json"),
+		Valid:        true,
+		Kind:         "additional",
+		Title:        strptr("Voto orale"),
+		Manifest:     &materiale.Manifest{Date: strptr("2026-12-10"), Publish: true, Title: strptr("Voto orale")},
+	})
+
+	m.mode = ModeCorrections
+	m.clampCursors()
+	out := m.View()
+	if !strings.Contains(out, "1C") || !strings.Contains(out, "2C") {
+		t.Fatalf("corrections left pane is not grouped by class\n%s", out)
+	}
+
+	m.mode = ModeSingleGrades
+	m.leftCursor = 0
+	m.clampCursors()
+	out = m.View()
+	first, second := strings.Index(out, "1C"), strings.Index(out, "2C")
+	if first < 0 || second < 0 || first > second {
+		t.Fatalf("single grades left pane is not grouped by class\n%s", out)
+	}
+
+	// A date sort must keep the classes contiguous (class-major ordering).
+	m = press(m, ",")
+	m = press(m, "d")
+	out = m.View()
+	first, second = strings.Index(out, "1C"), strings.Index(out, "2C")
+	if first < 0 || second < 0 || first > second {
+		t.Fatalf("date sort broke the class grouping\n%s", out)
+	}
+}
+
+func TestCorrectionsLeftNCreatesFileInSelectedClass(t *testing.T) {
+	m := singleGradeTestModel(t)
+	m.mode = ModeCorrections
+	m.leftCursor = m.cohortIndex("2c", "voto-intervento")
+	m.clampCursors()
+
+	m = update(m, key("n"))
+	if m.input == nil || m.input.Kind != InputNewSingleGradeFile {
+		t.Fatalf("expected the new-file prompt, status = %q", m.status)
+	}
+	if m.input.NewClass != "2c" {
+		t.Fatalf("new file class = %q, want the class of the selected cohort", m.input.NewClass)
+	}
+}
+
+func TestCorrectionsRightNOpensStudentPicker(t *testing.T) {
+	m := singleGradeTestModel(t)
+	m.mode = ModeCorrections
+	m.leftCursor = m.cohortIndex("2c", "voto-intervento")
+	m.focus = FocusRight
+	m.clampCursors()
+
+	m = update(m, key("n"))
+	if m.picker == nil || m.picker.Kind != PickerSingleGradeFile {
+		t.Fatalf("expected the single-grade file picker, status = %q", m.status)
+	}
+	if len(m.picker.Items) == 0 || m.picker.Items[0].StudentKey != "mezzena-nicolò" {
+		t.Fatalf("picker is not scoped to the selected student: %+v", m.picker.Items)
+	}
+}
+
 func TestSingleGradesPaneRendersFilesAndGrades(t *testing.T) {
 	m := singleGradeTestModel(t)
 	out := m.View()

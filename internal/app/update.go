@@ -384,6 +384,8 @@ func (m Model) handleCorrectionsKey(key string) (tea.Model, tea.Cmd) {
 		return m.editCurrentManifest()
 	case "E":
 		return m.editCurrentManifestExternal()
+	case "n":
+		return m.newSingleGradeFromPane()
 	}
 	return m, nil
 }

@@ -132,9 +132,14 @@ func (m Model) cohortOrder() []int {
 		order[index] = index
 	}
 	mode := m.correctionSort.left
+	// Classes are the primary grouping of the corrections pane: sort by class
+	// first so the class headers stay contiguous under every sort mode.
 	sort.SliceStable(order, func(i, j int) bool {
 		a := m.state.Cohorts[order[i]]
 		b := m.state.Cohorts[order[j]]
+		if strings.ToLower(a.Class) != strings.ToLower(b.Class) {
+			return strings.ToLower(a.Class) < strings.ToLower(b.Class)
+		}
 		return lessByMode(
 			mode,
 			cohortName(a), cohortName(b),
