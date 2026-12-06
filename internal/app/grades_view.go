@@ -10,10 +10,13 @@ import (
 )
 
 const (
-	// A card is [optional override symbol] + a 4-cell grade body, so its base
-	// width is 5. Optional markers are appended on the right, followed by one
-	// trailing blank cell when at least one marker is present.
-	gradeCardMinWidth       = 5
+	// A card is [left border] + a 4-cell grade body + [right border]. The
+	// left border turns into a dashed bar when the vote is not published and
+	// the right border into a solid bar when it comes from an override test.
+	// Optional markers are appended on the right, followed by one trailing
+	// blank cell when at least one marker is present.
+	gradeCardBodyWidth      = 4
+	gradeCardMinWidth       = gradeCardBodyWidth + 2
 	gradeCardGap            = 2
 	gradeCohortGap          = 2
 	gradeMonthGap           = 2
@@ -490,13 +493,7 @@ func allocateGradeColumnWidths(total int, columns []gradeMonthColumn) []int {
 
 func gradeCardWidthFor(event gradeEvent) int {
 	markers := 0
-	if event.Override {
-		markers++
-	}
 	if !event.CountInStats {
-		markers++
-	}
-	if !event.Published {
 		markers++
 	}
 	switch event.GradeAdjusted {
@@ -515,9 +512,12 @@ func gradeCardWidthFor(event gradeEvent) int {
 	return gradeCardMinWidth + 1 + markers + 1
 }
 
+// gradeUnpublishedColor marks the dashed left border of an unpublished vote.
+var gradeUnpublishedColor = lipgloss.AdaptiveColor{Light: "#9a6700", Dark: "#e0af68"}
+
 func renderGradeCard(event gradeEvent, colorIndex int, selected, highlighted bool) string {
 	palette := gradeColorFor(colorIndex)
-	text := centerGradeText(formatGradeValue(event), gradeCardMinWidth-1)
+	text := centerGradeText(formatGradeValue(event), gradeCardBodyWidth)
 
 	foreground := palette.Text
 	if event.HasGrade && event.Grade < 6 {
@@ -529,9 +529,27 @@ func renderGradeCard(event gradeEvent, colorIndex int, selected, highlighted boo
 	if selected {
 		bodyStyle = bodyStyle.Bold(true).Reverse(true)
 	}
-	stripe := lipgloss.NewStyle().Background(palette.Background).Render(" ")
 
-	return stripe + bodyStyle.Render(text) +
+	// The card borders carry the state: a dashed left border for unpublished
+	// votes and a solid override-coloured right border for override tests.
+	left := lipgloss.NewStyle().Background(palette.Background).Render(" ")
+	if !event.Published {
+		left = lipgloss.NewStyle().
+			Background(palette.Background).
+			Foreground(gradeUnpublishedColor).
+			Bold(true).
+			Render("┆")
+	}
+	right := lipgloss.NewStyle().Background(palette.Background).Render(" ")
+	if event.Override {
+		right = lipgloss.NewStyle().
+			Background(palette.Background).
+			Foreground(gradeOverrideColor).
+			Bold(true).
+			Render("▕")
+	}
+
+	return left + bodyStyle.Render(text) + right +
 		renderGradeMarkers(event, gradeCardWidthFor(event)-gradeCardMinWidth, highlighted)
 }
 
@@ -544,14 +562,8 @@ func renderGradeMarkers(event gradeEvent, width int, highlighted bool) string {
 	}
 	markers := make([]string, 0, width)
 	markers = append(markers, " ")
-	if event.Override {
-		markers = append(markers, "▎")
-	}
 	if !event.CountInStats {
 		markers = append(markers, "⊘")
-	}
-	if !event.Published {
-		markers = append(markers, "○")
 	}
 	switch event.GradeAdjusted {
 	case "raised":
@@ -579,9 +591,7 @@ func renderGradeMarkers(event gradeEvent, width int, highlighted bool) string {
 			style = style.Background(ui.SelBg)
 		}
 		switch marker {
-		case "▎":
-			style = style.Foreground(gradeOverrideColor).Bold(true)
-		case "⊘", "○":
+		case "⊘":
 			style = style.Foreground(ui.Dim).Bold(true)
 		case "↑", "↓":
 			style = style.Foreground(ui.Dim)

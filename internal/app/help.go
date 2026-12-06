@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/charmbracelet/lipgloss"
+
 	"didattica-tui/internal/ui"
 )
 
@@ -44,9 +46,11 @@ func (m Model) helpOverlay() *Overlay {
 		title: "Global",
 		hints: []keyHint{
 			{"↑/↓ j/k", "move the cursor"},
-			{"tab", "switch pane"},
+			{"tab", "switch pane in the list panes · cycle tests in the grades calendar"},
 			{"/", "fuzzy find in the focused pane (students in Grades)"},
 			{",", "sort the focused list"},
+			{"s / S", "toggle count-in-stats: the selected item / the shared manifest"},
+			{"p / P", "toggle publishing: the selected item / the shared manifest"},
 			{"ctrl+o", "go back to the previous view/location"},
 			{"ctrl+i", "go forward (ctrl+n also works; most terminals send ctrl+i as tab)"},
 			{"mouse", "click rows/cards, wheel scrolls, click picker/finder results"},
@@ -54,7 +58,7 @@ func (m Model) helpOverlay() *Overlay {
 			{"d", "delete the selection (a popup always asks for confirmation)"},
 			{"u", "undo the last delete"},
 			{"r", "reload the snapshot"},
-			{"g", "prefix: s shell · x files · t/c test/correction in grades · g top"},
+			{"g", "prefix: s shell (panel in grades) · x files · t/c test/correction in grades · g top"},
 			{"?", "toggle this help"},
 			{"q / ctrl+c", "quit"},
 			{"esc", "close overlay / cancel g"},
@@ -78,7 +82,8 @@ func (m Model) helpOverlay() *Overlay {
 			{"o", "edit individual values per set"},
 			{"ge", "open the selected exercise file in the external editor"},
 			{"a / ga", "show / hide optional fields (corrections start with score + comment only)"},
-			{"enter / ctrl+s", "save · in a multiline comment enter adds a newline, ctrl+s saves"},
+			{"enter", "save the edited value (multiline: saves the whole comment)"},
+			{"shift+enter", "insert a newline in a multiline value (alt+enter and ctrl+j work too)"},
 			{"e", "edit the selected multiline field in the external editor"},
 			{"t", "open the referenced test manifest (correction manifests)"},
 			{"space", "toggle a boolean property"},
@@ -91,13 +96,16 @@ func (m Model) helpOverlay() *Overlay {
 	correctionsLeft := keySection{
 		title: "Corrections · left",
 		hints: []keyHint{
-			{"enter", "compile/watch the test + edit its manifest in the TUI"},
-			{"s", "compile/watch stats.typ + zathura"},
+			{"enter", "compile/watch the test + edit its manifest in the integrated editor"},
+			{"s / S", "count-in-stats: this cohort manifest / the shared manifest"},
+			{"p / P", "publish: this cohort manifest / the shared manifest"},
+			{"C", "compile/watch stats.typ + zathura"},
 			{"t", "tests mode at the manifest test"},
-			{"e", "edit manifest.json in a popup"},
+			{"e", "edit manifest.json in the integrated editor"},
 			{"E", "edit manifest.json in the external editor"},
 			{"n", "create a new single-grade file in this class"},
 			{"d", "delete the whole cohort (manifest, answers, corrections)"},
+			{"ctrl+u / ctrl+d", "previous / next class"},
 			{"gs", "shell in the cohort directory"},
 			{"gx", "file manager in the cohort directory"},
 		},
@@ -106,13 +114,16 @@ func (m Model) helpOverlay() *Overlay {
 	correctionsRight := keySection{
 		title: "Corrections · right",
 		hints: []keyHint{
-			{"enter", "compile/watch correction + zathura + edit its JSON in the TUI"},
-			{"s", "compile/watch stats.typ for this cohort"},
+			{"enter", "compile/watch the correction and edit it in the integrated editor"},
+			{"s / S", "count-in-stats: this correction / the shared manifest"},
+			{"p / P", "publish: the cohort manifest (corrections have no own publish)"},
+			{"C", "compile/watch stats.typ for this cohort"},
 			{"t", "tests mode at the effective test"},
-			{"e", "edit correction.json in a popup"},
+			{"e", "edit correction.json in the integrated editor"},
 			{"E", "edit correction.json in the external editor"},
 			{"n", "add a single grade to this student (pick or create the file)"},
 			{"d", "delete this student's correction file"},
+			{"ctrl+u / ctrl+d", "previous / next class"},
 			{"gs", "shell in the cohort directory"},
 			{"gx", "file manager in the cohort directory"},
 		},
@@ -121,11 +132,12 @@ func (m Model) helpOverlay() *Overlay {
 	testsLeft := keySection{
 		title: "Tests · left",
 		hints: []keyHint{
-			{"enter", "compile/watch the test + edit its manifest in the TUI"},
+			{"enter", "compile/watch the test + edit its manifest in the integrated editor"},
 			{"c", "compile/watch the test (set picker when >1)"},
 			{"t", "tests mode (already here)"},
-			{"e", "edit the test descriptor in a popup"},
+			{"e", "edit the test descriptor in the integrated editor"},
 			{"E", "edit the test descriptor in the external editor"},
+			{"s / S / p / P", "not available on a test descriptor: toggle them on its cohort"},
 			{"d", "delete the whole test directory"},
 			{"gs", "shell in the test directory"},
 			{"gx", "file manager in the test directory"},
@@ -135,10 +147,12 @@ func (m Model) helpOverlay() *Overlay {
 	testsRight := keySection{
 		title: "Tests · right",
 		hints: []keyHint{
-			{"enter", "compile/watch correction + zathura + edit its JSON in the TUI"},
+			{"enter", "compile/watch the correction and edit it in the integrated editor"},
 			{"t", "tests mode (already here)"},
-			{"e", "edit correction.json in a popup"},
+			{"e", "edit correction.json in the integrated editor"},
 			{"E", "edit correction.json in the external editor"},
+			{"s / S", "count-in-stats: this correction / the shared manifest"},
+			{"p / P", "publish: the cohort manifest (corrections have no own publish)"},
 			{"d", "delete the correction file behind this attempt"},
 			{"gs", "shell in the cohort directory"},
 			{"gx", "file manager in the cohort directory"},
@@ -155,22 +169,25 @@ func (m Model) helpOverlay() *Overlay {
 			{"↑/↓ j/k", "previous / next student"},
 			{"K / J", "move 5 students up / down"},
 			{"tab", "cycle tests inside the selected month cell"},
-			{"enter", "open the selected grade JSON (individual grades) or compile/edit the correction in the TUI"},
+			{"enter", "single votes open the integrated editor; test votes compile and open the correction"},
 			{"n", "add a grade to the selected student"},
 			{"5", "edit the selected individual grade"},
-			{"e", "edit the selected grade in the in-TUI editor"},
+			{"e", "edit the selected grade in the integrated editor"},
 			{"E", "edit the selected grade JSON in the external editor"},
 			{"t", "edit/watch the corresponding test"},
 			{"gt", "open the corresponding test tab"},
 			{"gc", "open the corresponding correction tab"},
 			{"a", "edit the annotation in a popup"},
-			{"A", "edit the annotation in the editor"},
+			{"A", "edit the annotation in the integrated editor"},
 			{"o", "override the selected correction grade"},
-			{"d", "delete the selected grade (its correction file, or the single-grade entry)"},
-			{"x", "toggle count-in-stats"},
-			{"gx", "toggle empty months"},
-			{"s", "toggle the details panel"},
+			{"s", "toggle count-in-stats for the selected grade (x is an alias)"},
+			{"S", "toggle count-in-stats in the shared manifest"},
+			{"p", "toggle publish for the selected vote (single grades: per-vote override)"},
+			{"P", "toggle publish in the manifest"},
 			{"i", "toggle the legend overlay (colors and symbols)"},
+			{"d", "delete the selected grade (its correction file, or the single-grade entry)"},
+			{"gs", "toggle the details panel"},
+			{"gx", "toggle empty months"},
 		},
 	}
 
@@ -179,9 +196,12 @@ func (m Model) helpOverlay() *Overlay {
 		hints: []keyHint{
 			{"tab", "switch pane"},
 			{"↑/↓ j/k", "previous / next file or grade"},
-			{"enter / e", "edit the selected file manifest or single grade in the TUI"},
+			{"ctrl+u / ctrl+d", "previous / next class"},
+			{"enter / e", "edit the selected file manifest or single grade in the integrated editor"},
 			{"E", "open the selected file in the external editor"},
 			{"n", "new single-grade file (left) or new grade for the selected student (right)"},
+			{"s / S", "count-in-stats: the selected file/grade / the whole file"},
+			{"p / P", "publish: the selected grade override / the whole file"},
 			{"d", "delete the selected file (left) or single grade (right)"},
 			{"/", "fuzzy find"},
 			{",", "sort"},
@@ -245,12 +265,21 @@ func (m Model) helpOverlay() *Overlay {
 		"",
 	}
 
+	keyWidth := 10
+	for _, section := range sections {
+		for _, hint := range section.hints {
+			if width := lipgloss.Width(hint.key); width > keyWidth {
+				keyWidth = width
+			}
+		}
+	}
+
 	for index, section := range sections {
 		lines = append(lines, ui.Section.Render(section.title))
 		for _, hint := range section.hints {
 			lines = append(lines, fmt.Sprintf(
 				"  %s %s",
-				ui.KeyStyle.Render(ui.PadRight(hint.key, 10)),
+				ui.KeyStyle.Render(ui.PadRight(hint.key, keyWidth)),
 				ui.DimStyle.Render(hint.desc),
 			))
 		}

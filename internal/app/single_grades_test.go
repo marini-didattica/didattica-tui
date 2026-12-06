@@ -149,7 +149,7 @@ func TestSingleGradesCalendarMarksUnpublishedVotes(t *testing.T) {
 		t.Fatal("unpublished vote is missing from the calendar data")
 	}
 	out := m.View()
-	if !strings.Contains(out, "○") {
+	if !strings.Contains(out, "┆") {
 		t.Fatalf("unpublished vote is not marked in the calendar\n%s", out)
 	}
 }

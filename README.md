@@ -90,9 +90,12 @@ used when the corresponding field is empty.
 | key | action |
 |---|---|
 | `↑/↓`, `j/k` | move |
-| `tab` | switch pane |
+| `tab` | switch pane in the list panes; cycle tests in the grades calendar |
 | `/` | fuzzy find entries in the focused pane |
 | `,` | choose how to sort the focused list |
+| `s` / `S` | toggle count-in-stats: the selected item / the shared manifest |
+| `p` / `P` | toggle publishing: the selected item / the shared manifest |
+| `ctrl+u` / `ctrl+d` | previous / next class (corrections and single grades) |
 | `ctrl+o` | go back to the previous view/location |
 | `ctrl+i` | go forward (also `ctrl+n`; most terminals send `ctrl+i` as `tab`) |
 | `1` / `2` / `3` / `4` | corrections / tests / grades / single grades (also under an open editor overlay) |
@@ -138,13 +141,16 @@ under the cursor); `ctrl+i` (or `ctrl+n`) moves forward again after going back.
 
 | key | action |
 |---|---|
-| `enter` | compile/watch the test + edit its manifest in the TUI |
-| `s` | compile/watch `stats.typ` and open it in zathura |
+| `enter` | compile/watch the test + edit its manifest in the integrated editor |
+| `s` / `S` | count-in-stats: this cohort manifest / the shared manifest |
+| `p` / `P` | publish: this cohort manifest / the shared manifest |
+| `C` | compile/watch `stats.typ` and open it in zathura |
 | `t` | tests mode at the manifest test |
-| `e` | edit `manifest.json` in the TUI |
+| `e` | edit `manifest.json` in the integrated editor |
 | `E` | edit `manifest.json` in the external editor |
 | `n` | create a new single-grade file in this class |
 | `d` | delete the whole cohort (manifest, answers, corrections) |
+| `ctrl+u` / `ctrl+d` | previous / next class |
 | `gs` | shell in the cohort directory |
 | `gx` | file manager in the cohort directory |
 
@@ -155,23 +161,27 @@ sort order.
 
 | key | action |
 |---|---|
-| `enter` | compile/watch the correction, open zathura, then edit its JSON in the TUI; single votes open their own editor |
-| `s` | compile/watch `stats.typ` for this cohort |
+| `enter` | compile/watch the correction and edit it in the integrated editor |
+| `s` / `S` | count-in-stats: this correction / the shared manifest |
+| `p` / `P` | publish: the cohort manifest (corrections have no own publish key) |
+| `C` | compile/watch `stats.typ` for this cohort |
 | `t` | tests mode at the **effective** test |
-| `e` | edit the correction JSON in the TUI |
-| `E` | edit the correction JSON in the external editor |
+| `e` | edit the correction in the integrated editor |
+| `E` | edit the correction in the external editor |
 | `n` | add a single grade to this student (pick or create the file) |
 | `d` | delete this student's correction file |
+| `ctrl+u` / `ctrl+d` | previous / next class |
 | `gs` / `gx` | shell / file manager in the cohort directory |
 
 ### Tests · left
 
 | key | action |
 |---|---|
-| `enter` | compile/watch the test + edit its manifest in the TUI |
+| `enter` | compile/watch the test + edit its manifest in the integrated editor |
 | `c` | compile/watch the test and open it in zathura; set picker if >1 |
-| `e` | edit the test descriptor in the TUI |
+| `e` | edit the test descriptor in the integrated editor |
 | `E` | edit the test descriptor in the external editor |
+| `s` / `S` / `p` / `P` | not available on a test descriptor: toggle them on its cohort |
 | `d` | delete the whole test directory |
 | `gs` / `gx` | shell / file manager in the test directory |
 
@@ -179,14 +189,17 @@ sort order.
 
 | key | action |
 |---|---|
-| `enter` | compile/watch the correction, open zathura, then edit its JSON in the TUI |
+| `enter` | compile/watch the correction and edit it in the integrated editor |
 | `t` | compile/watch the test set taken by the selected student |
-| `e` | edit the correction JSON in the TUI |
-| `E` | edit the correction JSON in the external editor |
+| `e` | edit the correction in the integrated editor |
+| `E` | edit the correction in the external editor |
+| `s` / `S` | count-in-stats: this correction / the shared manifest |
+| `p` / `P` | publish: the cohort manifest (corrections have no own publish key) |
 | `d` | delete the correction file behind this attempt |
 | `gs` / `gx` | shell / file manager in the cohort directory |
 
-The tests left pane intentionally has no `s` / `t` shortcuts; it has `c` instead.
+The tests left pane compiles with `c`; publish and count-in-stats live on the
+cohort manifest, not on the test descriptor.
 
 ### Grades · calendar
 
@@ -200,28 +213,32 @@ The tests left pane intentionally has no `s` / `t` shortcuts; it has `c` instead
 | `K` / `J` | move 5 students up / down |
 | `tab` / `shift+tab` | cycle tests inside the selected month cell |
 | `/` | fuzzy find a student in the selected class |
-| `enter` | compile/watch the correction, open zathura, then edit its JSON in the TUI; single votes open their own editor |
+| `enter` | single votes open the integrated editor; test votes compile and open the correction |
 | `n` | add a single grade to this student (pick or create the file) |
-| `e` | edit the selected grade in the TUI editor |
+| `e` | edit the selected grade in the integrated editor |
 | `E` | edit the selected grade JSON in the external editor |
 | `5` | edit the selected individual grade |
-| `a` / `A` | edit the annotation in a popup / in the editor |
+| `a` / `A` | edit the annotation in a popup / in the integrated editor |
 | `o` | override the selected correction grade |
+| `s` | toggle count-in-stats for the selected grade (`x` is an alias) |
+| `S` | toggle count-in-stats in the shared manifest |
+| `p` | toggle publish for the selected vote (single grades: the per-vote override) |
+| `P` | toggle publish in the manifest |
 | `d` | delete the selected grade (its correction file, or the single-grade entry) |
 | `t` | open the corresponding test tab |
 | `c` | open the corresponding correction tab |
-| `s` | toggle the grade details panel |
+| `gs` | toggle the grade details panel |
 | `i` | toggle the legend overlay: colors → cohorts/tests and every card symbol |
-| `x` | toggle empty months |
+| `gx` | toggle empty months |
 
 The grades view groups attempts by class → student → month. Cards are colored
 by cohort; press `i` for the legend overlay, a small box floating over the
 calendar corner that maps each color to its cohort/test and explains every card
-symbol, while `s` toggles the details panel of the selected grade. A small `▎`
-stripe marks a student who took an
-override test from `correction.json`; `⊘` marks a correction excluded from the
-statistics by `count-in-stats` and `○` a single vote whose `publish` is off —
-unpublished votes stay visible and editable everywhere.
+symbol, while `gs` toggles the details panel of the selected grade. The right
+border of a card is a solid bar when the vote comes from an override test, and
+its left border is a dashed bar when the vote is not published; `⊘` marks a
+correction excluded from the statistics by `count-in-stats`. Unpublished votes
+stay visible and editable everywhere.
 Grades use the same linear compression as `calcola-voto`: the raw score is
 mapped from `0..laude-threshold` onto the set’s `grade-min..grade-max`, then the
 manifest `min-grade`/`max-grade` bounds and any correction `grade-override` are
@@ -235,9 +252,12 @@ the override and the override reason.
 |---|---|
 | `↑/↓`, `j/k` | move (files on the left, votes on the right) |
 | `tab` | switch pane |
-| `enter` / `e` | edit the selected file manifest (left) or single vote (right) in the TUI |
+| `ctrl+u` / `ctrl+d` | previous / next class |
+| `enter` / `e` | edit the selected file manifest (left) or single vote (right) in the integrated editor |
 | `E` | open the selected JSON file in the external editor |
 | `n` | new single-grade file in this class (left) / new vote for the selected student (right) |
+| `s` / `S` | count-in-stats: the selected file/vote / the whole file |
+| `p` / `P` | publish: the selected vote override / the whole file |
 | `d` | delete the selected file (left) or single vote (right) |
 | `/` | fuzzy find · `,` sort · `gs`/`gx` shell / files |
 
@@ -281,17 +301,19 @@ after every delete and undo, so the panes always match the disk.
 | `m` | open the corresponding manifest (correction → cohort, single grade → cohort file) |
 | `t` | open the referenced test manifest (correction manifests) |
 | `space` | toggle a boolean property |
+| `enter` | save the edited value |
+| `shift+enter` | insert a newline in a multiline value (`alt+enter` and `ctrl+j` work too) |
 | `E` | open the whole file in the external editor |
 | `1`–`4` | switch pane; the overlay hides in the pane you leave and is restored when you come back (number keys or `ctrl+o`) |
 | `esc` | close the editor |
 
-In a multiline value (comments, annotations) `enter` inserts a newline, the
-arrows (and `ctrl+u`/`ctrl+d`) move through the text, and `ctrl+s` saves. Long
-lines wrap in both the table and the edit box — nothing is ever cut with an
-ellipsis. The correction editor ends with a score summary: points, converted
-grade and final grade with the same `↑ ↓ ◆` symbols used in the calendar, plus
-the reason of any adjustment. Scrolling keeps the cursor near the middle of
-the box.
+In a multiline value (comments, annotations) `enter` saves the comment and
+`shift+enter` inserts a newline; the arrows (and `ctrl+u`/`ctrl+d`) move through
+the text. Long lines wrap in both the table and the edit box — nothing is ever
+cut with an ellipsis. The correction editor ends with a score summary: points,
+converted grade and final grade with the same `↑ ↓ ◆` symbols used in the
+calendar, plus the reason of any adjustment. Scrolling keeps the cursor near
+the middle of the box.
 
 ## What the panes show
 
@@ -316,18 +338,20 @@ shows set, total/max, grade and overrides.
 
 **Grades:** a class calendar with students as rows and months as columns. Each
 colored card is one test taken by that student; the color identifies the cohort.
-The collapsible right panel shows the details of the selected grade, while `i`
-toggles a small legend overlay (colors → cohorts/tests, symbols) floating over
-the calendar. Override tests carry a `▎` stripe. Grades are aligned
-under their cohort inside each month, and month columns widen when a month
-contains more tests. From a selected grade, `enter` opens the correction as
-usual, `e` edits its JSON, `t` jumps to the test view and `c` to the correction
-view. `/` searches students in the current class.
+The collapsible right panel shows the details of the selected grade (`gs`),
+while `i` toggles a small legend overlay (colors → cohorts/tests, symbols)
+floating over the calendar. Override tests carry a solid right border; a dashed
+left border marks unpublished votes. Grades are aligned under their cohort
+inside each month, and month columns widen when a month contains more tests.
+From a selected grade, `enter` opens the integrated editor (test votes compile
+first), `e` edits it, `t` jumps to the test view and `c` to the correction view.
+`/` searches students in the current class.
 
 **Single grades:** the fourth pane lists the class-level `single-grade` JSON
 files under `corrections/<class>/`, grouped by class. The right list shows the
 votes of the selected file grouped by student; `n` adds a new vote (creating the
-file when needed) and unpublished votes stay visible with the `○` marker.
+file when needed) and unpublished votes stay visible (dashed left border in the
+calendar, `not published` in the details).
 
 ## How compilation works
 

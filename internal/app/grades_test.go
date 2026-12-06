@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 
 	"didattica-tui/internal/config"
 	"didattica-tui/internal/materiale"
@@ -100,14 +101,14 @@ func TestRenderGradeCardUsesVariableWidth(t *testing.T) {
 		parts []string
 	}{
 		{name: "plain", event: gradeEvent{Grade: 5.5, HasGrade: true, CountInStats: true, Published: true}, width: gradeCardMinWidth},
-		{name: "override", event: gradeEvent{Grade: 5.5, HasGrade: true, CountInStats: true, Published: true, Override: true}, width: gradeCardMinWidth + 3, parts: []string{"▎", "5.5"}},
+		{name: "override", event: gradeEvent{Grade: 5.5, HasGrade: true, CountInStats: true, Published: true, Override: true}, width: gradeCardMinWidth, parts: []string{"▕", "5.5"}},
 		{name: "not counted", event: gradeEvent{Grade: 6, HasGrade: true, CountInStats: false, Published: true}, width: gradeCardMinWidth + 3, parts: []string{"6", "⊘"}},
-		{name: "not published", event: gradeEvent{Grade: 6, HasGrade: true, CountInStats: true, Published: false}, width: gradeCardMinWidth + 3, parts: []string{"6", "○"}},
+		{name: "not published", event: gradeEvent{Grade: 6, HasGrade: true, CountInStats: true, Published: false}, width: gradeCardMinWidth, parts: []string{"6", "┆"}},
 		{name: "raised", event: gradeEvent{Grade: 4, HasGrade: true, CountInStats: true, Published: true, GradeAdjusted: "raised"}, width: gradeCardMinWidth + 3, parts: []string{"4", "↑"}},
 		{name: "annotation", event: gradeEvent{Grade: 6, HasGrade: true, CountInStats: true, Published: true, Annotation: "nota"}, width: gradeCardMinWidth + 3, parts: []string{"6", "!"}},
 		{name: "grade override", event: gradeEvent{Grade: 6, HasGrade: true, CountInStats: true, Published: true, GradeOverride: true}, width: gradeCardMinWidth + 3, parts: []string{"6", "◆"}},
 		{name: "both markers", event: gradeEvent{Grade: 4, HasGrade: true, CountInStats: false, Published: true, GradeAdjusted: "raised"}, width: gradeCardMinWidth + 4, parts: []string{"4", "⊘", "↑"}},
-		{name: "override and excluded", event: gradeEvent{Grade: 4, HasGrade: true, CountInStats: false, Published: true, Override: true}, width: gradeCardMinWidth + 4, parts: []string{"4", "▎", "⊘"}},
+		{name: "override and excluded", event: gradeEvent{Grade: 4, HasGrade: true, CountInStats: false, Published: true, Override: true}, width: gradeCardMinWidth + 3, parts: []string{"4", "▕", "⊘"}},
 	}
 	for _, test := range cases {
 		card := renderGradeCard(test.event, 0, false, false)
@@ -402,7 +403,7 @@ func TestCalendarReflectsManifestPublish(t *testing.T) {
 		t.Fatal("manifest publish off must mark the cohort votes as not published")
 	}
 	out := m.View()
-	if !strings.Contains(out, "○") {
+	if !strings.Contains(out, "┆") {
 		t.Fatalf("the calendar does not mark the unpublished vote\n%s", out)
 	}
 }
@@ -455,8 +456,7 @@ func TestGradesSidePanelToggle(t *testing.T) {
 	if !m.gradesPanelOpen {
 		t.Fatal("side panel should start open")
 	}
-	next, _ := m.Update(key("s"))
-	m = next.(Model)
+	m = press(m, "g", "s")
 	if m.gradesPanelOpen {
 		t.Fatal("side panel should close")
 	}
@@ -843,5 +843,27 @@ func TestGradesJumpToCorrection(t *testing.T) {
 	student := m.selectedStudent()
 	if student == nil || student.Slug != "mezzena-nicolò" {
 		t.Fatalf("selected student = %+v", student)
+	}
+}
+
+// The card state lives on its borders: the override is a solid right border
+// and the unpublished state a dashed left border.
+func TestGradeCardBordersCarryTheState(t *testing.T) {
+	plain := ansi.Strip(renderGradeCard(gradeEvent{Grade: 6, HasGrade: true, CountInStats: true, Published: true}, 0, false, false))
+	if strings.HasPrefix(plain, "┆") {
+		t.Fatalf("a published vote must not carry the dashed left border: %q", plain)
+	}
+
+	unpublished := ansi.Strip(renderGradeCard(gradeEvent{Grade: 6, HasGrade: true, CountInStats: true}, 0, false, false))
+	if !strings.HasPrefix(unpublished, "┆") {
+		t.Fatalf("the dashed bar must be the left border: %q", unpublished)
+	}
+
+	override := []rune(ansi.Strip(renderGradeCard(
+		gradeEvent{Grade: 6, HasGrade: true, CountInStats: true, Published: true, Override: true},
+		0, false, false,
+	)))
+	if len(override) != gradeCardMinWidth || override[gradeCardMinWidth-1] != '▕' {
+		t.Fatalf("the override bar must be the right border: %q", string(override))
 	}
 }

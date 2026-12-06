@@ -176,7 +176,12 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		switch key {
 		case "s":
 			if m.mode == ModeGrades {
-				m.setStatus("g prefix: t test · c correction · x months", false)
+				m.gradesPanelOpen = !m.gradesPanelOpen
+				if m.gradesPanelOpen {
+					m.setStatus("details panel opened", false)
+				} else {
+					m.setStatus("details panel closed", false)
+				}
 				return m, nil
 			}
 			return m.goShell()
@@ -273,7 +278,7 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "g":
 		m.pendingG = true
 		if m.mode == ModeGrades {
-			m.setStatus("g…  t test · c correction · x months · g top · esc cancel", false)
+			m.setStatus("g…  t test · c correction · s panel · x months · g top · esc cancel", false)
 		} else {
 			m.setStatus("g…  s shell · x files · g top · esc cancel", false)
 		}
@@ -305,14 +310,36 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.moveRight(1)
 		}
 		return m, nil
-	case "pgup", "ctrl+u":
+	case "pgup":
 		if m.focus == FocusLeft {
 			m.moveLeft(-6)
 		} else {
 			m.moveRight(-6)
 		}
 		return m, nil
-	case "pgdown", "ctrl+d":
+	case "pgdown":
+		if m.focus == FocusLeft {
+			m.moveLeft(6)
+		} else {
+			m.moveRight(6)
+		}
+		return m, nil
+	case "ctrl+u":
+		if m.mode == ModeCorrections || m.mode == ModeSingleGrades {
+			m.moveLeftClass(-1)
+			return m, nil
+		}
+		if m.focus == FocusLeft {
+			m.moveLeft(-6)
+		} else {
+			m.moveRight(-6)
+		}
+		return m, nil
+	case "ctrl+d":
+		if m.mode == ModeCorrections || m.mode == ModeSingleGrades {
+			m.moveLeftClass(1)
+			return m, nil
+		}
 		if m.focus == FocusLeft {
 			m.moveLeft(6)
 		} else {
@@ -379,6 +406,14 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 func (m Model) handleCorrectionsKey(key string) (tea.Model, tea.Cmd) {
 	switch key {
 	case "s":
+		return m.toggleBoolProperty(propCount, false)
+	case "S":
+		return m.toggleBoolProperty(propCount, true)
+	case "p":
+		return m.toggleBoolProperty(propPublish, false)
+	case "P":
+		return m.toggleBoolProperty(propPublish, true)
+	case "C":
 		return m.openStats()
 	case "t":
 		return m.goToTest()
@@ -404,6 +439,14 @@ func (m Model) handleTestsKey(key string) (tea.Model, tea.Cmd) {
 		return m.editCurrentManifest()
 	case "E":
 		return m.editCurrentManifestExternal()
+	case "s":
+		return m.toggleBoolProperty(propCount, false)
+	case "S":
+		return m.toggleBoolProperty(propCount, true)
+	case "p":
+		return m.toggleBoolProperty(propPublish, false)
+	case "P":
+		return m.toggleBoolProperty(propPublish, true)
 	case "d":
 		return m.requestDelete()
 	}
@@ -430,6 +473,14 @@ func (m Model) handleSingleGradesKey(key string) (tea.Model, tea.Cmd) {
 		return m.editPath(path, label)
 	case "n":
 		return m.newSingleGradeFromPane()
+	case "s":
+		return m.toggleBoolProperty(propCount, false)
+	case "S":
+		return m.toggleBoolProperty(propCount, true)
+	case "p":
+		return m.toggleBoolProperty(propPublish, false)
+	case "P":
+		return m.toggleBoolProperty(propPublish, true)
 	case "d":
 		return m.requestDelete()
 	}
@@ -502,12 +553,15 @@ func (m Model) handleGradesKey(key string) (tea.Model, tea.Cmd) {
 	case "c":
 		m.setStatus("c is unbound in grades; use gc", false)
 	case "s":
-		m.gradesPanelOpen = !m.gradesPanelOpen
-		if m.gradesPanelOpen {
-			m.setStatus("details panel opened", false)
-		} else {
-			m.setStatus("details panel closed", false)
-		}
+		return m.toggleBoolProperty(propCount, false)
+	case "S":
+		return m.toggleBoolProperty(propCount, true)
+	case "p":
+		return m.toggleBoolProperty(propPublish, false)
+	case "P":
+		return m.toggleBoolProperty(propPublish, true)
+	case "x":
+		return m.toggleBoolProperty(propCount, false)
 	case "i":
 		m.gradesLegend = !m.gradesLegend
 		if m.gradesLegend {
@@ -515,8 +569,6 @@ func (m Model) handleGradesKey(key string) (tea.Model, tea.Cmd) {
 		} else {
 			m.setStatus("legend closed", false)
 		}
-	case "x":
-		return m.toggleGradeCountInStats()
 	case "a":
 		return m.openGradeAnnotationInput()
 	case "A":

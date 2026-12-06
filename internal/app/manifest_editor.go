@@ -2537,12 +2537,6 @@ func (m Model) handleManifestKey(key string) (tea.Model, tea.Cmd) {
 		}
 	case "?":
 		editor.setStatus("i edit · s substitute · o per-set · ge exercise · a columns · gg/G top/bottom · 0/$ first/last column · E external editor · esc close", false)
-	case "ctrl+s":
-		if err := editor.write(); err != nil {
-			editor.setStatus("write manifest: "+err.Error(), true)
-		} else {
-			editor.setStatus("saved", false)
-		}
 	}
 	editor.clamp()
 	return m, nil
@@ -2572,9 +2566,9 @@ func (m Model) handleManifestEditing(key string) (tea.Model, tea.Cmd) {
 		switch key {
 		case "esc":
 			cancel()
-		case "ctrl+s", "alt+s":
-			editor.commit()
 		case "enter":
+			editor.commit()
+		case "shift+enter", "alt+enter", "ctrl+j":
 			editor.insertEditText("\n")
 		case "up", "ctrl+u", "alt+u":
 			editor.moveEditLine(-1)
@@ -2603,7 +2597,7 @@ func (m Model) handleManifestEditing(key string) (tea.Model, tea.Cmd) {
 	switch key {
 	case "esc":
 		cancel()
-	case "enter", "ctrl+s":
+	case "enter":
 		editor.commit()
 	case "left":
 		editor.moveEditRune(-1)
@@ -2753,7 +2747,7 @@ func (e *ManifestEditor) renderEditLines(width int) ([]string, int) {
 	}
 	hint := "enter save · esc cancel · arrows move"
 	if e.EditMultiline {
-		hint = "enter newline · ctrl+s save · esc cancel · arrows move"
+		hint = "enter save · shift/alt+enter newline · esc cancel"
 	}
 	lines := []string{ui.DimStyle.Render(ui.Truncate(hint, width))}
 
@@ -2777,7 +2771,11 @@ func (e *ManifestEditor) renderEditLines(width int) ([]string, int) {
 				cursorDisplay = len(lines)
 			}
 			if e.EditMultiline {
-				lines = append(lines, ui.Text.Render("│ "+ui.PadRight(segment, inner)+" │"))
+				lines = append(lines,
+					ui.DimStyle.Render("│ ")+
+						ui.Text.Render(ui.PadRight(segment, inner))+
+						ui.DimStyle.Render(" │"),
+				)
 			} else {
 				lines = append(lines, ui.Text.Render(segment))
 			}

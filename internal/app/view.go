@@ -161,22 +161,22 @@ func (m Model) hintLine() string {
 	}
 	switch m.mode {
 	case ModeGrades:
-		return "[ ] class · H/L month · h/l grade · j/k student · ⏎ json/pdf · 5 grade · a/A annotation · x stats · o override · i legend · d delete · gt/gc tabs · gx months"
+		return "[ ] class · H/L month · h/l grade · j/k student · ⏎ edit · 5 grade · a/A annotation · s stats · S manifest · p/P publish · o override · i legend · d delete · gs panel · gt/gc tabs · gx months"
 	case ModeSingleGrades:
 		if m.focus == FocusLeft {
-			return "↑↓ · ⇥ focus · ⏎/e manifest · E editor · n new file · d delete · / find · , sort · gs shell · gx files · ? help · q quit"
+			return "↑↓ · ⇥ focus · ctrl+u/d class · ⏎/e editor · n new file · s/S stats · p/P publish · d delete · / find · , sort · gs shell · gx files · ? help · q quit"
 		}
-		return "↑↓ · ⇥ focus · ⏎/e grade · E editor · n new grade · d delete · / find · , sort · gs shell · gx files · ? help · q quit"
+		return "↑↓ · ⇥ focus · ctrl+u/d class · ⏎/e editor · n new grade · s/S stats · p/P publish · d delete · / find · , sort · gs shell · gx files · ? help · q quit"
 	case ModeTests:
 		if m.focus == FocusLeft {
-			return "↑↓ · ⇥ focus · / find · , sort · ⏎ watch test · c compile · e manifest · d delete · E editor · gs shell · gx files · ? help · q quit"
+			return "↑↓ · ⇥ focus · / find · , sort · ⏎ compile+edit · c compile · e editor · d delete · E external · gs shell · gx files · ? help · q quit"
 		}
-		return "↑↓ · ⇥ focus · / find · , sort · ⏎ open correction · t tests · e json · d delete · E editor · gs shell · gx files · ? help · q quit"
+		return "↑↓ · ⇥ focus · / find · , sort · ⏎ compile+edit · s/S stats · p/P publish · e editor · d delete · E external · gs shell · gx files · ? help · q quit"
 	default:
 		if m.focus == FocusLeft {
-			return "↑↓ · ⇥ focus · / find · , sort · ⏎ watch test · s stats · t tests · e manifest · n grade · d delete · E editor · ? help · q quit"
+			return "↑↓ · ⇥ focus · ctrl+u/d class · / find · , sort · ⏎ compile+edit · s/S stats · p/P publish · t tests · e editor · n grade · C pdf · d delete · gs shell · gx files · ? help"
 		}
-		return "↑↓ · ⇥ focus · / find · , sort · ⏎ open · n grade · s stats · t tests · e json · d delete · E editor · ? help · q quit"
+		return "↑↓ · ⇥ focus · ctrl+u/d class · / find · , sort · ⏎ compile+edit · s/S stats · p/P publish · e editor · n grade · C pdf · d delete · E external · gs shell · gx files · ? help"
 	}
 }
 

@@ -12,6 +12,7 @@ import (
 	"didattica-tui/internal/config"
 	"didattica-tui/internal/materiale"
 	"didattica-tui/internal/runner"
+	"didattica-tui/internal/ui"
 )
 
 func testExamObject() map[string]any {
@@ -902,11 +903,11 @@ func TestAdditionalEditorCommentsAreMultiline(t *testing.T) {
 	if !editor.Editing || !editor.EditMultiline {
 		t.Fatalf("expected the multiline editor, status = %q", m.status)
 	}
-	m = update(m, key("enter")) // insert a newline
+	m = update(m, key("shift+enter")) // insert a newline
 	m = press(m, "s", "e", "c", "o", "n", "d", "a")
-	m = update(m, key("ctrl+s"))
+	m = update(m, key("enter"))
 	if editor.Editing {
-		t.Fatalf("ctrl+s should commit, status = %q", editor.Status)
+		t.Fatalf("enter should commit, status = %q", editor.Status)
 	}
 	written, err := readJSONObject(path)
 	if err != nil {
@@ -1381,5 +1382,73 @@ func TestManifestEditorOptionalColumnsToggle(t *testing.T) {
 		if strings.TrimSpace(m.View()) == "" {
 			t.Fatalf("empty manifest editor at %dx%d", size[0], size[1])
 		}
+	}
+}
+
+// Enter saves a multiline value, shift+enter (or alt+enter) inserts a newline
+// and ctrl+s no longer commits.
+func TestMultilineEditsSaveOnEnter(t *testing.T) {
+	editor := newTestCorrectionEditor(t, "prima")
+	m := New(config.Default(), "/tmp/materiale", nil)
+	m.state = sampleState()
+	m.loaded = true
+	m.width = 120
+	m.height = 45
+	m.manifest = editor
+
+	editor.Row = correctionFieldRow(t, editor, "comment")
+	editor.Cell = 1
+	editor.clamp()
+	m = press(m, "i")
+	if !editor.Editing || !editor.EditMultiline {
+		t.Fatalf("expected the multiline editor, status = %q", m.status)
+	}
+
+	m = update(m, key("shift+enter"))
+	m = press(m, "s", "e", "c", "o", "n", "d", "a")
+	m = update(m, key("ctrl+s"))
+	if !editor.Editing {
+		t.Fatal("ctrl+s must not save the value any more")
+	}
+
+	m = update(m, key("alt+enter"))
+	m = press(m, "t", "e", "r", "z", "a")
+	m = update(m, key("enter"))
+	if editor.Editing {
+		t.Fatalf("enter should save, status = %q", editor.Status)
+	}
+	written, err := readJSONObject(editor.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exercises := written["exercises"].(map[string]any)
+	entry := exercises["E1"].(map[string]any)
+	if got, _ := entry["comment"].(string); got != "prima\nseconda\nterza" {
+		t.Fatalf("comment = %q, want the three lines", got)
+	}
+}
+
+// The vertical lines of the multiline box use the muted border style, like the
+// rest of the outline, instead of the text style.
+func TestMultilineEditBoxBordersAreMuted(t *testing.T) {
+	editor := newTestCorrectionEditor(t, "prima\nseconda")
+	editor.Row = correctionFieldRow(t, editor, "comment")
+	editor.Cell = 1
+	editor.clamp()
+	editor.startEdit()
+	if !editor.EditMultiline {
+		t.Fatal("expected the multiline editor")
+	}
+
+	lines, _ := editor.renderEditLines(60)
+	dimBorder := ui.DimStyle.Render("│ ")
+	found := 0
+	for _, line := range lines {
+		if strings.HasPrefix(line, dimBorder) {
+			found++
+		}
+	}
+	if found < 2 {
+		t.Fatalf("expected muted vertical borders on every text line, found %d\n%s", found, strings.Join(lines, "\n"))
 	}
 }

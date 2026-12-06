@@ -162,62 +162,6 @@ func (m Model) openIndividualGradeInput() (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m Model) toggleGradeCountInStats() (tea.Model, tea.Cmd) {
-	event, ok := m.selectedGradeEvent()
-	if !ok {
-		m.setStatus("no grade selected", false)
-		return m, nil
-	}
-
-	if path, studentKey, index, additional := m.additionalGradeContext(event); additional {
-		object, err := readJSONObject(path)
-		if err != nil {
-			m.setStatus("read additional grades: "+err.Error(), true)
-			return m, nil
-		}
-		entry, ok := editAdditionalEntry(object, studentKey, index)
-		if !ok {
-			m.setStatus("individual grade not found", true)
-			return m, nil
-		}
-		counted := !event.CountInStats
-		entry["count-in-stats"] = counted
-		if err := writeJSONObject(path, object); err != nil {
-			m.setStatus("write additional grades: "+err.Error(), true)
-			return m, nil
-		}
-		if counted {
-			m.setStatus("count-in-stats · on", false)
-		} else {
-			m.setStatus("count-in-stats · off", false)
-		}
-		return m, m.reloadCmd()
-	}
-
-	path, ok := m.gradeDescriptorPath(event)
-	if !ok {
-		m.setStatus("count-in-stats is available only for grades", true)
-		return m, nil
-	}
-	object, err := readJSONObject(path)
-	if err != nil {
-		m.setStatus("read correction: "+err.Error(), true)
-		return m, nil
-	}
-	counted := !event.CountInStats
-	object["count-in-stats"] = counted
-	if err := writeJSONObject(path, object); err != nil {
-		m.setStatus("write correction: "+err.Error(), true)
-		return m, nil
-	}
-	if counted {
-		m.setStatus("count-in-stats · on", false)
-	} else {
-		m.setStatus("count-in-stats · off", false)
-	}
-	return m, m.reloadCmd()
-}
-
 func (m Model) handleInputKey(key string) (tea.Model, tea.Cmd) {
 	if m.input == nil {
 		return m, nil

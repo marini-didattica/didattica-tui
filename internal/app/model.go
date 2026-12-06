@@ -558,6 +558,60 @@ func (m *Model) moveLeft(delta int) {
 	}
 }
 
+// leftOrder is the cohort order shown in the left pane of the current mode.
+func (m Model) leftOrder() []int {
+	if m.mode == ModeSingleGrades {
+		return m.singleGradeOrder()
+	}
+	return m.cohortOrder()
+}
+
+// moveLeftClass jumps the left cursor to the first entry of the previous or
+// next class, the same way the class headers group the list.
+func (m *Model) moveLeftClass(delta int) {
+	order := m.leftOrder()
+	if len(order) == 0 {
+		return
+	}
+	current := m.leftCursor
+	if current < 0 {
+		current = 0
+	}
+	if current >= len(order) {
+		current = len(order) - 1
+	}
+	class := m.state.Cohorts[order[current]].Class
+
+	target := -1
+	if delta < 0 {
+		for position := current - 1; position >= 0; position-- {
+			if m.state.Cohorts[order[position]].Class != class {
+				target = position
+				break
+			}
+		}
+		if target >= 0 {
+			previous := m.state.Cohorts[order[target]].Class
+			for target > 0 && m.state.Cohorts[order[target-1]].Class == previous {
+				target--
+			}
+		}
+	} else {
+		for position := current + 1; position < len(order); position++ {
+			if m.state.Cohorts[order[position]].Class != class {
+				target = position
+				break
+			}
+		}
+	}
+	if target < 0 {
+		return
+	}
+	m.leftCursor = target
+	m.rightCursor = 0
+	m.clampCursors()
+}
+
 func (m *Model) moveRight(delta int) {
 	next := m.rightCursor + delta
 	if next < 0 {
