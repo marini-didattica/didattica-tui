@@ -652,7 +652,11 @@ func TestGradeActions(t *testing.T) {
 	m.clampGradeCursors()
 	selectGradesStudent(&m, "mezzena-nicolò")
 	m.clampGradeCursors()
-	m.state.Cohorts[0].Students[0].CorrectionPath = strptr("correction.json")
+	correctionPath := filepath.Join(t.TempDir(), "correction.json")
+	if err := os.WriteFile(correctionPath, []byte(`{"set":"default","exercises":{}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m.state.Cohorts[0].Students[0].CorrectionPath = strptr(correctionPath)
 	m.state.Cohorts[0].Students[0].CorrectionSource = strptr("correction source")
 
 	next, cmd := m.Update(key("enter"))
@@ -663,8 +667,18 @@ func TestGradeActions(t *testing.T) {
 
 	next, cmd = m.Update(key("e"))
 	m = next.(Model)
+	if cmd != nil {
+		t.Fatal("e should open the in-TUI editor, not an external editor")
+	}
+	if m.manifest == nil {
+		t.Fatalf("e should open the correction editor, status = %q", m.status)
+	}
+	m = update(m, key("esc"))
+
+	next, cmd = m.Update(key("E"))
+	m = next.(Model)
 	if cmd == nil {
-		t.Fatal("e should open the correction JSON")
+		t.Fatal("E should open the correction JSON in the external editor")
 	}
 
 	if test := m.testByName("2-prova-1-recupero"); test != nil {

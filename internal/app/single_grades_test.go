@@ -90,6 +90,22 @@ func singleGradeTestModel(t *testing.T) Model {
 
 func intptr(value int) *int { return &value }
 
+func TestSingleGradesCalendarEOpensSingleGradeEditor(t *testing.T) {
+	m := singleGradeTestModel(t)
+	m.mode = ModeGrades
+	m.clampGradeCursors()
+	selectGradesStudent(&m, "mezzena-nicolò")
+	m.clampGradeCursors()
+
+	m = update(m, key("e"))
+	if m.manifest == nil || m.manifest.Kind != manifestSingleGrade {
+		t.Fatalf("expected the single-grade editor, status = %q", m.status)
+	}
+	if m.manifest.StudentKey != "mezzena-nicolò" {
+		t.Fatalf("student = %q", m.manifest.StudentKey)
+	}
+}
+
 func TestSingleGradesPaneRendersFilesAndGrades(t *testing.T) {
 	m := singleGradeTestModel(t)
 	out := m.View()

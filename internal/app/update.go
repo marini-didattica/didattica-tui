@@ -479,7 +479,9 @@ func (m Model) handleGradesKey(key string) (tea.Model, tea.Cmd) {
 	case "5":
 		return m.openIndividualGradeInput()
 	case "e":
-		return m.editGradeCorrection()
+		return m.editGradeCorrectionTUI()
+	case "E":
+		return m.editGradeCorrectionExternal()
 	case "t":
 		return m.editAndWatchGradeTest()
 	case "c":
@@ -575,15 +577,41 @@ func (m Model) openGradeCorrectionFile() (tea.Model, tea.Cmd) {
 	)
 }
 
-func (m Model) editGradeCorrection() (tea.Model, tea.Cmd) {
+func (m Model) editGradeCorrectionTUI() (tea.Model, tea.Cmd) {
 	event, ok := m.selectedGradeEvent()
 	if !ok {
 		m.setStatus("no grade selected", false)
 		return m, nil
 	}
+	if path, studentKey, index, additional := m.additionalGradeContext(event); additional {
+		object, err := readJSONObject(path)
+		if err != nil {
+			m.setStatus("open single grade: "+err.Error(), true)
+			return m, nil
+		}
+		label := "single grade · " + event.StudentName
+		if index > 0 {
+			label += " #" + meNumberText(float64(index+1))
+		}
+		return m.openSingleGradeObject(path, label, studentKey, index, object)
+	}
 	path, _, ok := m.correctionFilesForEvent(event)
 	if !ok {
 		m.setStatus("this student has no correction", false)
+		return m, nil
+	}
+	return m.openCorrectionStudent(path, event.StudentName)
+}
+
+func (m Model) editGradeCorrectionExternal() (tea.Model, tea.Cmd) {
+	event, ok := m.selectedGradeEvent()
+	if !ok {
+		m.setStatus("no grade selected", false)
+		return m, nil
+	}
+	path, ok := m.gradeEditPath(event)
+	if !ok {
+		m.setStatus("this grade has no JSON file", false)
 		return m, nil
 	}
 	return m.editPath(path, "correction")
