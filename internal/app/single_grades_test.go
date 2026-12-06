@@ -106,6 +106,40 @@ func TestSingleGradesCalendarEOpensSingleGradeEditor(t *testing.T) {
 	}
 }
 
+func TestSingleGradesCalendarNCanCreateFileAndGrade(t *testing.T) {
+	m := singleGradeTestModel(t)
+	m.mode = ModeGrades
+	m.clampGradeCursors()
+	selectGradesStudent(&m, "mezzena-nicolò")
+	m.clampGradeCursors()
+
+	m = update(m, key("n"))
+	if m.picker == nil {
+		t.Fatalf("expected the picker, status = %q", m.status)
+	}
+	m.picker.Cursor = len(m.picker.Items) - 1
+	m = update(m, key("enter"))
+	if m.input == nil || m.input.Kind != InputNewSingleGradeFile {
+		t.Fatalf("expected the new-file prompt, status = %q", m.status)
+	}
+	m.input.Value = "voto-orale"
+	m = update(m, key("enter"))
+	if m.manifest == nil || m.manifest.Kind != manifestSingleGrade {
+		t.Fatalf("expected the single-grade editor, status = %q", m.status)
+	}
+	if m.manifest.StudentKey != "mezzena-nicolò" || m.manifest.EntryIndex != 0 {
+		t.Fatalf("target = %q #%d", m.manifest.StudentKey, m.manifest.EntryIndex)
+	}
+	path := filepath.Join(m.root, "content", "raw", "private", "admin", "corrections", "2c", "voto-orale.json")
+	if _, err := os.Stat(path); err != nil {
+		t.Fatal(err)
+	}
+	entries, ok := m.manifest.Data["mezzena-nicolò"].([]any)
+	if !ok || len(entries) != 1 {
+		t.Fatalf("entries = %#v, want one new placeholder", m.manifest.Data["mezzena-nicolò"])
+	}
+}
+
 func TestSingleGradesPaneRendersFilesAndGrades(t *testing.T) {
 	m := singleGradeTestModel(t)
 	out := m.View()
