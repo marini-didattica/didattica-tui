@@ -282,6 +282,8 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.pendingG = false
 		m.setStatus("", false)
 		return m, nil
+	case "u":
+		return m.undoDelete()
 	}
 
 	if m.mode == ModeGrades {
@@ -386,6 +388,8 @@ func (m Model) handleCorrectionsKey(key string) (tea.Model, tea.Cmd) {
 		return m.editCurrentManifestExternal()
 	case "n":
 		return m.newSingleGradeFromPane()
+	case "d":
+		return m.requestDelete()
 	}
 	return m, nil
 }
@@ -400,6 +404,8 @@ func (m Model) handleTestsKey(key string) (tea.Model, tea.Cmd) {
 		return m.editCurrentManifest()
 	case "E":
 		return m.editCurrentManifestExternal()
+	case "d":
+		return m.requestDelete()
 	}
 	return m, nil
 }
@@ -424,6 +430,8 @@ func (m Model) handleSingleGradesKey(key string) (tea.Model, tea.Cmd) {
 		return m.editPath(path, label)
 	case "n":
 		return m.newSingleGradeFromPane()
+	case "d":
+		return m.requestDelete()
 	}
 	return m, nil
 }
@@ -515,6 +523,8 @@ func (m Model) handleGradesKey(key string) (tea.Model, tea.Cmd) {
 		return m.editGradeAnnotation()
 	case "o":
 		return m.openGradeOverrideInput()
+	case "d":
+		return m.requestDelete()
 	default:
 		return m, nil
 	}
@@ -751,6 +761,9 @@ func (m Model) handlePickerKey(key string) (tea.Model, tea.Cmd) {
 	case "ctrl+c":
 		return m, tea.Quit
 	case "esc", "q":
+		if m.picker.Kind == PickerDelete {
+			m.pendingDelete = nil
+		}
 		m.picker = nil
 		return m, nil
 	case "up", "k":
@@ -811,6 +824,14 @@ func (m Model) confirmPicker() (tea.Model, tea.Cmd) {
 	m.picker = nil
 
 	switch picker.Kind {
+	case PickerDelete:
+		target := m.pendingDelete
+		m.pendingDelete = nil
+		if target == nil || picker.Cursor != 0 {
+			m.setStatus("delete cancelled", false)
+			return m, nil
+		}
+		return m.performDelete(*target)
 	case PickerSort:
 		return m.applySort(picker.Target, item.Sort)
 	case PickerCompileTest:

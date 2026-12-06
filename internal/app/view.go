@@ -161,22 +161,22 @@ func (m Model) hintLine() string {
 	}
 	switch m.mode {
 	case ModeGrades:
-		return "[ ] class · H/L month · h/l grade · j/k student · ⏎ json/pdf · 5 grade · a/A annotation · x stats · o override · i legend · gt/gc tabs · gx months"
+		return "[ ] class · H/L month · h/l grade · j/k student · ⏎ json/pdf · 5 grade · a/A annotation · x stats · o override · i legend · d delete · gt/gc tabs · gx months"
 	case ModeSingleGrades:
 		if m.focus == FocusLeft {
-			return "↑↓ · ⇥ focus · ⏎/e manifest · E editor · n new file · / find · , sort · gs shell · gx files · ? help · q quit"
+			return "↑↓ · ⇥ focus · ⏎/e manifest · E editor · n new file · d delete · / find · , sort · gs shell · gx files · ? help · q quit"
 		}
-		return "↑↓ · ⇥ focus · ⏎/e grade · E editor · n new grade · / find · , sort · gs shell · gx files · ? help · q quit"
+		return "↑↓ · ⇥ focus · ⏎/e grade · E editor · n new grade · d delete · / find · , sort · gs shell · gx files · ? help · q quit"
 	case ModeTests:
 		if m.focus == FocusLeft {
-			return "↑↓ · ⇥ focus · / find · , sort · ⏎ watch test · c compile · e manifest · E editor · gs shell · gx files · ? help · q quit"
+			return "↑↓ · ⇥ focus · / find · , sort · ⏎ watch test · c compile · e manifest · d delete · E editor · gs shell · gx files · ? help · q quit"
 		}
-		return "↑↓ · ⇥ focus · / find · , sort · ⏎ open correction · t tests · e json · E editor · gs shell · gx files · ? help · q quit"
+		return "↑↓ · ⇥ focus · / find · , sort · ⏎ open correction · t tests · e json · d delete · E editor · gs shell · gx files · ? help · q quit"
 	default:
 		if m.focus == FocusLeft {
-			return "↑↓ · ⇥ focus · / find · , sort · ⏎ watch test · s stats · t tests · e manifest · n grade · E editor · ? help · q quit"
+			return "↑↓ · ⇥ focus · / find · , sort · ⏎ watch test · s stats · t tests · e manifest · n grade · d delete · E editor · ? help · q quit"
 		}
-		return "↑↓ · ⇥ focus · / find · , sort · ⏎ open · n grade · s stats · t tests · e json · E editor · ? help · q quit"
+		return "↑↓ · ⇥ focus · / find · , sort · ⏎ open · n grade · s stats · t tests · e json · d delete · E editor · ? help · q quit"
 	}
 }
 
@@ -940,6 +940,11 @@ func (m Model) renderModal(width, height int) string {
 	contentHeight := boxHeight - 3
 	contentWidth := boxWidth - 4
 	lines := wrapForWidth(overlay.Lines, contentWidth)
+	if overlay.Compact {
+		// Title line, borders and one spare line.
+		boxHeight = min(boxHeight, len(lines)+5)
+		contentHeight = boxHeight - 3
+	}
 	if contentHeight > 0 && len(lines) > contentHeight {
 		offset := overlay.Offset
 		if offset > len(lines)-contentHeight {

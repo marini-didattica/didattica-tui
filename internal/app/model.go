@@ -62,6 +62,11 @@ type Model struct {
 	// manifestStash remembers the open manifest editor per pane, so an
 	// overlay hidden by a pane switch comes back when the pane is reopened.
 	manifestStash map[Mode]*ManifestEditor
+	// pendingDelete is the target the delete confirmation popup refers to.
+	pendingDelete *deleteTarget
+	// undoStack remembers the deletions performed in this session, most
+	// recent last, for u.
+	undoStack []undoOp
 
 	correctionSort sortState
 	testSort       sortState
@@ -84,6 +89,9 @@ type Overlay struct {
 	Lines    []string
 	Offset   int
 	EditPath string
+	// Compact keeps the box just big enough for its lines (delete
+	// confirmations) instead of the standard large modal.
+	Compact bool
 }
 
 type PickerKind int
@@ -92,6 +100,7 @@ const (
 	PickerCompileTest PickerKind = iota
 	PickerSort
 	PickerSingleGradeFile
+	PickerDelete
 )
 
 type PickerItem struct {

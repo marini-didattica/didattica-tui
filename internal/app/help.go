@@ -51,6 +51,8 @@ func (m Model) helpOverlay() *Overlay {
 			{"ctrl+i", "go forward (ctrl+n also works; most terminals send ctrl+i as tab)"},
 			{"mouse", "click rows/cards, wheel scrolls, click picker/finder results"},
 			{"1 / 2 / 3 / 4", "corrections / tests / grades / single grades"},
+			{"d", "delete the selection (a popup always asks for confirmation)"},
+			{"u", "undo the last delete"},
 			{"r", "reload the snapshot"},
 			{"g", "prefix: s shell · x files · t/c test/correction in grades · g top"},
 			{"?", "toggle this help"},
@@ -95,6 +97,7 @@ func (m Model) helpOverlay() *Overlay {
 			{"e", "edit manifest.json in a popup"},
 			{"E", "edit manifest.json in the external editor"},
 			{"n", "create a new single-grade file in this class"},
+			{"d", "delete the whole cohort (manifest, answers, corrections)"},
 			{"gs", "shell in the cohort directory"},
 			{"gx", "file manager in the cohort directory"},
 		},
@@ -109,6 +112,7 @@ func (m Model) helpOverlay() *Overlay {
 			{"e", "edit correction.json in a popup"},
 			{"E", "edit correction.json in the external editor"},
 			{"n", "add a single grade to this student (pick or create the file)"},
+			{"d", "delete this student's correction file"},
 			{"gs", "shell in the cohort directory"},
 			{"gx", "file manager in the cohort directory"},
 		},
@@ -122,6 +126,7 @@ func (m Model) helpOverlay() *Overlay {
 			{"t", "tests mode (already here)"},
 			{"e", "edit the test descriptor in a popup"},
 			{"E", "edit the test descriptor in the external editor"},
+			{"d", "delete the whole test directory"},
 			{"gs", "shell in the test directory"},
 			{"gx", "file manager in the test directory"},
 		},
@@ -134,6 +139,7 @@ func (m Model) helpOverlay() *Overlay {
 			{"t", "tests mode (already here)"},
 			{"e", "edit correction.json in a popup"},
 			{"E", "edit correction.json in the external editor"},
+			{"d", "delete the correction file behind this attempt"},
 			{"gs", "shell in the cohort directory"},
 			{"gx", "file manager in the cohort directory"},
 		},
@@ -160,6 +166,7 @@ func (m Model) helpOverlay() *Overlay {
 			{"a", "edit the annotation in a popup"},
 			{"A", "edit the annotation in the editor"},
 			{"o", "override the selected correction grade"},
+			{"d", "delete the selected grade (its correction file, or the single-grade entry)"},
 			{"x", "toggle count-in-stats"},
 			{"gx", "toggle empty months"},
 			{"s", "toggle the details panel"},
@@ -175,6 +182,7 @@ func (m Model) helpOverlay() *Overlay {
 			{"enter / e", "edit the selected file manifest or single grade in the TUI"},
 			{"E", "open the selected file in the external editor"},
 			{"n", "new single-grade file (left) or new grade for the selected student (right)"},
+			{"d", "delete the selected file (left) or single grade (right)"},
 			{"/", "fuzzy find"},
 			{",", "sort"},
 			{"gs / gx", "shell / file manager"},
@@ -273,7 +281,7 @@ func (m Model) pickerOverlay() *Overlay {
 		}
 		lines = append(lines, line)
 	}
-	return &Overlay{Title: m.picker.Title, Lines: lines}
+	return &Overlay{Title: m.picker.Title, Lines: lines, Compact: m.picker.Kind == PickerDelete}
 }
 
 func wrapForWidth(lines []string, width int) []string {

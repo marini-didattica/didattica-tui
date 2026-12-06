@@ -96,6 +96,8 @@ used when the corresponding field is empty.
 | `ctrl+o` | go back to the previous view/location |
 | `ctrl+i` | go forward (also `ctrl+n`; most terminals send `ctrl+i` as `tab`) |
 | `1` / `2` / `3` / `4` | corrections / tests / grades / single grades (also under an open editor overlay) |
+| `d` | delete what the cursor is on (a popup always asks for confirmation) |
+| `u` | undo the last delete |
 | `r` | reload the snapshot |
 | `g` | prefix: `g s` shell, `g x` explorer, `g t` tests, `g g` top |
 | `?` | keybindings for the current context |
@@ -142,6 +144,7 @@ under the cursor); `ctrl+i` (or `ctrl+n`) moves forward again after going back.
 | `e` | edit `manifest.json` in the TUI |
 | `E` | edit `manifest.json` in the external editor |
 | `n` | create a new single-grade file in this class |
+| `d` | delete the whole cohort (manifest, answers, corrections) |
 | `gs` | shell in the cohort directory |
 | `gx` | file manager in the cohort directory |
 
@@ -158,6 +161,7 @@ sort order.
 | `e` | edit the correction JSON in the TUI |
 | `E` | edit the correction JSON in the external editor |
 | `n` | add a single grade to this student (pick or create the file) |
+| `d` | delete this student's correction file |
 | `gs` / `gx` | shell / file manager in the cohort directory |
 
 ### Tests · left
@@ -168,6 +172,7 @@ sort order.
 | `c` | compile/watch the test and open it in zathura; set picker if >1 |
 | `e` | edit the test descriptor in the TUI |
 | `E` | edit the test descriptor in the external editor |
+| `d` | delete the whole test directory |
 | `gs` / `gx` | shell / file manager in the test directory |
 
 ### Tests · right
@@ -178,6 +183,7 @@ sort order.
 | `t` | compile/watch the test set taken by the selected student |
 | `e` | edit the correction JSON in the TUI |
 | `E` | edit the correction JSON in the external editor |
+| `d` | delete the correction file behind this attempt |
 | `gs` / `gx` | shell / file manager in the cohort directory |
 
 The tests left pane intentionally has no `s` / `t` shortcuts; it has `c` instead.
@@ -201,6 +207,7 @@ The tests left pane intentionally has no `s` / `t` shortcuts; it has `c` instead
 | `5` | edit the selected individual grade |
 | `a` / `A` | edit the annotation in a popup / in the editor |
 | `o` | override the selected correction grade |
+| `d` | delete the selected grade (its correction file, or the single-grade entry) |
 | `t` | open the corresponding test tab |
 | `c` | open the corresponding correction tab |
 | `s` | toggle the grade details panel |
@@ -231,6 +238,7 @@ the override and the override reason.
 | `enter` / `e` | edit the selected file manifest (left) or single vote (right) in the TUI |
 | `E` | open the selected JSON file in the external editor |
 | `n` | new single-grade file in this class (left) / new vote for the selected student (right) |
+| `d` | delete the selected file (left) or single vote (right) |
 | `/` | fuzzy find · `,` sort · `gs`/`gx` shell / files |
 
 The left list shows one row per `single-grade` JSON file, grouped by class like
@@ -238,6 +246,23 @@ the corrections pane. The right list shows every vote of the selected file,
 grouped by student (`#1`, `#2`, … for multiple grades), including unpublished
 ones. `n` mirrors the calendar flow: it picks an existing file or creates a new
 one, then opens the vote editor.
+
+### Deleting
+
+`d` deletes what the cursor is on and always asks first in a popup:
+
+| pane | `d` removes |
+|---|---|
+| corrections · left | the whole cohort directory (manifest, answers, corrections) — or the single-grade file |
+| corrections · right | the student's correction file |
+| tests · left | the whole test directory |
+| tests · right | the correction file behind that attempt |
+| grades | the selected grade: its correction file, or just the entry for single votes |
+| single grades | the whole file (left) or one vote (right) |
+
+`u` undoes the last delete, restoring files byte for byte (the undo stack
+lives in memory for the session, up to 30 deletions). The snapshot reloads
+after every delete and undo, so the panes always match the disk.
 
 ### Manifest editor (tests, corrections, single grades)
 
