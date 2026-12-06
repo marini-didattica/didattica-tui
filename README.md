@@ -235,9 +235,9 @@ The grades view groups attempts by class → student → month. Cards are colore
 by cohort; press `i` for the legend overlay, a small box floating over the
 calendar corner that maps each color to its cohort/test and explains every card
 symbol, while `gs` toggles the details panel of the selected grade. Every card
-is exactly five cells wide: solid border bars (`▎`/`🮇`) mark an override test
-and dotted braille bars (`⡇`/`⢸`) a vote that is not published, so both states
-can show at once. Single-digit grades are padded (`9` → `9.0`) to fill the box;
+is exactly five cells wide: a dotted braille bar on the left (`⡇`) marks a vote
+that is not published and a solid bar on the right (`🮇`) marks an override test,
+so both states can show at once. Single-digit grades are padded (`9` → `9.0`) to fill the box;
 `10` and `10L` stay as they are. `⊘` marks a correction excluded from the
 statistics by `count-in-stats`. Unpublished votes stay visible and editable
 everywhere.

@@ -101,14 +101,14 @@ func TestRenderGradeCardUsesVariableWidth(t *testing.T) {
 		parts []string
 	}{
 		{name: "plain", event: gradeEvent{Grade: 5.5, HasGrade: true, CountInStats: true, Published: true}, width: gradeCardMinWidth},
-		{name: "override", event: gradeEvent{Grade: 5.5, HasGrade: true, CountInStats: true, Published: true, Override: true}, width: gradeCardMinWidth, parts: []string{"▎", "🮇", "5.5"}},
+		{name: "override", event: gradeEvent{Grade: 5.5, HasGrade: true, CountInStats: true, Published: true, Override: true}, width: gradeCardMinWidth, parts: []string{"🮇", "5.5"}},
 		{name: "not counted", event: gradeEvent{Grade: 6, HasGrade: true, CountInStats: false, Published: true}, width: gradeCardMinWidth + 3, parts: []string{"6.0", "⊘"}},
-		{name: "not published", event: gradeEvent{Grade: 6, HasGrade: true, CountInStats: true, Published: false}, width: gradeCardMinWidth, parts: []string{"6.0", "⡇", "⢸"}},
+		{name: "not published", event: gradeEvent{Grade: 6, HasGrade: true, CountInStats: true, Published: false}, width: gradeCardMinWidth, parts: []string{"6.0", "⡇"}},
 		{name: "raised", event: gradeEvent{Grade: 4, HasGrade: true, CountInStats: true, Published: true, GradeAdjusted: "raised"}, width: gradeCardMinWidth + 3, parts: []string{"4.0", "↑"}},
 		{name: "annotation", event: gradeEvent{Grade: 6, HasGrade: true, CountInStats: true, Published: true, Annotation: "nota"}, width: gradeCardMinWidth + 3, parts: []string{"6.0", "!"}},
 		{name: "grade override", event: gradeEvent{Grade: 6, HasGrade: true, CountInStats: true, Published: true, GradeOverride: true}, width: gradeCardMinWidth + 3, parts: []string{"6.0", "◆"}},
 		{name: "both markers", event: gradeEvent{Grade: 4, HasGrade: true, CountInStats: false, Published: true, GradeAdjusted: "raised"}, width: gradeCardMinWidth + 4, parts: []string{"4.0", "⊘", "↑"}},
-		{name: "override and excluded", event: gradeEvent{Grade: 4, HasGrade: true, CountInStats: false, Published: true, Override: true}, width: gradeCardMinWidth + 3, parts: []string{"4.0", "▎", "🮇", "⊘"}},
+		{name: "override and excluded", event: gradeEvent{Grade: 4, HasGrade: true, CountInStats: false, Published: true, Override: true}, width: gradeCardMinWidth + 3, parts: []string{"4.0", "🮇", "⊘"}},
 	}
 	for _, test := range cases {
 		card := renderGradeCard(test.event, 0, false, false)
@@ -859,16 +859,16 @@ func TestGradeCardBordersCarryTheState(t *testing.T) {
 	}
 
 	unpublished := []rune(ansi.Strip(renderGradeCard(gradeEvent{Grade: 6, HasGrade: true, CountInStats: true}, 0, false, false)))
-	if len(unpublished) != gradeCardMinWidth || unpublished[0] != '⡇' || unpublished[gradeCardMinWidth-1] != '⢸' {
-		t.Fatalf("the dotted bars must frame the box: %q", string(unpublished))
+	if len(unpublished) != gradeCardMinWidth || unpublished[0] != '⡇' || unpublished[gradeCardMinWidth-1] != ' ' {
+		t.Fatalf("the dotted bar must sit on the left only: %q", string(unpublished))
 	}
 
 	override := []rune(ansi.Strip(renderGradeCard(
 		gradeEvent{Grade: 6, HasGrade: true, CountInStats: true, Published: true, Override: true},
 		0, false, false,
 	)))
-	if len(override) != gradeCardMinWidth || override[0] != '▎' || override[gradeCardMinWidth-1] != '🮇' {
-		t.Fatalf("the solid bars must frame the box: %q", string(override))
+	if len(override) != gradeCardMinWidth || override[0] != ' ' || override[gradeCardMinWidth-1] != '🮇' {
+		t.Fatalf("the solid bar must sit on the right only: %q", string(override))
 	}
 
 	both := []rune(ansi.Strip(renderGradeCard(

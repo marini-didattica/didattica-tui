@@ -529,23 +529,16 @@ func renderGradeCard(event gradeEvent, colorIndex int, selected, highlighted boo
 		bodyStyle = bodyStyle.Bold(true).Reverse(true)
 	}
 
-	// The box is always 5 cells wide and its borders carry the state: solid
-	// bars (▎ 🮇) for an override test, dotted braille bars (⡇ ⢸) for a vote
-	// that is not published. Both states can overlap.
-	leftGlyph, rightGlyph := " ", " "
-	leftColor, rightColor := gradeOverrideColor, gradeOverrideColor
-	leftMarked, rightMarked := false, false
+	// The box is always 5 cells wide. A dotted braille bar on the left marks
+	// a vote that is not published; a solid bar on the right marks an
+	// override test. Both states can show at once.
+	leftGlyph, leftMarked := " ", false
+	if !event.Published {
+		leftGlyph, leftMarked = "⡇", true
+	}
+	rightGlyph, rightMarked := " ", false
 	if event.Override {
 		rightGlyph, rightMarked = "🮇", true
-		if event.Published {
-			leftGlyph, leftMarked = "▎", true
-		}
-	}
-	if !event.Published {
-		leftGlyph, leftColor, leftMarked = "⡇", gradeUnpublishedColor, true
-		if !event.Override {
-			rightGlyph, rightColor, rightMarked = "⢸", gradeUnpublishedColor, true
-		}
 	}
 
 	borderStyle := func(color lipgloss.AdaptiveColor, marked bool) lipgloss.Style {
@@ -556,9 +549,9 @@ func renderGradeCard(event gradeEvent, colorIndex int, selected, highlighted boo
 		return style
 	}
 
-	return borderStyle(leftColor, leftMarked).Render(leftGlyph) +
+	return borderStyle(gradeUnpublishedColor, leftMarked).Render(leftGlyph) +
 		bodyStyle.Render(text) +
-		borderStyle(rightColor, rightMarked).Render(rightGlyph) +
+		borderStyle(gradeOverrideColor, rightMarked).Render(rightGlyph) +
 		renderGradeMarkers(event, gradeCardWidthFor(event)-gradeCardMinWidth, highlighted)
 }
 
