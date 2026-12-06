@@ -494,7 +494,7 @@ func meCorrectionStudentFields(editor *ManifestEditor) []meField {
 		{Label: "count-in-stats", Path: mePath("count-in-stats"), Kind: meBool, Default: true, Group: "DESCRIPTOR"},
 		{Label: "grade-override", Path: mePath("grade-override"), Kind: meGradeOverride, Group: "DESCRIPTOR", Placeholder: "—"},
 		{Label: "date", Path: mePath("date"), Kind: meText, Group: "DESCRIPTOR", Placeholder: "YYYY-MM-DD"},
-		{Label: "annotation", Path: mePath("annotation"), Kind: meText, Group: "DESCRIPTOR", Placeholder: "—"},
+		{Label: "annotation", Path: mePath("annotation"), Kind: meText, Group: "DESCRIPTOR", Placeholder: "—", Multiline: true},
 		{Label: "title", Path: mePath("title"), Kind: meText, Group: "DESCRIPTOR", Placeholder: "—"},
 		{Label: "subtitle", Path: mePath("subtitle"), Kind: meText, Group: "DESCRIPTOR", Placeholder: "—"},
 	}
@@ -597,16 +597,12 @@ func meAdditionalFields(data map[string]any) []meField {
 			continue
 		}
 		for index, raw := range entries {
-			entry, ok := raw.(map[string]any)
-			if !ok {
+			if _, ok := raw.(map[string]any); !ok {
 				continue
 			}
 			group := fmt.Sprintf("STUDENT %s [%d]", key, index)
 			base := []meSegment{meKey(key), meIdx(index)}
 			for _, name := range []string{"grade", "date", "publish", "count-in-stats", "comment", "annotation"} {
-				if _, exists := entry[name]; !exists && name == "comment" {
-					continue
-				}
 				kind := meText
 				switch name {
 				case "grade":
@@ -615,6 +611,9 @@ func meAdditionalFields(data map[string]any) []meField {
 					kind = meBool
 				}
 				field := meField{Label: name, Path: appendPath(base, name), Kind: kind, Group: group}
+				if name == "comment" || name == "annotation" {
+					field.Multiline = true
+				}
 				if name == "publish" || name == "count-in-stats" {
 					field.Default = true
 				}
@@ -2687,15 +2686,18 @@ func (e *ManifestEditor) editTextWithCursor() string {
 }
 
 // renderEditLines renders the editing prompt and returns the line that holds
-// the cursor, so the popup can scroll it into view.
+// the cursor, so the popup can scroll it into view. Multiline values are drawn
+// inside a labelled box so the textarea is clearly visible.
 func (e *ManifestEditor) renderEditLines(width int) ([]string, int) {
-	if width < 8 {
-		width = 8
+	if width < 10 {
+		width = 10
 	}
 	hint := "enter save · esc cancel · arrows move"
 	if e.EditMultiline {
 		hint = "enter newline · ctrl+s save · esc cancel · arrows move"
 	}
+	lines := []string{ui.DimStyle.Render(ui.Truncate(hint, width))}
+
 	marked := e.editTextWithCursor()
 	parts := strings.Split(marked, "\n")
 	cursorLine, _ := e.editLineColumn()
@@ -2705,11 +2707,39 @@ func (e *ManifestEditor) renderEditLines(width int) ([]string, int) {
 	if cursorLine < 0 {
 		cursorLine = 0
 	}
-	lines := []string{ui.DimStyle.Render(ui.Truncate(hint, width))}
-	for _, part := range parts {
-		lines = append(lines, ui.Text.Render(ui.Truncate(part, width)))
+
+	if !e.EditMultiline {
+		for _, part := range parts {
+			lines = append(lines, ui.Text.Render(ui.Truncate(part, width)))
+		}
+		return lines, cursorLine + 1
 	}
-	return lines, cursorLine + 1
+
+	title := ui.Truncate(e.editBoxTitle(), max(1, width-8))
+	top := "╭─ " + title + " "
+	fill := width - lipgloss.Width(top) - 1
+	if fill < 0 {
+		fill = 0
+	}
+	lines = append(lines, ui.DimStyle.Render(top+strings.Repeat("─", fill)+"╮"))
+	inner := max(1, width-4)
+	for _, part := range parts {
+		cell := ui.PadRight(ui.Truncate(part, inner), inner)
+		lines = append(lines, ui.Text.Render("│ "+cell+" │"))
+	}
+	lines = append(lines, ui.DimStyle.Render("╰"+strings.Repeat("─", max(0, width-2))+"╯"))
+	return lines, cursorLine + 2
+}
+
+// editBoxTitle is the label shown on the multiline edit box.
+func (e *ManifestEditor) editBoxTitle() string {
+	if e.EditTarget.Field >= 0 && e.EditTarget.Field < len(e.Fields) {
+		return e.Fields[e.EditTarget.Field].Label
+	}
+	if e.EditTarget.Name != "" {
+		return e.EditTarget.Name
+	}
+	return "value"
 }
 
 func (m Model) handleManifestPopup(key string) (tea.Model, tea.Cmd) {

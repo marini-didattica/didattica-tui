@@ -823,6 +823,122 @@ func TestManifestEditorGKeepsExerciseColumn(t *testing.T) {
 	}
 }
 
+func newTestCorrectionEditor(t *testing.T, comment string) *ManifestEditor {
+	t.Helper()
+	editor := &ManifestEditor{
+		Path: filepath.Join(t.TempDir(), "correzione.json"),
+		Kind: manifestCorrectionStudent,
+		Data: map[string]any{
+			"set": "default",
+			"exercises": map[string]any{
+				"E1": map[string]any{"score": float64(4), "comment": comment},
+			},
+		},
+	}
+	editor.Fields = meBuildFields(editor)
+	editor.clamp()
+	return editor
+}
+
+func correctionFieldRow(t *testing.T, editor *ManifestEditor, label string) int {
+	t.Helper()
+	for index, row := range editor.rows() {
+		if row.Kind == meRowField && editor.Fields[row.Field].Label == label {
+			return index
+		}
+	}
+	t.Fatalf("field %q not found", label)
+	return -1
+}
+
+func TestAdditionalEditorCommentsAreMultiline(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "voto-intervento.json")
+	data := map[string]any{
+		"date":  "2026-12-05",
+		"title": "Voto di intervento",
+		"mezzena-nicolò": []any{
+			map[string]any{"grade": float64(8), "comment": "riga", "annotation": "nota"},
+		},
+	}
+	if err := writeJSONObject(path, data); err != nil {
+		t.Fatal(err)
+	}
+	editor := &ManifestEditor{Path: path, Kind: manifestAdditional, Data: data}
+	editor.Fields = meBuildFields(editor)
+	editor.clamp()
+
+	var comment, annotation meField
+	for _, field := range editor.Fields {
+		if field.Group == "" {
+			continue
+		}
+		switch field.Label {
+		case "comment":
+			comment = field
+		case "annotation":
+			annotation = field
+		}
+	}
+	if comment.Label == "" || annotation.Label == "" {
+		t.Fatal("per-student comment/annotation fields not found")
+	}
+	if !comment.Multiline || !annotation.Multiline {
+		t.Fatalf("comment multiline=%v annotation multiline=%v, want both", comment.Multiline, annotation.Multiline)
+	}
+
+	// The comment opens a real multiline box when edited.
+	m := New(config.Default(), "/tmp/materiale", nil)
+	m.state = sampleState()
+	m.loaded = true
+	m.width = 120
+	m.height = 45
+	m.manifest = editor
+	editor.Row = correctionFieldRow(t, editor, "comment")
+	editor.Cell = 1
+	editor.clamp()
+	m = press(m, "i")
+	if !editor.Editing || !editor.EditMultiline {
+		t.Fatalf("expected the multiline editor, status = %q", m.status)
+	}
+	m = update(m, key("enter")) // insert a newline
+	m = press(m, "s", "e", "c", "o", "n", "d", "a")
+	m = update(m, key("ctrl+s"))
+	if editor.Editing {
+		t.Fatalf("ctrl+s should commit, status = %q", editor.Status)
+	}
+	written, err := readJSONObject(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry := written["mezzena-nicolò"].([]any)[0].(map[string]any)
+	if got, _ := entry["comment"].(string); got != "riga\nseconda" {
+		t.Fatalf("comment = %q, want %q", got, "riga\nseconda")
+	}
+}
+
+func TestCorrectionEditorMultilineEditBoxRenders(t *testing.T) {
+	editor := newTestCorrectionEditor(t, "prima\nseconda")
+	m := New(config.Default(), "/tmp/materiale", nil)
+	m.state = sampleState()
+	m.loaded = true
+	m.width = 120
+	m.height = 45
+	m.manifest = editor
+
+	commentRow := correctionFieldRow(t, editor, "comment")
+	editor.Row = commentRow
+	editor.Cell = 1
+	editor.clamp()
+	editor.startEdit()
+
+	out := m.View()
+	for _, expected := range []string{"╭─ comment", "│ prima", "│ seconda", "╰"} {
+		if !strings.Contains(out, expected) {
+			t.Fatalf("multiline edit box missing %q\n%s", expected, out)
+		}
+	}
+}
+
 func TestManifestEditorSectionSnapping(t *testing.T) {
 	data := map[string]any{
 		"set": "default",
