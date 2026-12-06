@@ -118,6 +118,13 @@ type ManifestEditor struct {
 	Cell      int
 	ActiveSet int
 
+	// SectionCell and ExerciseCell remember the column separately for section
+	// (category) rows and exercise rows. The two kinds of rows align their
+	// columns differently, so a single cursor would jump to another column
+	// when crossing a section banner.
+	SectionCell  int
+	ExerciseCell int
+
 	ShowOptional bool
 	pendingG     bool
 
@@ -903,6 +910,7 @@ func (e *ManifestEditor) clamp() {
 	if e.Cell >= count {
 		e.Cell = count - 1
 	}
+	e.storeCell(rows[e.Row])
 	if len(e.Sets) == 0 {
 		e.ActiveSet = 0
 	} else {
@@ -914,6 +922,26 @@ func (e *ManifestEditor) clamp() {
 		}
 	}
 	e.syncActiveSet(rows[e.Row])
+}
+
+// storeCell remembers the current column in the slot that belongs to the kind
+// of row under the cursor (sections and exercises keep independent columns).
+func (e *ManifestEditor) storeCell(row meRow) {
+	switch row.Kind {
+	case meRowCategory:
+		e.SectionCell = e.Cell
+	case meRowExercise, meRowTotal:
+		e.ExerciseCell = e.Cell
+	}
+}
+
+func (e *ManifestEditor) restoreCell(row meRow) {
+	switch row.Kind {
+	case meRowCategory:
+		e.Cell = e.SectionCell
+	case meRowExercise, meRowTotal:
+		e.Cell = e.ExerciseCell
+	}
 }
 
 func (e *ManifestEditor) syncActiveSet(row meRow) {
@@ -930,7 +958,18 @@ func (e *ManifestEditor) moveRow(delta int) {
 	if len(rows) == 0 {
 		return
 	}
-	e.Row += delta
+	if e.Row >= 0 && e.Row < len(rows) {
+		e.storeCell(rows[e.Row])
+	}
+	next := e.Row + delta
+	if next < 0 {
+		next = 0
+	}
+	if next >= len(rows) {
+		next = len(rows) - 1
+	}
+	e.Row = next
+	e.restoreCell(rows[e.Row])
 	e.clamp()
 }
 

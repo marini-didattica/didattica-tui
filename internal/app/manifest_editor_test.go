@@ -583,6 +583,70 @@ func TestManifestEditorGoToExerciseOpensFile(t *testing.T) {
 	}
 }
 
+func TestManifestEditorKeepsColumnAcrossSections(t *testing.T) {
+	data := testExamObject()
+	categories := data["categories"].([]any)
+	data["categories"] = append(categories, map[string]any{
+		"id":    "S",
+		"tag":   "Snippet",
+		"title": "Lettura",
+		"intro": "parts/S.typ",
+		"exercises": []any{
+			map[string]any{
+				"id":          "S1",
+				"file":        "parts/S1.typ",
+				"answer-file": "s1.txt",
+				"title":       "Frammento",
+				"points":      float64(10),
+				"difficulty":  float64(2),
+			},
+		},
+	})
+	editor := newTestManifestEditor(t, data)
+
+	var categoryRows, exerciseRows []int
+	for index, row := range editor.rows() {
+		switch row.Kind {
+		case meRowCategory:
+			categoryRows = append(categoryRows, index)
+		case meRowExercise:
+			exerciseRows = append(exerciseRows, index)
+		}
+	}
+	if len(categoryRows) != 2 || len(exerciseRows) != 2 {
+		t.Fatalf("rows: %d categories, %d exercises", len(categoryRows), len(exerciseRows))
+	}
+
+	// An exercise column survives the section banner between the two sections.
+	editor.Row = exerciseRows[0]
+	editor.Cell = 3
+	editor.clamp()
+	editor.moveRow(1) // first section banner
+	if rows := editor.rows(); rows[editor.Row].Kind != meRowCategory {
+		t.Fatalf("row %d is not a section banner", editor.Row)
+	}
+	editor.moveRow(1) // first exercise of the next section
+	if rows := editor.rows(); rows[editor.Row].Kind != meRowExercise {
+		t.Fatalf("row %d is not an exercise", editor.Row)
+	}
+	if editor.Cell != 3 {
+		t.Fatalf("exercise column after crossing = %d, want 3", editor.Cell)
+	}
+
+	// The banner column is remembered independently.
+	editor.Row = categoryRows[0]
+	editor.Cell = 1
+	editor.clamp()
+	editor.moveRow(1)
+	if editor.Cell != 3 {
+		t.Fatalf("exercise column = %d, want the stored 3", editor.Cell)
+	}
+	editor.moveRow(-1)
+	if editor.Cell != 1 {
+		t.Fatalf("section column after coming back = %d, want 1", editor.Cell)
+	}
+}
+
 func TestManifestEditorOptionalColumnsToggle(t *testing.T) {
 	editor := newTestManifestEditor(t, testExamObject())
 	if editor.ShowOptional {
