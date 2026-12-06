@@ -95,7 +95,7 @@ used when the corresponding field is empty.
 | `,` | choose how to sort the focused list |
 | `ctrl+o` | go back to the previous view/location |
 | `ctrl+i` | go forward (also `ctrl+n`; most terminals send `ctrl+i` as `tab`) |
-| `1` / `2` / `3` | corrections / tests / grades |
+| `1` / `2` / `3` / `4` | corrections / tests / grades / single grades (also under an open editor overlay) |
 | `r` | reload the snapshot |
 | `g` | prefix: `g s` shell, `g x` explorer, `g t` tests, `g g` top |
 | `?` | keybindings for the current context |
@@ -136,41 +136,48 @@ under the cursor); `ctrl+i` (or `ctrl+n`) moves forward again after going back.
 
 | key | action |
 |---|---|
-| `enter` | focus the student list |
+| `enter` | compile/watch the test + edit its manifest in the TUI |
 | `s` | compile/watch `stats.typ` and open it in zathura |
-| `t` | compile/watch the manifest test and open it in zathura |
-| `gt` | tests mode at the manifest test |
-| `e` | edit `manifest.json` |
+| `t` | tests mode at the manifest test |
+| `e` | edit `manifest.json` in the TUI |
+| `E` | edit `manifest.json` in the external editor |
+| `n` | create a new single-grade file in this class |
 | `gs` | shell in the cohort directory |
 | `gx` | file manager in the cohort directory |
+
+The left list is grouped by class; the class headers stay in place under every
+sort order.
 
 ### Corrections · right
 
 | key | action |
 |---|---|
-| `enter` | compile/watch the correction, open zathura, then nvim on the JSON |
+| `enter` | compile/watch the correction, open zathura, then edit its JSON in the TUI; single votes open their own editor |
 | `s` | compile/watch `stats.typ` for this cohort |
-| `t` | compile/watch the **effective** test and open it in zathura |
-| `gt` | tests mode at the **effective** test (override-aware) |
-| `e` | edit the correction JSON |
+| `t` | tests mode at the **effective** test |
+| `e` | edit the correction JSON in the TUI |
+| `E` | edit the correction JSON in the external editor |
+| `n` | add a single grade to this student (pick or create the file) |
 | `gs` / `gx` | shell / file manager in the cohort directory |
 
 ### Tests · left
 
 | key | action |
 |---|---|
-| `enter` | focus the student list |
+| `enter` | compile/watch the test + edit its manifest in the TUI |
 | `c` | compile/watch the test and open it in zathura; set picker if >1 |
-| `e` | edit the test descriptor |
+| `e` | edit the test descriptor in the TUI |
+| `E` | edit the test descriptor in the external editor |
 | `gs` / `gx` | shell / file manager in the test directory |
 
 ### Tests · right
 
 | key | action |
 |---|---|
-| `enter` | compile/watch the correction, open zathura, then nvim on the JSON |
+| `enter` | compile/watch the correction, open zathura, then edit its JSON in the TUI |
 | `t` | compile/watch the test set taken by the selected student |
-| `e` | edit the correction JSON |
+| `e` | edit the correction JSON in the TUI |
+| `E` | edit the correction JSON in the external editor |
 | `gs` / `gx` | shell / file manager in the cohort directory |
 
 The tests left pane intentionally has no `s` / `t` shortcuts; it has `c` instead.
@@ -187,8 +194,13 @@ The tests left pane intentionally has no `s` / `t` shortcuts; it has `c` instead
 | `K` / `J` | move 5 students up / down |
 | `tab` / `shift+tab` | cycle tests inside the selected month cell |
 | `/` | fuzzy find a student in the selected class |
-| `enter` | compile/watch the correction, open zathura, then nvim on the JSON |
-| `e` | edit the correction JSON |
+| `enter` | compile/watch the correction, open zathura, then edit its JSON in the TUI; single votes open their own editor |
+| `n` | add a single grade to this student (pick or create the file) |
+| `e` | edit the selected grade in the TUI editor |
+| `E` | edit the selected grade JSON in the external editor |
+| `5` | edit the selected individual grade |
+| `a` / `A` | edit the annotation in a popup / in the editor |
+| `o` | override the selected correction grade |
 | `t` | open the corresponding test tab |
 | `c` | open the corresponding correction tab |
 | `s` | toggle the legend + student stats panel |
@@ -198,13 +210,58 @@ The grades view groups attempts by class → student → month. Cards are colore
 by cohort; the right panel shows the cohort/manifest-test legend together with
 the selected student’s stats. A small `▎` stripe marks a student who took an
 override test from `correction.json`; `⊘` marks a correction excluded from the
-statistics by `count-in-stats`.
+statistics by `count-in-stats` and `○` a single vote whose `publish` is off —
+unpublished votes stay visible and editable everywhere.
 Grades use the same linear compression as `calcola-voto`: the raw score is
 mapped from `0..laude-threshold` onto the set’s `grade-min..grade-max`, then the
 manifest `min-grade`/`max-grade` bounds and any correction `grade-override` are
 applied. Honours are shown as `10L`; `↑` and `↓` mark a grade raised or lowered
 by the hard bounds, while the selected-test panel shows the converted grade,
 the override and the override reason.
+
+### Single grades · pane 4
+
+| key | action |
+|---|---|
+| `↑/↓`, `j/k` | move (files on the left, votes on the right) |
+| `tab` | switch pane |
+| `enter` / `e` | edit the selected file manifest (left) or single vote (right) in the TUI |
+| `E` | open the selected JSON file in the external editor |
+| `n` | new single-grade file in this class (left) / new vote for the selected student (right) |
+| `/` | fuzzy find · `,` sort · `gs`/`gx` shell / files |
+
+The left list shows one row per `single-grade` JSON file, grouped by class like
+the corrections pane. The right list shows every vote of the selected file,
+grouped by student (`#1`, `#2`, … for multiple grades), including unpublished
+ones. `n` mirrors the calendar flow: it picks an existing file or creates a new
+one, then opens the vote editor.
+
+### Manifest editor (tests, corrections, single grades)
+
+| key | action |
+|---|---|
+| `hjkl` / arrows | move rows and columns |
+| `ctrl+j` / `ctrl+k` | snap to the next / previous section (`alt+j` / `alt+k` too) |
+| `gg` / `G` | first / last row · `0` / `$` first / last column |
+| `/` | fuzzy find the rows of this editor (groups, labels, values, exercises) |
+| `i` / `enter` | edit the selected value |
+| `s` | substitute: edit starting from an empty value (`esc` keeps the original) |
+| `o` | edit individual values per set |
+| `a` | show / hide the optional fields (corrections start with score + comment only) |
+| `ge` | open the selected exercise file in the external editor |
+| `e` | edit the selected multiline field in the external editor |
+| `m` | open the corresponding manifest (correction → cohort, single grade → cohort file) |
+| `t` | open the referenced test manifest (correction manifests) |
+| `space` | toggle a boolean property |
+| `E` | open the whole file in the external editor |
+| `1`–`4` | switch the pane underneath; the editor stays open and `esc` lands on the new pane |
+| `esc` | close the editor |
+
+In a multiline value (comments, annotations) `enter` inserts a newline, the
+arrows (and `ctrl+j`/`ctrl+k`) move through the text, and `ctrl+s` saves. The
+correction editor ends with a score summary: points, converted grade and final
+grade with the same `↑ ↓ ◆` symbols used in the calendar, plus the reason of
+any adjustment. Scrolling keeps the cursor near the middle of the box.
 
 ## What the panes show
 
@@ -235,6 +292,11 @@ under their cohort inside each month, and month columns widen when a month
 contains more tests. From a selected grade, `enter` opens the correction as
 usual, `e` edits its JSON, `t` jumps to the test view and `c` to the correction
 view. `/` searches students in the current class.
+
+**Single grades:** the fourth pane lists the class-level `single-grade` JSON
+files under `corrections/<class>/`, grouped by class. The right list shows the
+votes of the selected file grouped by student; `n` adds a new vote (creating the
+file when needed) and unpublished votes stay visible with the `○` marker.
 
 ## How compilation works
 
@@ -274,7 +336,10 @@ The TUI relies on a few small additions in `materiale`:
 - `scripts/lib/stats.ts`: exported `renderStatsStub()` and
   `countAnswerFolders()`.
 - `scripts/lib/students.ts`: shared `readStudents()`.
-- `scripts/tui.ts`: the JSON snapshot CLI.
+- `scripts/lib/additional-grades.ts`: audit records keep their effective
+  `publish` flag, so unpublished single votes stay visible to the TUI (only the
+  published ones are staged by the build).
+- `scripts/tui.ts`: the JSON snapshot CLI (every student carries `published`).
 - `.gitignore`: ignores `.didattica-tui/`.
 
 Keeping these in `materiale` avoids duplicating exam parsing/scoring in Go and
