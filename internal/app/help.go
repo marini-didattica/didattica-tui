@@ -70,6 +70,7 @@ func (m Model) helpOverlay() *Overlay {
 			{"K / J", "move 5 rows up / down"},
 			{"tab / shift+tab", "cycle the active set (header values and point columns)"},
 			{"/", "fuzzy find the rows of this editor (fields, sections, exercises)"},
+			{"m", "open the corresponding manifest (correction → cohort, single grade → cohort file)"},
 			{"i / enter", "edit the selected value (shared value for per-set properties)"},
 			{"s", "substitute the selected value (starts empty; esc keeps the original)"},
 			{"o", "edit individual values per set"},

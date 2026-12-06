@@ -1015,6 +1015,81 @@ func TestMultilineEditCtrlJKMovesLines(t *testing.T) {
 	}
 }
 
+func TestManifestKeyOpensCorrespondingManifest(t *testing.T) {
+	dir := t.TempDir()
+	manifestPath := filepath.Join(dir, "manifest.json")
+	correctionPath := filepath.Join(dir, "correzione.json")
+	if err := os.WriteFile(manifestPath, []byte(`{"test":"2-prova-1","date":"2026-10-29"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(correctionPath, []byte(`{"set":"default"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	state := materiale.State{
+		Version: 1,
+		Cohorts: []materiale.Cohort{{
+			Class:        "2c",
+			Name:         "prova-1",
+			Dir:          dir,
+			ManifestPath: manifestPath,
+			Valid:        true,
+			Manifest:     &materiale.Manifest{Test: strptr("2-prova-1"), Date: strptr("2026-10-29"), Publish: true},
+			Students: []materiale.Student{{
+				Slug:           "mezzena-nicolò",
+				DisplayName:    "Mezzena Nicolò",
+				Class:          "2c",
+				Cohort:         "prova-1",
+				HasCorrection:  true,
+				CorrectionPath: strptr(correctionPath),
+				Valid:          true,
+			}},
+		}},
+	}
+	data, err := readJSONObject(correctionPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	editor := &ManifestEditor{Path: correctionPath, Kind: manifestCorrectionStudent, Data: data}
+	editor.Fields = meBuildFields(editor)
+	editor.clamp()
+
+	m := New(config.Default(), dir, nil)
+	m.state = state
+	m.loaded = true
+	m.width = 120
+	m.height = 45
+	m.manifest = editor
+
+	m = press(m, "m")
+	if m.manifest == nil || m.manifest.Kind != manifestCorrection {
+		t.Fatalf("m should open the cohort manifest, status = %q", m.status)
+	}
+	if m.manifest.Path != manifestPath {
+		t.Fatalf("manifest path = %q, want %q", m.manifest.Path, manifestPath)
+	}
+}
+
+func TestManifestKeyOpensSingleGradeCohortManifest(t *testing.T) {
+	m := singleGradeTestModel(t)
+	m.focus = FocusRight
+	m.rightCursor = 0
+	m = update(m, key("e"))
+	if m.manifest == nil || m.manifest.Kind != manifestSingleGrade {
+		t.Fatalf("expected the single-grade editor, status = %q", m.status)
+	}
+
+	m = press(m, "m")
+	if m.manifest == nil || m.manifest.Kind != manifestAdditional {
+		t.Fatalf("m should open the cohort manifest, status = %q", m.status)
+	}
+	if m.manifest.Path != m.state.Cohorts[0].ManifestPath {
+		t.Fatalf("cohort manifest path = %q", m.manifest.Path)
+	}
+	if _, ok := m.manifest.Data["mezzena-nicolò"]; !ok {
+		t.Fatal("the cohort manifest editor lost the student entries")
+	}
+}
+
 func TestManifestFinderJumpsToRows(t *testing.T) {
 	data := map[string]any{
 		"set": "default",

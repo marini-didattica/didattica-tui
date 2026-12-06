@@ -400,6 +400,46 @@ func (m Model) handleExternalFieldEdited(msg externalFieldEditedMsg) (tea.Model,
 	return m, nil
 }
 
+// openCorrespondingManifest backs `m` inside the editors: the correction
+// editor jumps to its cohort manifest, the single-grade editor to its cohort
+// file (sharing the in-memory data, so pending edits are kept).
+func (m Model) openCorrespondingManifest() (tea.Model, tea.Cmd) {
+	editor := m.manifest
+	if editor == nil {
+		return m, nil
+	}
+	switch editor.Kind {
+	case manifestCorrectionStudent:
+		_, cohort := m.studentAndCohortByCorrectionPath(editor.Path)
+		if cohort == nil {
+			editor.setStatus("cohort not found for this correction", true)
+			return m, nil
+		}
+		return m.openCorrectionManifest(cohort)
+	case manifestSingleGrade:
+		label := "single grades"
+		if cohort := m.cohortByManifestPath(editor.Path); cohort != nil {
+			label = "single grades · " + cohort.Class + "/" + cohort.Name
+		}
+		return m.openManifestObject(editor.Path, label, manifestAdditional, editor.Data, nil)
+	default:
+		editor.setStatus("m: this editor has no corresponding manifest", true)
+		return m, nil
+	}
+}
+
+func (m Model) cohortByManifestPath(path string) *materiale.Cohort {
+	if path == "" {
+		return nil
+	}
+	for index := range m.state.Cohorts {
+		if m.state.Cohorts[index].ManifestPath == path {
+			return &m.state.Cohorts[index]
+		}
+	}
+	return nil
+}
+
 // --- field construction ----------------------------------------------------
 
 func meSetList(value any) []string {
@@ -2430,6 +2470,8 @@ func (m Model) handleManifestKey(key string) (tea.Model, tea.Cmd) {
 	case "/":
 		m.openManifestFinder()
 		return m, nil
+	case "m":
+		return m.openCorrespondingManifest()
 	case "1", "2", "3", "4":
 		// Switch the pane underneath while the overlay stays open. These
 		// cases sit after the Editing/SetPopup checks, so digits still type
