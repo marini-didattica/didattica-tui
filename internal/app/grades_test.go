@@ -99,14 +99,15 @@ func TestRenderGradeCardUsesVariableWidth(t *testing.T) {
 		width int
 		parts []string
 	}{
-		{name: "plain", event: gradeEvent{Grade: 5.5, HasGrade: true, CountInStats: true}, width: gradeCardMinWidth},
-		{name: "override", event: gradeEvent{Grade: 5.5, HasGrade: true, CountInStats: true, Override: true}, width: gradeCardMinWidth + 3, parts: []string{"▎", "5.5"}},
-		{name: "not counted", event: gradeEvent{Grade: 6, HasGrade: true, CountInStats: false}, width: gradeCardMinWidth + 3, parts: []string{"6", "⊘"}},
-		{name: "raised", event: gradeEvent{Grade: 4, HasGrade: true, CountInStats: true, GradeAdjusted: "raised"}, width: gradeCardMinWidth + 3, parts: []string{"4", "↑"}},
-		{name: "annotation", event: gradeEvent{Grade: 6, HasGrade: true, CountInStats: true, Annotation: "nota"}, width: gradeCardMinWidth + 3, parts: []string{"6", "!"}},
-		{name: "grade override", event: gradeEvent{Grade: 6, HasGrade: true, CountInStats: true, GradeOverride: true}, width: gradeCardMinWidth + 3, parts: []string{"6", "◆"}},
-		{name: "both markers", event: gradeEvent{Grade: 4, HasGrade: true, CountInStats: false, GradeAdjusted: "raised"}, width: gradeCardMinWidth + 4, parts: []string{"4", "⊘", "↑"}},
-		{name: "override and excluded", event: gradeEvent{Grade: 4, HasGrade: true, CountInStats: false, Override: true}, width: gradeCardMinWidth + 4, parts: []string{"4", "▎", "⊘"}},
+		{name: "plain", event: gradeEvent{Grade: 5.5, HasGrade: true, CountInStats: true, Published: true}, width: gradeCardMinWidth},
+		{name: "override", event: gradeEvent{Grade: 5.5, HasGrade: true, CountInStats: true, Published: true, Override: true}, width: gradeCardMinWidth + 3, parts: []string{"▎", "5.5"}},
+		{name: "not counted", event: gradeEvent{Grade: 6, HasGrade: true, CountInStats: false, Published: true}, width: gradeCardMinWidth + 3, parts: []string{"6", "⊘"}},
+		{name: "not published", event: gradeEvent{Grade: 6, HasGrade: true, CountInStats: true, Published: false}, width: gradeCardMinWidth + 3, parts: []string{"6", "○"}},
+		{name: "raised", event: gradeEvent{Grade: 4, HasGrade: true, CountInStats: true, Published: true, GradeAdjusted: "raised"}, width: gradeCardMinWidth + 3, parts: []string{"4", "↑"}},
+		{name: "annotation", event: gradeEvent{Grade: 6, HasGrade: true, CountInStats: true, Published: true, Annotation: "nota"}, width: gradeCardMinWidth + 3, parts: []string{"6", "!"}},
+		{name: "grade override", event: gradeEvent{Grade: 6, HasGrade: true, CountInStats: true, Published: true, GradeOverride: true}, width: gradeCardMinWidth + 3, parts: []string{"6", "◆"}},
+		{name: "both markers", event: gradeEvent{Grade: 4, HasGrade: true, CountInStats: false, Published: true, GradeAdjusted: "raised"}, width: gradeCardMinWidth + 4, parts: []string{"4", "⊘", "↑"}},
+		{name: "override and excluded", event: gradeEvent{Grade: 4, HasGrade: true, CountInStats: false, Published: true, Override: true}, width: gradeCardMinWidth + 4, parts: []string{"4", "▎", "⊘"}},
 	}
 	for _, test := range cases {
 		card := renderGradeCard(test.event, 0, false, false)
@@ -136,10 +137,10 @@ func TestGradeMonthLayoutReservesWiderMarkerCards(t *testing.T) {
 		},
 		Students: []gradeStudentData{
 			{Events: map[string][]gradeEvent{
-				month: {{Class: "2c", Cohort: "prova-1", Grade: 5, HasGrade: true, CountInStats: true}},
+				month: {{Class: "2c", Cohort: "prova-1", Grade: 5, HasGrade: true, CountInStats: true, Published: true}},
 			}},
 			{Events: map[string][]gradeEvent{
-				month: {{Class: "2c", Cohort: "prova-1", Grade: 4, HasGrade: true, CountInStats: false, GradeAdjusted: "raised"}},
+				month: {{Class: "2c", Cohort: "prova-1", Grade: 4, HasGrade: true, CountInStats: false, Published: true, GradeAdjusted: "raised"}},
 			}},
 		},
 	}
@@ -221,6 +222,7 @@ func additionalGradeState() materiale.State {
 			Grade:         f64ptr(10),
 			GradeMax:      f64ptr(10),
 			CountInStats:  true,
+			Published:     true,
 			Kind:          "additional",
 			Date:          strptr("2026-12-03"),
 			Linkable:      false,
@@ -493,6 +495,7 @@ func movementState() materiale.State {
 				Grade:         f64ptr(grade),
 				GradeMax:      f64ptr(10),
 				CountInStats:  true,
+				Published:     true,
 				Kind:          "additional",
 				Date:          strptr("2026-12-01"),
 			}},
@@ -578,6 +581,7 @@ func TestGradeIndividualActions(t *testing.T) {
 				Grade:          f64ptr(10),
 				GradeMax:       f64ptr(10),
 				CountInStats:   true,
+				Published:      true,
 				Kind:           "additional",
 				Date:           strptr("2026-12-03"),
 				EntryIndex:     &index,

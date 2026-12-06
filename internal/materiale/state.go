@@ -125,6 +125,7 @@ type Student struct {
 	CohortDir           string     `json:"cohortDir"`
 	HasCorrection       bool       `json:"hasCorrection"`
 	HasAnswers          bool       `json:"hasAnswers"`
+	Published           bool       `json:"published"`
 	CorrectionPath      *string    `json:"correctionPath"`
 	AnswerDir           *string    `json:"answerDir"`
 	Valid               bool       `json:"valid"`

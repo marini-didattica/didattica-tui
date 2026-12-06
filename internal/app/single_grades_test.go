@@ -51,6 +51,7 @@ func singleGradeTestModel(t *testing.T) Model {
 					Grade:          f64ptr(10),
 					GradeMax:       f64ptr(10),
 					CountInStats:   true,
+					Published:      true,
 					Kind:           "additional",
 					Date:           strptr("2026-12-03"),
 					EntryIndex:     intptr(0),
@@ -68,6 +69,7 @@ func singleGradeTestModel(t *testing.T) Model {
 					Grade:          f64ptr(7),
 					GradeMax:       f64ptr(10),
 					CountInStats:   true,
+					Published:      false,
 					Kind:           "additional",
 					Date:           strptr("2026-12-03"),
 					EntryIndex:     intptr(1),
@@ -103,6 +105,35 @@ func TestSingleGradesCalendarEOpensSingleGradeEditor(t *testing.T) {
 	}
 	if m.manifest.StudentKey != "mezzena-nicolò" {
 		t.Fatalf("student = %q", m.manifest.StudentKey)
+	}
+}
+
+func TestGradesCalendarMarksUnpublishedVotes(t *testing.T) {
+	m := singleGradeTestModel(t)
+	m.mode = ModeGrades
+	m.clampGradeCursors()
+
+	// The second vote of the student is unpublished: it must still be listed
+	// in the calendar and carry the open-circle marker on its card.
+	found := false
+	data := m.gradeData()
+	for _, class := range data.Classes {
+		for _, student := range class.Students {
+			for _, events := range student.Events {
+				for _, event := range events {
+					if event.Cohort == "voto-intervento" && !event.Published {
+						found = true
+					}
+				}
+			}
+		}
+	}
+	if !found {
+		t.Fatal("unpublished vote is missing from the calendar data")
+	}
+	out := m.View()
+	if !strings.Contains(out, "○") {
+		t.Fatalf("unpublished vote is not marked in the calendar\n%s", out)
 	}
 }
 
@@ -146,6 +177,7 @@ func TestSingleGradesPaneRendersFilesAndGrades(t *testing.T) {
 	for _, expected := range []string{
 		"4 singles", "Single grades (1)", "2c / voto-intervento",
 		"Grades · voto-intervento", "Mezzena Nicolò", "#1", "#2", "voto 10.0/10",
+		"counted · not published",
 	} {
 		if !strings.Contains(out, expected) {
 			t.Fatalf("single grades view missing %q\n%s", expected, out)

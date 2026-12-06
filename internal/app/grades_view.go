@@ -493,6 +493,9 @@ func gradeCardWidthFor(event gradeEvent) int {
 	if !event.CountInStats {
 		markers++
 	}
+	if !event.Published {
+		markers++
+	}
 	switch event.GradeAdjusted {
 	case "raised", "lowered":
 		markers++
@@ -544,6 +547,9 @@ func renderGradeMarkers(event gradeEvent, width int, highlighted bool) string {
 	if !event.CountInStats {
 		markers = append(markers, "⊘")
 	}
+	if !event.Published {
+		markers = append(markers, "○")
+	}
 	switch event.GradeAdjusted {
 	case "raised":
 		markers = append(markers, "↑")
@@ -572,7 +578,7 @@ func renderGradeMarkers(event gradeEvent, width int, highlighted bool) string {
 		switch marker {
 		case "▎":
 			style = style.Foreground(gradeOverrideColor).Bold(true)
-		case "⊘":
+		case "⊘", "○":
 			style = style.Foreground(ui.Dim).Bold(true)
 		case "↑", "↓":
 			style = style.Foreground(ui.Dim)
@@ -731,6 +737,9 @@ func (m Model) renderGradeSidePanel(class gradeClassData, width, height int) str
 	}
 	if !event.CountInStats {
 		lines = append(lines, ui.DimStyle.Render("not counted in stats"))
+	}
+	if !event.Published {
+		lines = append(lines, ui.DimStyle.Render("not published"))
 	}
 	if event.Annotation != "" {
 		lines = append(lines, "", ui.Section.Render("ANNOTATION"))

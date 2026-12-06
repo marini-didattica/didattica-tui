@@ -25,6 +25,7 @@ type singleGradeEntry struct {
 	Index        int
 	Grade        *float64
 	CountInStats bool
+	Published    bool
 	Linkable     bool
 	Comment      string
 	Annotation   string
@@ -107,6 +108,7 @@ func (m Model) singleGradeEntries() []singleGradeEntry {
 			Index:        index,
 			Grade:        student.Grade,
 			CountInStats: student.CountInStats,
+			Published:    student.Published,
 			Linkable:     student.Linkable,
 			Comment:      pointerString(student.Comment),
 			Annotation:   pointerString(student.Annotation),

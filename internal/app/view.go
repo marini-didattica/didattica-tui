@@ -509,6 +509,9 @@ func (m Model) singleGradeEntryItem(entry singleGradeEntry, selected bool) viewI
 	if !entry.CountInStats {
 		status = "not counted"
 	}
+	if !entry.Published {
+		status += " · not published"
+	}
 	pdf := "no pdf"
 	if entry.Linkable {
 		pdf = "pdf"
@@ -536,6 +539,9 @@ func (m Model) singleGradeDetail() []string {
 		}
 		if !entry.CountInStats {
 			lines = append(lines, ui.DimStyle.Render("not counted in stats"))
+		}
+		if !entry.Published {
+			lines = append(lines, ui.DimStyle.Render("not published"))
 		}
 		if entry.Annotation != "" {
 			lines = append(lines, "", ui.Section.Render("ANNOTATION"))
@@ -583,6 +589,9 @@ func (m Model) studentItem(student materiale.Student, selected bool) viewItem {
 	line2 := ""
 	if student.Kind == "additional" {
 		details := "individual · " + dash(pointerString(student.Date))
+		if !student.Published {
+			details += " · not published"
+		}
 		if !student.Linkable {
 			details += " · no pdf"
 		}
@@ -735,6 +744,9 @@ func (m Model) studentDetail() []string {
 			ui.DimStyle.Render("individual · "+dash(pointerString(student.Date))),
 			ui.Text.Render("GRADE "+gradeLabel(student.Grade, student.GradeMax, student.Lode)),
 		)
+		if !student.Published {
+			lines = append(lines, ui.DimStyle.Render("not published"))
+		}
 		if student.Comment != nil && *student.Comment != "" {
 			for _, line := range ui.Wrap(*student.Comment, 70) {
 				lines = append(lines, ui.DimStyle.Render(line))
