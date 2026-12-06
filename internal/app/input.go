@@ -255,6 +255,10 @@ func (m Model) submitInput() (tea.Model, tea.Cmd) {
 	input := m.input
 	m.input = nil
 
+	if input.Kind == InputNewSingleGradeFile {
+		return m.createSingleGradeFile(input)
+	}
+
 	if input.Kind == InputIndividualGrade {
 		path, studentKey, index, ok := m.additionalGradeContext(input.Event)
 		if !ok {
@@ -380,6 +384,8 @@ func (m Model) inputOverlay() *Overlay {
 		hint = "enter save · empty clears the override · esc cancel"
 	case InputIndividualGrade:
 		hint = "enter save · esc cancel"
+	case InputNewSingleGradeFile:
+		hint = "enter create · letters, numbers, - and _ · esc cancel"
 	}
 	return &Overlay{
 		Title: m.input.Label,

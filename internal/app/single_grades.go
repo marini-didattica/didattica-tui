@@ -1,7 +1,11 @@
 package app
 
 import (
+	"os"
+	"path/filepath"
 	"sort"
+	"strings"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 
@@ -236,4 +240,157 @@ func (m Model) selectedSingleGradeExternalPath() string {
 		return cohort.ManifestPath
 	}
 	return ""
+}
+
+// openSingleGradeFilePicker lists the single-grade files of one class for the
+// "add grade" flow. The last item creates a new file.
+func (m Model) openSingleGradeFilePicker(class, studentKey, studentName string) (tea.Model, tea.Cmd) {
+	items := make([]PickerItem, 0)
+	for _, index := range m.singleGradeOrder() {
+		cohort := m.state.Cohorts[index]
+		if class != "" && cohort.Class != class {
+			continue
+		}
+		title := cohort.Name
+		if cohort.Title != nil && *cohort.Title != "" {
+			title = *cohort.Title
+		}
+		label := cohort.Class + " / " + cohort.Name + " · " + title
+		if date := manifestDate(cohort.Manifest); date != "" {
+			label += " · " + date
+		}
+		items = append(items, PickerItem{
+			Label:       label,
+			Path:        cohort.ManifestPath,
+			Class:       cohort.Class,
+			StudentKey:  studentKey,
+			StudentName: studentName,
+		})
+	}
+	items = append(items, PickerItem{
+		Label:       "＋ create new single-grade file",
+		Class:       class,
+		StudentKey:  studentKey,
+		StudentName: studentName,
+		IsNew:       true,
+	})
+	title := "Add grade"
+	if studentName != "" {
+		title += " · " + studentName
+	}
+	m.picker = &Picker{
+		Title:  title + " · choose a single-grade file",
+		Kind:   PickerSingleGradeFile,
+		Items:  items,
+		Cursor: 0,
+	}
+	return m, nil
+}
+
+func (m Model) openGradeNewSingleGradePicker() (tea.Model, tea.Cmd) {
+	class, ok := m.selectedGradeClass()
+	if !ok {
+		m.setStatus("no class selected", false)
+		return m, nil
+	}
+	student, ok := m.selectedGradeStudent()
+	if !ok {
+		m.setStatus("no student selected", false)
+		return m, nil
+	}
+	return m.openSingleGradeFilePicker(class.Name, student.Slug, student.Name)
+}
+
+func (m Model) newSingleGradeFromPane() (tea.Model, tea.Cmd) {
+	if m.focus == FocusRight {
+		entry, ok := m.selectedSingleGradeEntry()
+		if !ok {
+			m.setStatus("select a grade first", false)
+			return m, nil
+		}
+		return m.appendSingleGradeEntry(entry.Path, entry.StudentKey, "new grade · "+entry.StudentName)
+	}
+
+	class := ""
+	if cohort := m.selectedSingleGradeCohort(); cohort != nil {
+		class = cohort.Class
+	}
+	if class == "" {
+		if selected, ok := m.selectedGradeClass(); ok {
+			class = selected.Name
+		}
+	}
+	if class == "" {
+		m.setStatus("no class selected", false)
+		return m, nil
+	}
+	m.input = &InputState{
+		Kind:     InputNewSingleGradeFile,
+		Label:    "New single-grade file · " + class,
+		NewClass: class,
+	}
+	return m, nil
+}
+
+func sanitizeSingleGradeName(raw string) string {
+	text := strings.ToLower(strings.TrimSpace(raw))
+	var builder strings.Builder
+	dash := false
+	for _, value := range text {
+		switch {
+		case value >= 'a' && value <= 'z', value >= '0' && value <= '9', value == '_':
+			builder.WriteRune(value)
+			dash = false
+		case value == ' ' || value == '-':
+			if !dash && builder.Len() > 0 {
+				builder.WriteByte('-')
+				dash = true
+			}
+		}
+	}
+	return strings.Trim(builder.String(), "-")
+}
+
+func humanizeSingleGradeName(name string) string {
+	text := strings.ReplaceAll(name, "-", " ")
+	text = strings.ReplaceAll(text, "_", " ")
+	return text
+}
+
+func (m Model) createSingleGradeFile(input *InputState) (tea.Model, tea.Cmd) {
+	name := sanitizeSingleGradeName(input.Value)
+	if name == "" {
+		m.setStatus("file name required", true)
+		return m, nil
+	}
+	class := input.NewClass
+	if class == "" {
+		m.setStatus("no class selected", true)
+		return m, nil
+	}
+	path := filepath.Join(m.root, "content", "raw", "private", "admin", "corrections", class, name+".json")
+	if _, err := os.Stat(path); err == nil {
+		m.setStatus("file already exists: "+name+".json", true)
+		return m, nil
+	}
+	object := map[string]any{
+		"$schema":        "../../misc/additional-grades.schema.json",
+		"date":           time.Now().Format(time.DateOnly),
+		"title":          humanizeSingleGradeName(name),
+		"publish":        true,
+		"count-in-stats": true,
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		m.setStatus("create single-grade file: "+err.Error(), true)
+		return m, nil
+	}
+	if err := writeJSONObject(path, object); err != nil {
+		m.setStatus("create single-grade file: "+err.Error(), true)
+		return m, nil
+	}
+	if input.NewOpenEntry && input.NewStudentKey != "" {
+		return m.appendSingleGradeEntry(path, input.NewStudentKey, "new grade · "+input.NewStudentName)
+	}
+	m.setStatus("created "+class+"/"+name+".json", false)
+	return m.openManifestObject(path, "single grades · "+class+"/"+name, manifestAdditional, object, nil)
 }

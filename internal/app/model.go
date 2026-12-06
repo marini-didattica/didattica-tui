@@ -87,13 +87,19 @@ type PickerKind int
 const (
 	PickerCompileTest PickerKind = iota
 	PickerSort
+	PickerSingleGradeFile
 )
 
 type PickerItem struct {
-	Label  string
-	Set    string
-	Source string
-	Sort   SortMode
+	Label       string
+	Set         string
+	Source      string
+	Sort        SortMode
+	Path        string
+	Class       string
+	StudentKey  string
+	StudentName string
+	IsNew       bool
 }
 
 type Picker struct {
@@ -112,6 +118,7 @@ const (
 	InputAnnotation InputKind = iota
 	InputGradeOverride
 	InputIndividualGrade
+	InputNewSingleGradeFile
 )
 
 type InputState struct {
@@ -119,6 +126,11 @@ type InputState struct {
 	Event gradeEvent
 	Value string
 	Label string
+
+	NewClass       string
+	NewStudentKey  string
+	NewStudentName string
+	NewOpenEntry   bool
 }
 
 type stateLoadedMsg struct {

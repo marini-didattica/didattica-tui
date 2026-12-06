@@ -415,6 +415,8 @@ func (m Model) handleSingleGradesKey(key string) (tea.Model, tea.Cmd) {
 			label = "single grade"
 		}
 		return m.editPath(path, label)
+	case "n":
+		return m.newSingleGradeFromPane()
 	}
 	return m, nil
 }
@@ -472,6 +474,8 @@ func (m Model) handleGradesKey(key string) (tea.Model, tea.Cmd) {
 		m.cycleGradeCard(-1)
 	case "enter":
 		return m.openGradeItem()
+	case "n":
+		return m.openGradeNewSingleGradePicker()
 	case "5":
 		return m.openIndividualGradeInput()
 	case "e":
@@ -774,6 +778,20 @@ func (m Model) confirmPicker() (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		return m.prepareTest(test.Name, test.DescriptorPath, item.Set, item.Source, picker.OpenEditor)
+	case PickerSingleGradeFile:
+		if item.IsNew {
+			m.input = &InputState{
+				Kind:           InputNewSingleGradeFile,
+				Label:          "New single-grade file · " + item.Class,
+				NewClass:       item.Class,
+				NewStudentKey:  item.StudentKey,
+				NewStudentName: item.StudentName,
+				NewOpenEntry:   item.StudentKey != "",
+			}
+			return m, nil
+		}
+		label := "new grade · " + item.StudentName
+		return m.appendSingleGradeEntry(item.Path, item.StudentKey, label)
 	}
 	return m, nil
 }

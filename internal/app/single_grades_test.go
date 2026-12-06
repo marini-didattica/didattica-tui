@@ -117,6 +117,73 @@ func TestSingleGradesLeftOpensManifestEditor(t *testing.T) {
 	}
 }
 
+func TestSingleGradesCalendarAddGradePicker(t *testing.T) {
+	m := singleGradeTestModel(t)
+	m.mode = ModeGrades
+	m.clampGradeCursors()
+	selectGradesStudent(&m, "mezzena-nicolò")
+	m.clampGradeCursors()
+
+	m = update(m, key("n"))
+	if m.picker == nil || m.picker.Kind != PickerSingleGradeFile {
+		t.Fatalf("expected the single-grade file picker, status = %q", m.status)
+	}
+	if len(m.picker.Items) != 2 {
+		t.Fatalf("picker items = %d, want one file + create", len(m.picker.Items))
+	}
+	if !m.picker.Items[1].IsNew {
+		t.Fatal("last picker item should create a new file")
+	}
+
+	// Choosing the existing file appends a third grade for the student.
+	m.picker.Cursor = 0
+	m = update(m, key("enter"))
+	if m.manifest == nil || m.manifest.Kind != manifestSingleGrade {
+		t.Fatalf("expected the single-grade editor, status = %q", m.status)
+	}
+	if m.manifest.StudentKey != "mezzena-nicolò" || m.manifest.EntryIndex != 2 {
+		t.Fatalf("target = %q #%d, want the appended entry", m.manifest.StudentKey, m.manifest.EntryIndex)
+	}
+}
+
+func TestSingleGradesRightNAddsGrade(t *testing.T) {
+	m := singleGradeTestModel(t)
+	m.focus = FocusRight
+	m.rightCursor = 0
+	m = update(m, key("n"))
+	if m.manifest == nil || m.manifest.Kind != manifestSingleGrade {
+		t.Fatalf("expected the single-grade editor, status = %q", m.status)
+	}
+	if m.manifest.EntryIndex != 2 {
+		t.Fatalf("entry index = %d, want 2", m.manifest.EntryIndex)
+	}
+}
+
+func TestSingleGradesLeftNCreatesFile(t *testing.T) {
+	m := singleGradeTestModel(t)
+	m.focus = FocusLeft
+	m = update(m, key("n"))
+	if m.input == nil || m.input.Kind != InputNewSingleGradeFile {
+		t.Fatalf("expected the new-file prompt, status = %q", m.status)
+	}
+	m.input.Value = "voto orale"
+	m = update(m, key("enter"))
+	if m.manifest == nil || m.manifest.Kind != manifestAdditional {
+		t.Fatalf("expected the manifest editor, status = %q", m.status)
+	}
+	path := filepath.Join(m.root, "content", "raw", "private", "admin", "corrections", "2c", "voto-orale.json")
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("new file not created: %v", err)
+	}
+	object, err := readJSONObject(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if object["title"] != "voto orale" {
+		t.Fatalf("title = %#v", object["title"])
+	}
+}
+
 func TestSingleGradesRightOpensSingleGradeEditor(t *testing.T) {
 	m := singleGradeTestModel(t)
 	m.focus = FocusRight
