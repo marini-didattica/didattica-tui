@@ -11,8 +11,9 @@ import (
 	"strconv"
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"didattica-tui/internal/materiale"
 	"didattica-tui/internal/ui"
@@ -545,7 +546,6 @@ func meCorrectionManifestFields() []meField {
 func meCorrectionStudentFields(editor *ManifestEditor) []meField {
 	data := editor.Data
 	fields := []meField{
-		{Label: "absent", Path: mePath("absent"), Kind: meBool, Default: false, Group: "DESCRIPTOR"},
 		{Label: "test", Path: mePath("test"), Kind: meText, Group: "DESCRIPTOR", Placeholder: "manifest test"},
 		{Label: "set", Path: mePath("set"), Kind: meText, Group: "DESCRIPTOR", Placeholder: "required"},
 		{Label: "import-answers", Path: mePath("import-answers"), Kind: meBool, Default: true, Group: "DESCRIPTOR"},
@@ -1084,8 +1084,14 @@ func (e *ManifestEditor) clamp() {
 	if count < 1 {
 		count = 1
 	}
-	if e.Cell < 0 {
-		e.Cell = 0
+	// Field rows are a key/value table: the label column is read-only, so the
+	// cursor always starts and stays on the value column.
+	minCell := 0
+	if rows[e.Row].Kind == meRowField && count > 1 {
+		minCell = 1
+	}
+	if e.Cell < minCell {
+		e.Cell = minCell
 	}
 	if e.Cell >= count {
 		e.Cell = count - 1
@@ -2413,6 +2419,41 @@ func (e *ManifestEditor) write() error {
 
 // --- key handling ----------------------------------------------------------
 
+// watchManifestInViewer compiles the document behind the current editor, opens
+// it in the PDF viewer and starts watching it. It supports test descriptors and
+// per-student corrections; the other editors have no Typst output.
+func (m Model) watchManifestInViewer() (tea.Model, tea.Cmd) {
+	editor := m.manifest
+	if editor == nil {
+		return m, nil
+	}
+	switch editor.Kind {
+	case manifestExam:
+		test := m.testByDescriptorPath(editor.Path)
+		if test == nil {
+			editor.setStatus("this test is not in the snapshot", true)
+			return m, nil
+		}
+		return m.openTestPicker(*test, editor.activeSetName(), false)
+	case manifestCorrectionStudent:
+		student, cohort := m.studentAndCohortByCorrectionPath(editor.Path)
+		if student == nil || cohort == nil || student.CorrectionSource == nil {
+			editor.setStatus("this correction has no Typst source", true)
+			return m, nil
+		}
+		key := fmt.Sprintf("corrections/%s/%s/%s", student.Class, student.Cohort, student.Slug)
+		label := "correction · " + student.DisplayName
+		editor.setStatus("compiling correction…", false)
+		return m, m.prepareCmd(
+			prepareKindCorrection, key, *student.CorrectionSource,
+			"correzione.typ", "correzione.pdf", editor.Path, label, false,
+		)
+	default:
+		editor.setStatus("c: no Typst preview for this editor", true)
+		return m, nil
+	}
+}
+
 func (m Model) handleManifestKey(key string) (tea.Model, tea.Cmd) {
 	editor := m.manifest
 	if editor == nil {
@@ -2533,7 +2574,7 @@ func (m Model) handleManifestKey(key string) (tea.Model, tea.Cmd) {
 				}
 			}
 		}
-	case " ":
+	case " ", "space":
 		rows := editor.rows()
 		if editor.Row >= 0 && editor.Row < len(rows) && rows[editor.Row].Kind == meRowField {
 			field := editor.Fields[rows[editor.Row].Field]
@@ -2546,6 +2587,8 @@ func (m Model) handleManifestKey(key string) (tea.Model, tea.Cmd) {
 		label := editor.Label
 		m.manifest = nil
 		return m.editPath(path, label)
+	case "c":
+		return m.watchManifestInViewer()
 	case "e":
 		return m.editMultilineFieldExternal()
 	case "t":
@@ -2563,7 +2606,7 @@ func (m Model) handleManifestKey(key string) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 	case "?":
-		editor.setStatus("i edit · s substitute · o per-set · y/p copy/paste · ge exercise · a columns · ctrl+o back · E external editor · esc close", false)
+		editor.setStatus("i edit · s substitute · o per-set · y/p copy/paste · ge exercise · a columns · c watch · ctrl+o back · E external editor · esc close", false)
 	}
 	editor.clamp()
 	return m, nil
@@ -2614,8 +2657,8 @@ func (m Model) handleManifestEditing(key string) (tea.Model, tea.Cmd) {
 		case "delete":
 			editor.deleteEditAfter()
 		default:
-			if runes := []rune(key); len(runes) == 1 {
-				editor.insertEditText(key)
+			if text, ok := typedText(key); ok {
+				editor.insertEditText(text)
 			}
 		}
 		return m, nil
@@ -2643,8 +2686,8 @@ func (m Model) handleManifestEditing(key string) (tea.Model, tea.Cmd) {
 		editor.EditCursor = 0
 		editor.EditScroll = 0
 	default:
-		if runes := []rune(key); len(runes) == 1 {
-			editor.insertEditText(key)
+		if text, ok := typedText(key); ok {
+			editor.insertEditText(text)
 		}
 	}
 	return m, nil
@@ -2757,11 +2800,74 @@ func (e *ManifestEditor) moveEditLineEdge(endOfLine bool) {
 	}
 }
 
-// editTextWithCursor inserts the visible cursor into the buffer.
-func (e *ManifestEditor) editTextWithCursor() string {
-	e.clampEditCursor()
-	runes := []rune(e.EditValue)
-	return string(runes[:e.EditCursor]) + "▌" + string(runes[e.EditCursor:])
+// editCursorCell returns the cursor's logical line and its display-cell offset
+// within that line.
+func (e *ManifestEditor) editCursorCell() (line, cell int) {
+	line, column := e.editLineColumn()
+	parts := strings.Split(e.EditValue, "\n")
+	if line < 0 || line >= len(parts) {
+		return 0, 0
+	}
+	runes := []rune(parts[line])
+	if column > len(runes) {
+		column = len(runes)
+	}
+	return line, lipgloss.Width(string(runes[:column]))
+}
+
+// wrapEditLine wraps one logical line and locates the cursor cell in the
+// resulting visual lines. cursorCell < 0 means the cursor is elsewhere.
+func wrapEditLine(part string, width int, cursorCell int) (segments []string, cursorSegment, cursorColumn int) {
+	segments = ui.WrapRunes(part, width)
+	if len(segments) == 0 {
+		segments = []string{""}
+	}
+	if cursorCell < 0 {
+		return segments, -1, -1
+	}
+	accumulated := 0
+	for index, segment := range segments {
+		segmentWidth := lipgloss.Width(segment)
+		if cursorCell >= accumulated && cursorCell <= accumulated+segmentWidth {
+			if cursorCell == accumulated+segmentWidth {
+				if index < len(segments)-1 {
+					// The cursor sits exactly on a soft-wrap boundary: show it
+					// at the start of the next visual line.
+					accumulated += segmentWidth
+					continue
+				}
+				if segmentWidth >= width {
+					// A full last line needs a new visual line for the cursor.
+					return append(segments, ""), len(segments), 0
+				}
+			}
+			return segments, index, cursorCell - accumulated
+		}
+		accumulated += segmentWidth
+	}
+	last := len(segments) - 1
+	return segments, last, lipgloss.Width(segments[last])
+}
+
+// renderEditSegment renders one visual line, optionally padding it to width,
+// and inverts the cursor cell so it never shifts the text.
+func renderEditSegment(segment string, cursorColumn int, padTo int) string {
+	if padTo > lipgloss.Width(segment) {
+		segment += strings.Repeat(" ", padTo-lipgloss.Width(segment))
+	}
+	if cursorColumn < 0 {
+		return ui.Text.Render(segment)
+	}
+	if cursorColumn >= lipgloss.Width(segment) {
+		return ui.Text.Render(segment) + ui.Cursor.Render(" ")
+	}
+	prefix := ansi.Truncate(segment, cursorColumn, "")
+	rest := ansi.TruncateLeft(segment, cursorColumn, "")
+	cluster, cell := ansi.FirstGraphemeCluster(rest, ansi.GraphemeWidth)
+	if cluster == "" || cell == 0 {
+		return ui.Text.Render(segment) + ui.Cursor.Render(" ")
+	}
+	return ui.Text.Render(prefix) + ui.Cursor.Render(cluster) + ui.Text.Render(rest[len(cluster):])
 }
 
 // renderEditLines renders the editing prompt and returns the line that holds
@@ -2791,20 +2897,34 @@ func (e *ManifestEditor) renderEditLines(width int) ([]string, int) {
 	}
 
 	cursorDisplay := -1
-	marked := e.editTextWithCursor()
-	for _, part := range strings.Split(marked, "\n") {
-		for _, segment := range ui.WrapRunes(part, inner) {
-			if cursorDisplay < 0 && strings.Contains(segment, "▌") {
-				cursorDisplay = len(lines)
+	cursorLine, cursorCell := e.editCursorCell()
+	for lineIndex, part := range strings.Split(e.EditValue, "\n") {
+		cell := -1
+		if lineIndex == cursorLine {
+			cell = cursorCell
+		}
+		segments, cursorSegment, cursorColumn := wrapEditLine(part, inner, cell)
+		for index, segment := range segments {
+			column := -1
+			if index == cursorSegment {
+				column = cursorColumn
 			}
+			rendered := renderEditSegment(segment, column, 0)
 			if e.EditMultiline {
+				rendered = renderEditSegment(segment, column, inner)
+				if index == cursorSegment {
+					cursorDisplay = len(lines)
+				}
 				lines = append(lines,
 					ui.DimStyle.Render("│ ")+
-						ui.Text.Render(ui.PadRight(segment, inner))+
+						rendered+
 						ui.DimStyle.Render(" │"),
 				)
 			} else {
-				lines = append(lines, ui.Text.Render(segment))
+				if index == cursorSegment {
+					cursorDisplay = len(lines)
+				}
+				lines = append(lines, rendered)
 			}
 		}
 	}
@@ -3027,10 +3147,6 @@ func (m Model) correctionSummaryLines(editor *ManifestEditor) []string {
 	if student == nil {
 		return nil
 	}
-	if absent, _ := editor.Data["absent"].(bool); absent {
-		return []string{"", ui.Section.Render("SCORE SUMMARY"), ui.DimStyle.Render("  student absent")}
-	}
-
 	points := "—"
 	total, hasTotal := summaryTotal(editor.Data)
 	if hasTotal {
@@ -3335,7 +3451,7 @@ func (e *ManifestEditor) renderLines(width int) ([]string, int) {
 
 	lines := []string{}
 	selected := 0
-	hint := "j/k rows · ctrl+u/d sections · h/l cells · 0/$ ends · gg/G ends · / find · i edit · s substitute · o per-set · ge exercise · a fields · E editor · esc close"
+	hint := "j/k rows · ctrl+u/d sections · h/l cells · 0/$ ends · / find · i edit · s substitute · o per-set · ge exercise · c watch · a fields · E editor · esc close"
 	lines = append(lines, ui.DimStyle.Render(ui.Truncate(hint, width)))
 	lines = append(lines, "")
 

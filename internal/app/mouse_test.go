@@ -3,17 +3,16 @@ package app
 import (
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"didattica-tui/internal/config"
 )
 
 func TestMouseHeaderSwitchesMode(t *testing.T) {
 	m := navigationModel()
-	next, _ := m.Update(tea.MouseMsg{
-		Action: tea.MouseActionPress,
-		Button: tea.MouseButtonLeft,
+	next, _ := m.Update(tea.MouseClickMsg{
+		Button: tea.MouseLeft,
 		X:      18,
 		Y:      1,
 	})
@@ -63,9 +62,8 @@ func TestMouseSelectsAndOpensGrade(t *testing.T) {
 	groupLeft := (column.width - column.groupWidth) / 2
 	x := 2 + layout.nameWidth + gradeNameGap + groupLeft + slots[0].width/2
 	y := m.bodyTop() + barHeight + 2 + 2 + (row - layout.rowStart)
-	click := tea.MouseMsg{
-		Action: tea.MouseActionPress,
-		Button: tea.MouseButtonLeft,
+	click := tea.MouseClickMsg{
+		Button: tea.MouseLeft,
 		X:      x,
 		Y:      y,
 	}
@@ -93,9 +91,8 @@ func TestMouseSelectsPickerItem(t *testing.T) {
 		t.Fatal("expected the sort picker")
 	}
 	layout := m.modalLayout()
-	click := tea.MouseMsg{
-		Action: tea.MouseActionPress,
-		Button: tea.MouseButtonLeft,
+	click := tea.MouseClickMsg{
+		Button: tea.MouseLeft,
 		X:      layout.contentX + 2,
 		Y:      layout.contentY + 3,
 	}
@@ -119,9 +116,8 @@ func TestMouseSelectsFinderResult(t *testing.T) {
 		t.Fatal("expected the finder")
 	}
 	layout := m.modalLayout()
-	click := tea.MouseMsg{
-		Action: tea.MouseActionPress,
-		Button: tea.MouseButtonLeft,
+	click := tea.MouseClickMsg{
+		Button: tea.MouseLeft,
 		X:      layout.contentX + 2,
 		Y:      layout.contentY + 4,
 	}
@@ -137,9 +133,8 @@ func TestMouseWheelMovesFocusedList(t *testing.T) {
 	m.mode = ModeTests
 	m.focus = FocusLeft
 	m.leftCursor = 0
-	next, _ := m.Update(tea.MouseMsg{
-		Action: tea.MouseActionPress,
-		Button: tea.MouseButtonWheelDown,
+	next, _ := m.Update(tea.MouseWheelMsg{
+		Button: tea.MouseWheelDown,
 		X:      2,
 		Y:      4,
 	})
@@ -147,9 +142,8 @@ func TestMouseWheelMovesFocusedList(t *testing.T) {
 	if m.leftCursor != 1 {
 		t.Fatalf("leftCursor = %d, want 1", m.leftCursor)
 	}
-	next, _ = m.Update(tea.MouseMsg{
-		Action: tea.MouseActionPress,
-		Button: tea.MouseButtonWheelDown,
+	next, _ = m.Update(tea.MouseWheelMsg{
+		Button: tea.MouseWheelDown,
 		X:      2,
 		Y:      4,
 	})

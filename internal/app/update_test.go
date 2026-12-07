@@ -2,36 +2,115 @@ package app
 
 import (
 	"encoding/json"
+	"image/color"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"didattica-tui/internal/config"
 	"didattica-tui/internal/materiale"
 	"didattica-tui/internal/runner"
+	"didattica-tui/internal/ui"
 )
 
-func key(value string) tea.KeyMsg {
+// key builds the Bubble Tea v2 key message a terminal would send for value.
+func key(value string) tea.KeyPressMsg {
+	special := func(code rune, mod tea.KeyMod) tea.KeyPressMsg {
+		return tea.KeyPressMsg{Code: code, Mod: mod}
+	}
 	switch value {
 	case "tab":
-		return tea.KeyMsg{Type: tea.KeyTab}
+		return special(tea.KeyTab, 0)
+	case "shift+tab":
+		return special(tea.KeyTab, tea.ModShift)
 	case "enter":
-		return tea.KeyMsg{Type: tea.KeyEnter}
+		return special(tea.KeyEnter, 0)
+	case "shift+enter":
+		return special(tea.KeyEnter, tea.ModShift)
+	case "alt+enter":
+		return special(tea.KeyEnter, tea.ModAlt)
+	case "ctrl+j":
+		return special('j', tea.ModCtrl)
 	case "esc":
-		return tea.KeyMsg{Type: tea.KeyEsc}
-	case "ctrl+o":
-		return tea.KeyMsg{Type: tea.KeyCtrlO}
-	case "ctrl+i":
-		return tea.KeyMsg{Type: tea.KeyCtrlI}
-	case "ctrl+n":
-		return tea.KeyMsg{Type: tea.KeyCtrlN}
+		return special(tea.KeyEscape, 0)
 	case "backspace":
-		return tea.KeyMsg{Type: tea.KeyBackspace}
-	default:
-		return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(value)}
+		return special(tea.KeyBackspace, 0)
+	case "space":
+		return special(tea.KeySpace, 0)
+	}
+	if name, ok := strings.CutPrefix(value, "ctrl+"); ok {
+		return special([]rune(name)[0], tea.ModCtrl)
+	}
+	if name, ok := strings.CutPrefix(value, "alt+"); ok {
+		return special([]rune(name)[0], tea.ModAlt)
+	}
+	if runes := []rune(value); len(runes) == 1 {
+		return tea.KeyPressMsg{Code: runes[0], Text: value}
+	}
+	return tea.KeyPressMsg{Code: tea.KeyExtended, Text: value}
+}
+
+// Bubble Tea v2 reports shift+enter distinctly once the terminal honors basic
+// key disambiguation. The rest of the app keys are matched by String(), so pin
+// the ones whose representation matters here.
+func TestV2KeyStrings(t *testing.T) {
+	cases := map[string]string{
+		"enter":       "enter",
+		"shift+enter": "shift+enter",
+		"alt+enter":   "alt+enter",
+		"ctrl+j":      "ctrl+j",
+		"tab":         "tab",
+		"shift+tab":   "shift+tab",
+		"space":       "space",
+		"ctrl+o":      "ctrl+o",
+		"ctrl+n":      "ctrl+n",
+		"ctrl+c":      "ctrl+c",
+	}
+	for value, want := range cases {
+		if got := key(value).String(); got != want {
+			t.Errorf("key(%q).String() = %q, want %q", value, got, want)
+		}
+	}
+}
+
+// The palette must follow Bubble Tea's asynchronous background report.
+func TestSpaceKeyTypesInInputOverlay(t *testing.T) {
+	m := navigationModel()
+	m.input = &InputState{Kind: InputAnnotation, Value: "a"}
+	m = update(m, key("space"))
+	if m.input.Value != "a " {
+		t.Fatalf("input value = %q, want a trailing space", m.input.Value)
+	}
+}
+
+func TestSpaceKeyTypesInFinder(t *testing.T) {
+	m := press(navigationModel(), "/")
+	if m.finder == nil {
+		t.Fatal("expected the finder")
+	}
+	m = update(m, key("space"))
+	if m.finder.Query != " " {
+		t.Fatalf("finder query = %q, want a space", m.finder.Query)
+	}
+}
+
+func TestBackgroundColorMsgUpdatesPalette(t *testing.T) {
+	previous := ui.DarkBackground()
+	defer ui.SetDarkBackground(previous)
+
+	m := navigationModel()
+	ui.SetDarkBackground(false)
+	m = update(m, tea.BackgroundColorMsg{Color: color.RGBA{A: 0xff}})
+	if !ui.DarkBackground() {
+		t.Fatal("a black background should select the dark palette")
+	}
+
+	m = update(m, tea.BackgroundColorMsg{Color: color.RGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff}})
+	if ui.DarkBackground() {
+		t.Fatal("a white background should select the light palette")
 	}
 }
 

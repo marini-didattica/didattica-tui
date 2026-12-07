@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 
 	"didattica-tui/internal/ui"
 )
@@ -88,6 +88,7 @@ func (m Model) helpOverlay() *Overlay {
 			{"shift+enter", "insert a newline in a multiline value (alt+enter and ctrl+j work too)"},
 			{"e", "edit the selected multiline field in the external editor"},
 			{"t", "open the referenced test manifest (correction manifests)"},
+			{"c", "compile/watch this test or correction and open the PDF viewer"},
 			{"space", "toggle a boolean property"},
 			{"E", "open the file in the external editor"},
 			{"1-4", "switch pane; the overlay hides here and is restored when you come back"},
@@ -176,7 +177,8 @@ func (m Model) helpOverlay() *Overlay {
 			{"5", "edit the selected individual grade"},
 			{"e", "edit the selected grade in the integrated editor"},
 			{"E", "edit the selected grade JSON in the external editor"},
-			{"t", "edit/watch the corresponding test"},
+			{"t", "open the corresponding test manifest in the integrated editor"},
+			{"c", "open the cohort's shared correction manifest in the integrated editor"},
 			{"gt", "open the corresponding test tab"},
 			{"gc", "open the corresponding correction tab"},
 			{"a", "edit the annotation in a popup"},

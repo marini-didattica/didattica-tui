@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"didattica-tui/internal/materiale"
 	"didattica-tui/internal/ui"
@@ -185,8 +185,8 @@ func (m Model) handleInputKey(key string) (tea.Model, tea.Cmd) {
 		m.input.Value = ""
 		return m, nil
 	default:
-		if len([]rune(key)) == 1 {
-			m.input.Value += key
+		if text, ok := typedText(key); ok {
+			m.input.Value += text
 		}
 		return m, nil
 	}
@@ -336,7 +336,7 @@ func (m Model) inputOverlay() *Overlay {
 		Lines: []string{
 			ui.DimStyle.Render(hint),
 			"",
-			ui.Text.Render("> " + m.input.Value + "▌"),
+			ui.Text.Render("> "+m.input.Value) + ui.Cursor.Render(" "),
 		},
 	}
 }

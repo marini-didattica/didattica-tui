@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
+
 	"didattica-tui/internal/config"
 	"didattica-tui/internal/materiale"
 )
@@ -102,7 +104,7 @@ func TestCorrectionsViewRenders(t *testing.T) {
 	m.width = 120
 	m.height = 40
 
-	out := m.View()
+	out := m.plainContent()
 	for _, expected := range []string{
 		"Corrections", "2c / prova-1", "publish on", "Mezzena Nicolò",
 		"SENZA CORREZIONE", "2-prova-1-recupero", "override", "voto 5.5/10",
@@ -122,7 +124,7 @@ func TestTestsViewRenders(t *testing.T) {
 	m.mode = ModeTests
 	m.focus = FocusLeft
 
-	out := m.View()
+	out := m.plainContent()
 	for _, expected := range []string{
 		"Tests", "2-prova-1-recupero", "sets: default", "max 110",
 		"lode 110", "Students · 2-prova-1-recupero", "voto 5.5/10",
@@ -140,7 +142,7 @@ func TestViewSurvivesCommonSizes(t *testing.T) {
 		m.loaded = true
 		m.width = size[0]
 		m.height = size[1]
-		out := m.View()
+		out := m.plainContent()
 		if strings.TrimSpace(out) == "" {
 			t.Fatalf("empty view at %dx%d", size[0], size[1])
 		}
@@ -157,11 +159,27 @@ func TestHelpOverlayRenders(t *testing.T) {
 	m.focus = FocusRight
 	m.overlay = m.helpOverlay()
 
-	out := m.View()
+	out := m.plainContent()
 	for _, expected := range []string{"Keybindings", "Tests · right  (current)", "Global", "compile/watch"} {
 		if !strings.Contains(out, expected) {
 			t.Fatalf("overlay does not contain %q\n%s", expected, out)
 		}
+	}
+}
+
+// The move to Bubble Tea v2 put the alternate screen and mouse configuration
+// on the view instead of the program options. Keep them wired up.
+func TestViewConfiguresTerminalModes(t *testing.T) {
+	m := navigationModel()
+	view := m.View()
+	if !view.AltScreen {
+		t.Fatal("View() must enable the alternate screen")
+	}
+	if view.MouseMode != tea.MouseModeCellMotion {
+		t.Fatalf("mouse mode = %v, want cell motion", view.MouseMode)
+	}
+	if view.Content != m.renderContent() {
+		t.Fatal("View() content must match the rendered model")
 	}
 }
 

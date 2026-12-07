@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 
 	"didattica-tui/internal/ui"
 )
@@ -26,65 +26,65 @@ const (
 )
 
 type gradeColorStyle struct {
-	Background lipgloss.AdaptiveColor
-	Text       lipgloss.AdaptiveColor
-	Fail       lipgloss.AdaptiveColor
+	Background ui.AdaptiveColor
+	Text       ui.AdaptiveColor
+	Fail       ui.AdaptiveColor
 }
 
 var gradePalette = []gradeColorStyle{
 	{
-		Background: lipgloss.AdaptiveColor{Light: "#cfe2ff", Dark: "#1e3a5f"},
-		Text:       lipgloss.AdaptiveColor{Light: "#0b2a4a", Dark: "#e6edf3"},
-		Fail:       lipgloss.AdaptiveColor{Light: "#a61b1b", Dark: "#ff8a80"},
+		Background: ui.AdaptiveColor{Light: lipgloss.Color("#cfe2ff"), Dark: lipgloss.Color("#1e3a5f")},
+		Text:       ui.AdaptiveColor{Light: lipgloss.Color("#0b2a4a"), Dark: lipgloss.Color("#e6edf3")},
+		Fail:       ui.AdaptiveColor{Light: lipgloss.Color("#a61b1b"), Dark: lipgloss.Color("#ff8a80")},
 	},
 	{
-		Background: lipgloss.AdaptiveColor{Light: "#d1f2d8", Dark: "#1f4d2e"},
-		Text:       lipgloss.AdaptiveColor{Light: "#0f3d20", Dark: "#e6f4ea"},
-		Fail:       lipgloss.AdaptiveColor{Light: "#a61b1b", Dark: "#ff8a80"},
+		Background: ui.AdaptiveColor{Light: lipgloss.Color("#d1f2d8"), Dark: lipgloss.Color("#1f4d2e")},
+		Text:       ui.AdaptiveColor{Light: lipgloss.Color("#0f3d20"), Dark: lipgloss.Color("#e6f4ea")},
+		Fail:       ui.AdaptiveColor{Light: lipgloss.Color("#a61b1b"), Dark: lipgloss.Color("#ff8a80")},
 	},
 	{
-		Background: lipgloss.AdaptiveColor{Light: "#fff3bf", Dark: "#5c4a00"},
-		Text:       lipgloss.AdaptiveColor{Light: "#4a3b00", Dark: "#fff4d6"},
-		Fail:       lipgloss.AdaptiveColor{Light: "#a61b1b", Dark: "#ff9e9e"},
+		Background: ui.AdaptiveColor{Light: lipgloss.Color("#fff3bf"), Dark: lipgloss.Color("#5c4a00")},
+		Text:       ui.AdaptiveColor{Light: lipgloss.Color("#4a3b00"), Dark: lipgloss.Color("#fff4d6")},
+		Fail:       ui.AdaptiveColor{Light: lipgloss.Color("#a61b1b"), Dark: lipgloss.Color("#ff9e9e")},
 	},
 	{
-		Background: lipgloss.AdaptiveColor{Light: "#e6d6ff", Dark: "#3b2b5e"},
-		Text:       lipgloss.AdaptiveColor{Light: "#2e1b55", Dark: "#efe7ff"},
-		Fail:       lipgloss.AdaptiveColor{Light: "#a61b1b", Dark: "#ff8fa3"},
+		Background: ui.AdaptiveColor{Light: lipgloss.Color("#e6d6ff"), Dark: lipgloss.Color("#3b2b5e")},
+		Text:       ui.AdaptiveColor{Light: lipgloss.Color("#2e1b55"), Dark: lipgloss.Color("#efe7ff")},
+		Fail:       ui.AdaptiveColor{Light: lipgloss.Color("#a61b1b"), Dark: lipgloss.Color("#ff8fa3")},
 	},
 	{
-		Background: lipgloss.AdaptiveColor{Light: "#cff4fc", Dark: "#0f4c5c"},
-		Text:       lipgloss.AdaptiveColor{Light: "#063a47", Dark: "#e0f7fa"},
-		Fail:       lipgloss.AdaptiveColor{Light: "#a61b1b", Dark: "#ff8a80"},
+		Background: ui.AdaptiveColor{Light: lipgloss.Color("#cff4fc"), Dark: lipgloss.Color("#0f4c5c")},
+		Text:       ui.AdaptiveColor{Light: lipgloss.Color("#063a47"), Dark: lipgloss.Color("#e0f7fa")},
+		Fail:       ui.AdaptiveColor{Light: lipgloss.Color("#a61b1b"), Dark: lipgloss.Color("#ff8a80")},
 	},
 	{
-		Background: lipgloss.AdaptiveColor{Light: "#ffe0c2", Dark: "#5a3200"},
-		Text:       lipgloss.AdaptiveColor{Light: "#4a2500", Dark: "#fff0e0"},
-		Fail:       lipgloss.AdaptiveColor{Light: "#a61b1b", Dark: "#ff9b9b"},
+		Background: ui.AdaptiveColor{Light: lipgloss.Color("#ffe0c2"), Dark: lipgloss.Color("#5a3200")},
+		Text:       ui.AdaptiveColor{Light: lipgloss.Color("#4a2500"), Dark: lipgloss.Color("#fff0e0")},
+		Fail:       ui.AdaptiveColor{Light: lipgloss.Color("#a61b1b"), Dark: lipgloss.Color("#ff9b9b")},
 	},
 	{
-		Background: lipgloss.AdaptiveColor{Light: "#c6f6e5", Dark: "#174a3a"},
-		Text:       lipgloss.AdaptiveColor{Light: "#063a2c", Dark: "#e0fff5"},
-		Fail:       lipgloss.AdaptiveColor{Light: "#a61b1b", Dark: "#ff8a80"},
+		Background: ui.AdaptiveColor{Light: lipgloss.Color("#c6f6e5"), Dark: lipgloss.Color("#174a3a")},
+		Text:       ui.AdaptiveColor{Light: lipgloss.Color("#063a2c"), Dark: lipgloss.Color("#e0fff5")},
+		Fail:       ui.AdaptiveColor{Light: lipgloss.Color("#a61b1b"), Dark: lipgloss.Color("#ff8a80")},
 	},
 	{
-		Background: lipgloss.AdaptiveColor{Light: "#dcd6ff", Dark: "#2c2b6b"},
-		Text:       lipgloss.AdaptiveColor{Light: "#1f1b4d", Dark: "#e8e7ff"},
-		Fail:       lipgloss.AdaptiveColor{Light: "#a61b1b", Dark: "#ff9aa2"},
+		Background: ui.AdaptiveColor{Light: lipgloss.Color("#dcd6ff"), Dark: lipgloss.Color("#2c2b6b")},
+		Text:       ui.AdaptiveColor{Light: lipgloss.Color("#1f1b4d"), Dark: lipgloss.Color("#e8e7ff")},
+		Fail:       ui.AdaptiveColor{Light: lipgloss.Color("#a61b1b"), Dark: lipgloss.Color("#ff9aa2")},
 	},
 	{
-		Background: lipgloss.AdaptiveColor{Light: "#f3e3c3", Dark: "#4a3a1e"},
-		Text:       lipgloss.AdaptiveColor{Light: "#3f2e0f", Dark: "#fff6e0"},
-		Fail:       lipgloss.AdaptiveColor{Light: "#a61b1b", Dark: "#ffb3b3"},
+		Background: ui.AdaptiveColor{Light: lipgloss.Color("#f3e3c3"), Dark: lipgloss.Color("#4a3a1e")},
+		Text:       ui.AdaptiveColor{Light: lipgloss.Color("#3f2e0f"), Dark: lipgloss.Color("#fff6e0")},
+		Fail:       ui.AdaptiveColor{Light: lipgloss.Color("#a61b1b"), Dark: lipgloss.Color("#ffb3b3")},
 	},
 	{
-		Background: lipgloss.AdaptiveColor{Light: "#ffd6e7", Dark: "#5a1f3a"},
-		Text:       lipgloss.AdaptiveColor{Light: "#4a1028", Dark: "#ffe6f0"},
-		Fail:       lipgloss.AdaptiveColor{Light: "#a61b1b", Dark: "#ffb0b0"},
+		Background: ui.AdaptiveColor{Light: lipgloss.Color("#ffd6e7"), Dark: lipgloss.Color("#5a1f3a")},
+		Text:       ui.AdaptiveColor{Light: lipgloss.Color("#4a1028"), Dark: lipgloss.Color("#ffe6f0")},
+		Fail:       ui.AdaptiveColor{Light: lipgloss.Color("#a61b1b"), Dark: lipgloss.Color("#ffb0b0")},
 	},
 }
 
-var gradeOverrideColor = lipgloss.AdaptiveColor{Light: "#6b21a8", Dark: "#ffd166"}
+var gradeOverrideColor = ui.AdaptiveColor{Light: lipgloss.Color("#6b21a8"), Dark: lipgloss.Color("#ffd166")}
 
 func gradeColorFor(index int) gradeColorStyle {
 	if len(gradePalette) == 0 {
@@ -512,7 +512,7 @@ func gradeCardWidthFor(event gradeEvent) int {
 }
 
 // gradeUnpublishedColor marks the dotted border bars of an unpublished vote.
-var gradeUnpublishedColor = lipgloss.AdaptiveColor{Light: "#9a6700", Dark: "#e0af68"}
+var gradeUnpublishedColor = ui.AdaptiveColor{Light: lipgloss.Color("#9a6700"), Dark: lipgloss.Color("#e0af68")}
 
 func renderGradeCard(event gradeEvent, colorIndex int, selected, highlighted bool) string {
 	palette := gradeColorFor(colorIndex)
@@ -541,7 +541,7 @@ func renderGradeCard(event gradeEvent, colorIndex int, selected, highlighted boo
 		rightGlyph, rightMarked = "🮇", true
 	}
 
-	borderStyle := func(color lipgloss.AdaptiveColor, marked bool) lipgloss.Style {
+	borderStyle := func(color ui.AdaptiveColor, marked bool) lipgloss.Style {
 		style := lipgloss.NewStyle().Background(palette.Background)
 		if marked {
 			style = style.Foreground(color).Bold(true)

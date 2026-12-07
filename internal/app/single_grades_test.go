@@ -148,7 +148,7 @@ func TestSingleGradesCalendarMarksUnpublishedVotes(t *testing.T) {
 	if !found {
 		t.Fatal("unpublished vote is missing from the calendar data")
 	}
-	out := m.View()
+	out := m.plainContent()
 	if !strings.Contains(out, "⡇") {
 		t.Fatalf("unpublished vote is not marked in the calendar\n%s", out)
 	}
@@ -320,7 +320,7 @@ func TestPanesGroupEntriesByClass(t *testing.T) {
 
 	m.mode = ModeCorrections
 	m.clampCursors()
-	out := m.View()
+	out := m.plainContent()
 	if !strings.Contains(out, "1C") || !strings.Contains(out, "2C") {
 		t.Fatalf("corrections left pane is not grouped by class\n%s", out)
 	}
@@ -328,7 +328,7 @@ func TestPanesGroupEntriesByClass(t *testing.T) {
 	m.mode = ModeSingleGrades
 	m.leftCursor = 0
 	m.clampCursors()
-	out = m.View()
+	out = m.plainContent()
 	first, second := strings.Index(out, "1C"), strings.Index(out, "2C")
 	if first < 0 || second < 0 || first > second {
 		t.Fatalf("single grades left pane is not grouped by class\n%s", out)
@@ -337,7 +337,7 @@ func TestPanesGroupEntriesByClass(t *testing.T) {
 	// A date sort must keep the classes contiguous (class-major ordering).
 	m = press(m, ",")
 	m = press(m, "d")
-	out = m.View()
+	out = m.plainContent()
 	first, second = strings.Index(out, "1C"), strings.Index(out, "2C")
 	if first < 0 || second < 0 || first > second {
 		t.Fatalf("date sort broke the class grouping\n%s", out)
@@ -377,7 +377,7 @@ func TestCorrectionsRightNOpensStudentPicker(t *testing.T) {
 
 func TestSingleGradesPaneRendersFilesAndGrades(t *testing.T) {
 	m := singleGradeTestModel(t)
-	out := m.View()
+	out := m.plainContent()
 	for _, expected := range []string{
 		"4 singles", "Single grades (1)", "2c / voto-intervento",
 		"Grades · voto-intervento", "Mezzena Nicolò", "#1", "#2", "voto 10.0/10",
@@ -546,7 +546,7 @@ func TestSingleGradesRightOpensSingleGradeEditor(t *testing.T) {
 	if m.manifest.StudentKey != "mezzena-nicolò" || m.manifest.EntryIndex != 1 {
 		t.Fatalf("target = %q #%d", m.manifest.StudentKey, m.manifest.EntryIndex)
 	}
-	out := m.View()
+	out := m.plainContent()
 	for _, expected := range []string{"single grade", "GRADE", "grade", "comment", "annotation"} {
 		if !strings.Contains(out, expected) {
 			t.Fatalf("single-grade editor missing %q\n%s", expected, out)

@@ -5,7 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"didattica-tui/internal/materiale"
 	"didattica-tui/internal/ui"
@@ -16,7 +17,18 @@ type viewItem struct {
 	selectable bool
 }
 
-func (m Model) View() string {
+// View implements tea.Model. The alternate screen and mouse are configured
+// here because Bubble Tea v2 moved them from program options to the view.
+func (m Model) View() tea.View {
+	view := tea.NewView(m.renderContent())
+	view.AltScreen = true
+	view.MouseMode = tea.MouseModeCellMotion
+	return view
+}
+
+// renderContent builds the styled screen content. It is kept separate from
+// View so tests can inspect the rendered string without a Program.
+func (m Model) renderContent() string {
 	if m.width == 0 || m.height == 0 {
 		return "loading…"
 	}

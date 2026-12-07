@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 
 	"didattica-tui/internal/config"
 	"didattica-tui/internal/materiale"
@@ -89,7 +89,7 @@ func TestExamManifestEditorOpensWithE(t *testing.T) {
 		t.Fatalf("sets = %q, want default,bes", got)
 	}
 
-	out := m.View()
+	out := m.plainContent()
 	for _, expected := range []string{
 		"test manifest", "HEADMATTER", "max-points", "laude-threshold",
 		"grade-min", "grade-max", "CATEGORIES & EXERCISES", "E1",
@@ -360,7 +360,7 @@ func TestManifestEditorCorrectionsLeftOpensManifest(t *testing.T) {
 	if m.manifest.Kind != manifestCorrection {
 		t.Fatalf("kind = %v, want correction manifest", m.manifest.Kind)
 	}
-	out := m.View()
+	out := m.plainContent()
 	for _, expected := range []string{"MANIFEST", "test", "date", "import-answers", "grade-rounding"} {
 		if !strings.Contains(out, expected) {
 			t.Fatalf("correction manifest editor does not contain %q\n%s", expected, out)
@@ -376,7 +376,7 @@ func TestManifestEditorSectionBannerRendering(t *testing.T) {
 	m.height = 45
 	m.loaded = true
 
-	out := m.View()
+	out := m.plainContent()
 	for _, expected := range []string{
 		"▸ E · Esercizio — Codice", // section banner instead of a grid row
 		"─┼─",                      // grid rule under the header
@@ -400,7 +400,7 @@ func TestManifestEditorSectionBannerRendering(t *testing.T) {
 			break
 		}
 	}
-	out = m.View()
+	out = m.plainContent()
 	if !strings.Contains(out, "▌ E · Esercizio — Codice") {
 		t.Fatalf("selected banner not rendered:\n%s", out)
 	}
@@ -408,7 +408,7 @@ func TestManifestEditorSectionBannerRendering(t *testing.T) {
 	// Optional columns extend the banner with the intro and sets fields.
 	editor.ShowOptional = true
 	editor.clamp()
-	out = m.View()
+	out = m.plainContent()
 	if !strings.Contains(out, "intro parts/E.typ") || !strings.Contains(out, "sets all") {
 		t.Fatalf("banner optional fields missing:\n%s", out)
 	}
@@ -423,7 +423,7 @@ func TestManifestEditorGridRulesAlignWithSeparators(t *testing.T) {
 	m.loaded = true
 	m.status = ""
 
-	out := m.View()
+	out := m.plainContent()
 
 	type gridLine struct {
 		kind  string
@@ -752,7 +752,7 @@ func TestCorrectionEditorShowsScoreSummary(t *testing.T) {
 	m.manifest = editor
 
 	// 45/110 converts to 5.9, is raised to the minimum of 6 and rounded.
-	out := m.View()
+	out := m.plainContent()
 	for _, expected := range []string{
 		"SCORE SUMMARY", "points     45 / 110", "converted  5.9",
 		"final      6.0 ↑", "converted 5.9; raised to the minimum of 6.0",
@@ -765,14 +765,14 @@ func TestCorrectionEditorShowsScoreSummary(t *testing.T) {
 	// The summary follows the editor data, without a snapshot reload.
 	entry := editor.Data["exercises"].(map[string]any)["E1"].(map[string]any)
 	entry["score"] = float64(110)
-	out = m.View()
+	out = m.plainContent()
 	if !strings.Contains(out, "points     110 / 110") || !strings.Contains(out, "final      10.0") {
 		t.Fatalf("the summary did not follow the edited score\n%s", out)
 	}
 
 	// A manual override wins over the bounds and is rounded as well.
 	editor.Data["grade-override"] = []any{float64(9.7), "orale"}
-	out = m.View()
+	out = m.plainContent()
 	if !strings.Contains(out, "final      9.5 ◆") || !strings.Contains(out, "set manually: orale") {
 		t.Fatalf("the override is not reported next to the grade\n%s", out)
 	}
@@ -952,7 +952,7 @@ func TestCorrectionEditorMultilineEditBoxRenders(t *testing.T) {
 	editor.clamp()
 	editor.startEdit()
 
-	out := m.View()
+	out := m.plainContent()
 	for _, expected := range []string{"╭─ comment", "│ prima", "│ seconda", "╰"} {
 		if !strings.Contains(out, expected) {
 			t.Fatalf("multiline edit box missing %q\n%s", expected, out)
@@ -986,20 +986,15 @@ func TestSectionSnapKeys(t *testing.T) {
 		return editor.Fields[rows[editor.Row].Field].Group
 	}
 
-	for _, msg := range []tea.KeyMsg{
-		{Type: tea.KeyCtrlD},
-		{Type: tea.KeyCtrlD},
-		{Type: tea.KeyCtrlU},
-		{Type: tea.KeyRunes, Runes: []rune("d"), Alt: true},
-	} {
-		next, _ := m.Update(msg)
+	for _, value := range []string{"ctrl+d", "ctrl+d", "ctrl+u", "alt+d"} {
+		next, _ := m.Update(key(value))
 		m = next.(Model)
 	}
 	if got := groupAt(); got != "EXERCISE E2" {
 		t.Fatalf("group after ctrl+d, ctrl+d, ctrl+u, alt+d = %q, want EXERCISE E2", got)
 	}
 
-	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("u"), Alt: true})
+	next, _ := m.Update(key("alt+u"))
 	m = next.(Model)
 	if got := groupAt(); got != "EXERCISE E1" {
 		t.Fatalf("group after alt+u = %q, want EXERCISE E1", got)
@@ -1022,15 +1017,159 @@ func TestMultilineEditCtrlUDMovesLines(t *testing.T) {
 		t.Fatalf("cursor starts on line %d, want 1", line)
 	}
 
-	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyCtrlU})
+	next, _ := m.Update(key("ctrl+u"))
 	m = next.(Model)
 	if line, _ = editor.editLineColumn(); line != 0 {
 		t.Fatalf("ctrl+u moved to line %d, want 0", line)
 	}
-	next, _ = m.Update(tea.KeyMsg{Type: tea.KeyCtrlD})
+	next, _ = m.Update(key("ctrl+d"))
 	m = next.(Model)
 	if line, _ = editor.editLineColumn(); line != 1 {
 		t.Fatalf("ctrl+d moved to line %d, want 1", line)
+	}
+}
+
+// Bubble Tea v2 renders the space key as "space" (v1 used " "), so the bool
+// toggle must keep working through a real v2 key message.
+func TestSpaceTogglesBooleanField(t *testing.T) {
+	if got := key("space").String(); got != "space" {
+		t.Fatalf("v2 space key string = %q, want space", got)
+	}
+	editor := newTestCorrectionEditor(t, "")
+	m := New(config.Default(), "/tmp/materiale", nil)
+	m.manifest = editor
+	m.width = 120
+	m.height = 45
+
+	editor.Row = correctionFieldRow(t, editor, "publish")
+	editor.Cell = 0
+	editor.clamp()
+
+	next, _ := m.Update(key("space"))
+	m = next.(Model)
+	value, ok := editor.Data["publish"].(bool)
+	if !ok || !value {
+		t.Fatalf("space did not toggle publish: %#v", editor.Data["publish"])
+	}
+}
+
+func TestSpaceKeyTypesSpacesInFields(t *testing.T) {
+	editor := newTestCorrectionEditor(t, "prima")
+	m := New(config.Default(), "/tmp/materiale", nil)
+	m.manifest = editor
+	m.width = 120
+	m.height = 45
+
+	// Single-line field.
+	editor.Row = correctionFieldRow(t, editor, "set")
+	editor.Cell = 1
+	editor.clamp()
+	editor.startEdit()
+	m = update(m, key("space"))
+	if editor.EditValue != "default " {
+		t.Fatalf("single-line value = %q, want a trailing space", editor.EditValue)
+	}
+
+	// Multiline field.
+	editor.Editing = false
+	editor.Row = correctionFieldRow(t, editor, "comment")
+	editor.Cell = 1
+	editor.clamp()
+	editor.startEdit()
+	m = update(m, key("space"))
+	if editor.EditValue != "prima " {
+		t.Fatalf("multiline value = %q, want a trailing space", editor.EditValue)
+	}
+}
+
+func TestFieldRowsKeepCursorOnValueColumn(t *testing.T) {
+	editor := newTestCorrectionEditor(t, "")
+	editor.Row = correctionFieldRow(t, editor, "comment")
+	editor.Cell = 0
+	editor.clamp()
+	if editor.Cell != 1 {
+		t.Fatalf("field row cursor starts on cell %d, want the value column", editor.Cell)
+	}
+
+	editor.moveCell(-1)
+	if editor.Cell != 1 {
+		t.Fatalf("left on a field row moved to cell %d, want the value column", editor.Cell)
+	}
+	editor.moveCell(1)
+	if editor.Cell != 1 {
+		t.Fatalf("right on a field row moved to cell %d, want the value column", editor.Cell)
+	}
+	editor.moveRow(1)
+	if editor.Cell != 1 {
+		t.Fatalf("moving to the next field row landed on cell %d, want the value column", editor.Cell)
+	}
+
+	m := New(config.Default(), "/tmp/materiale", nil)
+	m.manifest = editor
+	m.width = 120
+	m.height = 45
+	m = update(m, key("0"))
+	if editor.Cell != 1 {
+		t.Fatalf("0 on a field row landed on cell %d, want the value column", editor.Cell)
+	}
+}
+
+func TestEditCursorDoesNotShiftText(t *testing.T) {
+	editor := newTestCorrectionEditor(t, "abcdef")
+	editor.Row = correctionFieldRow(t, editor, "comment")
+	editor.Cell = 1
+	editor.clamp()
+	editor.startEdit()
+	editor.EditCursor = 3
+
+	lines, _ := editor.renderEditLines(20)
+	raw := strings.Join(lines, "\n")
+	plain := ansi.Strip(raw)
+	if !strings.Contains(plain, "abcdef") {
+		t.Fatalf("edited text was shifted or broken: %q", plain)
+	}
+	if strings.Contains(plain, "▌") {
+		t.Fatalf("the edit box still inserts a bar cursor: %q", plain)
+	}
+	if !strings.Contains(raw, ui.Cursor.Render("d")) {
+		t.Fatalf("the cursor is not drawn in place on %q", "d")
+	}
+}
+
+func TestManifestEditorCWatchesTestAndCorrection(t *testing.T) {
+	testPath := filepath.Join(t.TempDir(), "test.json")
+	body, err := json.Marshal(testExamObject())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(testPath, body, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m := navigationModel()
+	m.state.Tests = append(m.state.Tests, materiale.Test{
+		Name:           "watch-me",
+		DescriptorPath: testPath,
+		Sets: []materiale.Set{
+			{Name: "default", Source: "// default source"},
+			{Name: "bes", Source: "// bes source"},
+		},
+	})
+	opened, _ := m.openExamManifest(&m.state.Tests[len(m.state.Tests)-1])
+	m = opened.(Model)
+	next, cmd := m.Update(key("c"))
+	m = next.(Model)
+	if cmd == nil || !strings.Contains(m.status, "compiling test") {
+		t.Fatalf("c on a test manifest should compile/watch it, status = %q", m.status)
+	}
+
+	editor := newTestCorrectionEditor(t, "")
+	m.state.Cohorts[0].Students[0].CorrectionPath = strptr(editor.Path)
+	m.state.Cohorts[0].Students[0].CorrectionSource = strptr("// correction source")
+	m.manifest = editor
+	next, cmd = m.Update(key("c"))
+	m = next.(Model)
+	if cmd == nil || !strings.Contains(editor.Status, "compiling correction") {
+		t.Fatalf("c on a correction manifest should compile/watch it, status = %q", m.status)
 	}
 }
 
@@ -1131,7 +1270,7 @@ func TestManifestFinderJumpsToRows(t *testing.T) {
 	if m.finder == nil || !m.finder.Manifest {
 		t.Fatal("/ should open the manifest row finder")
 	}
-	out := m.View()
+	out := m.plainContent()
 	if !strings.Contains(out, "Find ·") {
 		t.Fatalf("the finder overlay is not rendered over the editor\n%s", out)
 	}
@@ -1256,7 +1395,7 @@ func TestLongCommentIsNeverTruncated(t *testing.T) {
 	editor.Cell = 1
 	editor.clamp()
 
-	out := m.View()
+	out := m.plainContent()
 	if strings.Contains(out, "…") {
 		t.Fatalf("the long comment is still truncated with an ellipsis\n%s", out)
 	}
@@ -1265,15 +1404,18 @@ func TestLongCommentIsNeverTruncated(t *testing.T) {
 	}
 
 	editor.startEdit()
-	out = m.View()
+	out = m.plainContent()
 	if strings.Contains(out, "…") {
 		t.Fatalf("the edit box truncates the comment with an ellipsis\n%s", out)
 	}
 	if !strings.Contains(out, head[:40]) || !strings.Contains(out, tail) {
 		t.Fatalf("the edit box does not show the whole comment\n%s", out)
 	}
-	if !strings.Contains(out, "MENTO▌") {
+	if !strings.Contains(out, "MENTO ") {
 		t.Fatalf("the cursor is not at the end of the comment\n%s", out)
+	}
+	if !strings.Contains(m.renderContent(), ui.Cursor.Render(" ")) {
+		t.Fatal("the edit box does not draw a block cursor")
 	}
 }
 
@@ -1390,14 +1532,14 @@ func TestManifestEditorOptionalColumnsToggle(t *testing.T) {
 	if m.manifest == nil || !m.manifest.ShowOptional {
 		t.Fatal("a should show the optional columns")
 	}
-	out := m.View()
+	out := m.plainContent()
 	if !strings.Contains(out, "DIFF") || !strings.Contains(out, "FILE") {
 		t.Fatalf("optional headers missing:\n%s", out)
 	}
 	for _, size := range [][2]int{{80, 24}, {60, 14}, {200, 60}} {
 		m.width = size[0]
 		m.height = size[1]
-		if strings.TrimSpace(m.View()) == "" {
+		if strings.TrimSpace(m.plainContent()) == "" {
 			t.Fatalf("empty manifest editor at %dx%d", size[0], size[1])
 		}
 	}

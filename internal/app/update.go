@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"didattica-tui/internal/materiale"
 	"didattica-tui/internal/runner"
@@ -17,6 +17,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.width = typed.Width
 		m.height = typed.Height
 		m.clampCursors()
+		return m, nil
+
+	case tea.BackgroundColorMsg:
+		ui.SetDarkBackground(typed.IsDark())
 		return m, nil
 
 	case stateLoadedMsg:
@@ -48,8 +52,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
-	case tea.KeyMsg:
-		return m.handleKey(typed)
+	case tea.KeyPressMsg:
+		return m.handleKey(typed.String())
 
 	case tea.MouseMsg:
 		return m.handleMouse(typed)
@@ -152,9 +156,19 @@ func modeLabel(mode Mode) string {
 	}
 }
 
-func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	key := msg.String()
+// typedText maps a Bubble Tea key name to the text a text field should insert.
+// Bubble Tea v2 reports the space key as "space", while v1 used " ".
+func typedText(key string) (string, bool) {
+	if key == "space" {
+		return " ", true
+	}
+	if runes := []rune(key); len(runes) == 1 {
+		return key, true
+	}
+	return "", false
+}
 
+func (m Model) handleKey(key string) (tea.Model, tea.Cmd) {
 	if m.manifest != nil {
 		return m.handleManifestKey(key)
 	}
@@ -549,9 +563,9 @@ func (m Model) handleGradesKey(key string) (tea.Model, tea.Cmd) {
 	case "E":
 		return m.editGradeCorrectionExternal()
 	case "t":
-		return m.editAndWatchGradeTest()
+		return m.openGradeTestManifest()
 	case "c":
-		m.setStatus("c is unbound in grades; use gc", false)
+		return m.openGradeCorrectionManifest()
 	case "s":
 		return m.toggleBoolProperty(propCount, false)
 	case "S":
@@ -936,10 +950,12 @@ func (m Model) handleFinderKey(key string) (tea.Model, tea.Cmd) {
 	case "down", "ctrl+n":
 		m.finder.Cursor++
 	default:
-		runes := []rune(key)
-		if len(runes) == 1 && runes[0] >= ' ' && runes[0] != 0x7f {
-			m.finder.Query += key
-			m.refreshFinder(false)
+		if text, ok := typedText(key); ok {
+			runes := []rune(text)
+			if len(runes) == 1 && runes[0] >= ' ' && runes[0] != 0x7f {
+				m.finder.Query += text
+				m.refreshFinder(false)
+			}
 		}
 		return m, nil
 	}
@@ -1204,7 +1220,9 @@ func (m Model) editAndWatchSelectedTest() (tea.Model, tea.Cmd) {
 	return m.openTestPicker(*test, "", true)
 }
 
-func (m Model) editAndWatchGradeTest() (tea.Model, tea.Cmd) {
+// openGradeTestManifest opens the selected grade's test descriptor in the
+// integrated editor without compiling it or opening the PDF viewer.
+func (m Model) openGradeTestManifest() (tea.Model, tea.Cmd) {
 	event, ok := m.selectedGradeEvent()
 	if !ok {
 		m.setStatus("no grade selected", false)
@@ -1215,7 +1233,23 @@ func (m Model) editAndWatchGradeTest() (tea.Model, tea.Cmd) {
 		m.setStatus("test not found: "+event.TestName, true)
 		return m, nil
 	}
-	return m.openTestPicker(*test, event.Set, true)
+	return m.openExamManifest(test)
+}
+
+// openGradeCorrectionManifest opens the cohort's shared correction manifest in
+// the integrated editor.
+func (m Model) openGradeCorrectionManifest() (tea.Model, tea.Cmd) {
+	event, ok := m.selectedGradeEvent()
+	if !ok {
+		m.setStatus("no grade selected", false)
+		return m, nil
+	}
+	index := m.cohortIndex(event.Class, event.Cohort)
+	if index < 0 {
+		m.setStatus("cohort not found: "+event.Class+"/"+event.Cohort, true)
+		return m, nil
+	}
+	return m.openCorrectionManifest(&m.state.Cohorts[index])
 }
 
 // watchCurrentTest compiles and watches the test that belongs to the current

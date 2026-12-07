@@ -3,7 +3,7 @@ package app
 import (
 	"fmt"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 
 	"didattica-tui/internal/ui"
 )

@@ -331,7 +331,7 @@ func (m Model) finderOverlay() *Overlay {
 	lines := []string{
 		ui.DimStyle.Render("type to filter · ↑/↓ choose · enter jump · esc cancel"),
 		"",
-		ui.Text.Render("> " + finder.Query),
+		ui.Text.Render("> "+finder.Query) + ui.Cursor.Render(" "),
 		"",
 	}
 

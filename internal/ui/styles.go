@@ -2,28 +2,77 @@
 package ui
 
 import (
+	"image/color"
+	"os"
+	"strconv"
 	"strings"
+	"sync/atomic"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
+// AdaptiveColor is a color that follows the terminal background. Lip Gloss v2
+// removed AdaptiveColor and resolves styles at render time, which is exactly
+// what this type needs: RGBA is consulted whenever a style is rendered.
+type AdaptiveColor struct {
+	Light color.Color
+	Dark  color.Color
+}
+
+func (c AdaptiveColor) RGBA() (r, g, b, a uint32) {
+	if darkBackground.Load() {
+		return c.Dark.RGBA()
+	}
+	return c.Light.RGBA()
+}
+
+var darkBackground atomic.Bool
+
+func init() {
+	darkBackground.Store(initialDarkBackground())
+}
+
+func initialDarkBackground() bool {
+	parts := strings.Split(os.Getenv("COLORFGBG"), ";")
+	if len(parts) >= 2 {
+		if index, err := strconv.Atoi(parts[len(parts)-1]); err == nil {
+			return index < 7 || index == 8
+		}
+	}
+	return true
+}
+
+// SetDarkBackground updates the palette used by the AdaptiveColor values.
+// Bubble Tea's BackgroundColorMsg drives it asynchronously after startup.
+func SetDarkBackground(dark bool) {
+	darkBackground.Store(dark)
+}
+
+// DarkBackground reports the palette currently in use.
+func DarkBackground() bool {
+	return darkBackground.Load()
+}
+
 var (
-	Accent  = lipgloss.AdaptiveColor{Light: "#1f6feb", Dark: "#7aa2f7"}
-	Green   = lipgloss.AdaptiveColor{Light: "#1a7f37", Dark: "#9ece6a"}
-	Yellow  = lipgloss.AdaptiveColor{Light: "#9a6700", Dark: "#e0af68"}
-	Red     = lipgloss.AdaptiveColor{Light: "#cf222e", Dark: "#f7768e"}
-	Magenta = lipgloss.AdaptiveColor{Light: "#8250df", Dark: "#bb9af7"}
-	Cyan    = lipgloss.AdaptiveColor{Light: "#0a7ea4", Dark: "#7dcfff"}
-	Dim     = lipgloss.AdaptiveColor{Light: "#6e7781", Dark: "#565f89"}
-	Ink     = lipgloss.AdaptiveColor{Light: "#24292f", Dark: "#c0caf5"}
-	SelBg   = lipgloss.AdaptiveColor{Light: "#dbeafe", Dark: "#283457"}
+	Accent  = AdaptiveColor{Light: lipgloss.Color("#1f6feb"), Dark: lipgloss.Color("#7aa2f7")}
+	Green   = AdaptiveColor{Light: lipgloss.Color("#1a7f37"), Dark: lipgloss.Color("#9ece6a")}
+	Yellow  = AdaptiveColor{Light: lipgloss.Color("#9a6700"), Dark: lipgloss.Color("#e0af68")}
+	Red     = AdaptiveColor{Light: lipgloss.Color("#cf222e"), Dark: lipgloss.Color("#f7768e")}
+	Magenta = AdaptiveColor{Light: lipgloss.Color("#8250df"), Dark: lipgloss.Color("#bb9af7")}
+	Cyan    = AdaptiveColor{Light: lipgloss.Color("#0a7ea4"), Dark: lipgloss.Color("#7dcfff")}
+	Dim     = AdaptiveColor{Light: lipgloss.Color("#6e7781"), Dark: lipgloss.Color("#565f89")}
+	Ink     = AdaptiveColor{Light: lipgloss.Color("#24292f"), Dark: lipgloss.Color("#c0caf5")}
+	SelBg   = AdaptiveColor{Light: lipgloss.Color("#dbeafe"), Dark: lipgloss.Color("#283457")}
 )
 
 var (
 	AppTitle = lipgloss.NewStyle().Bold(true).Foreground(Accent)
 	DimStyle = lipgloss.NewStyle().Foreground(Dim)
 	Text     = lipgloss.NewStyle().Foreground(Ink)
+	// Cursor is an in-place block cursor: it inverts the cell under it instead
+	// of inserting a character, so moving it never shifts the edited text.
+	Cursor   = Text.Inherit(lipgloss.NewStyle().Reverse(true))
 	Error    = lipgloss.NewStyle().Foreground(Red)
 	Success  = lipgloss.NewStyle().Foreground(Green)
 	Warn     = lipgloss.NewStyle().Foreground(Yellow)
@@ -47,7 +96,7 @@ var (
 )
 
 // Chip renders a small inline badge.
-func Chip(text string, bg, fg lipgloss.TerminalColor) string {
+func Chip(text string, bg, fg color.Color) string {
 	return lipgloss.NewStyle().
 		Background(bg).
 		Foreground(fg).
@@ -63,19 +112,13 @@ func ChipYellow(text string) string  { return Chip(text, Yellow, lipgloss.Color(
 func ChipMagenta(text string) string { return Chip(text, Magenta, lipgloss.Color("#ffffff")) }
 func ChipDim(text string) string     { return Chip(text, Dim, lipgloss.Color("#ffffff")) }
 
-// Truncate shortens plain text to width terminal cells.
+// Truncate shortens text to width terminal cells. It is ANSI-aware, so styled
+// strings keep their escape sequences and wide characters still fit.
 func Truncate(value string, width int) string {
 	if width <= 0 {
 		return ""
 	}
-	runes := []rune(value)
-	if len(runes) <= width {
-		return value
-	}
-	if width == 1 {
-		return "…"
-	}
-	return string(runes[:width-1]) + "…"
+	return ansi.Truncate(value, width, "…")
 }
 
 // PadRight pads plain text with spaces to width.

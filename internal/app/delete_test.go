@@ -184,7 +184,7 @@ func TestDeleteCorrectionCohortAndUndo(t *testing.T) {
 	if !strings.Contains(m.status, "u undoes") {
 		t.Fatalf("status = %q", m.status)
 	}
-	if out := m.View(); !strings.Contains(out, "corrections") {
+	if out := m.plainContent(); !strings.Contains(out, "corrections") {
 		t.Fatalf("the view does not render after a delete\n%s", out)
 	}
 

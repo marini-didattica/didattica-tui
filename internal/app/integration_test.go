@@ -36,7 +36,7 @@ func TestRealMaterialeView(t *testing.T) {
 	m.width = 140
 	m.height = 45
 
-	out := m.View()
+	out := m.plainContent()
 	if os.Getenv("DIDATTICA_TUI_DUMP") != "" {
 		t.Log("\n" + out)
 	}
@@ -45,7 +45,7 @@ func TestRealMaterialeView(t *testing.T) {
 	}
 
 	m.mode = ModeTests
-	out = m.View()
+	out = m.plainContent()
 	if os.Getenv("DIDATTICA_TUI_DUMP") != "" {
 		t.Log("\n" + out)
 	}
@@ -59,7 +59,7 @@ func TestRealMaterialeView(t *testing.T) {
 	if index := m.attemptIndex("malanotti-stefano", "prova-1b-recupero"); index >= 0 {
 		m.rightCursor = index
 	}
-	out = m.View()
+	out = m.plainContent()
 	if os.Getenv("DIDATTICA_TUI_DUMP") != "" {
 		t.Log("\n" + out)
 	}

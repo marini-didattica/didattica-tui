@@ -16,7 +16,7 @@ The TUI is a presentation/launcher layer. The authoritative data model stays in
 
 ## Requirements
 
-- Go 1.24+
+- Go 1.26+
 - `bun` (runs `materiale/scripts/tui.ts`)
 - `typst` 0.15.1 (or a compatible version)
 - `zathura` for PDF previews
@@ -225,8 +225,10 @@ cohort manifest, not on the test descriptor.
 | `p` | toggle publish for the selected vote (per-vote override where the backend allows it) |
 | `P` | toggle publish in the manifest |
 | `d` | delete the selected grade (its correction file, or the single-grade entry) |
-| `t` | open the corresponding test tab |
-| `c` | open the corresponding correction tab |
+| `t` | open the corresponding test manifest in the integrated editor |
+| `c` | open the cohort's shared correction manifest in the integrated editor |
+| `gt` | open the corresponding test tab |
+| `gc` | open the corresponding correction tab |
 | `gs` | toggle the grade details panel |
 | `i` | toggle the legend overlay: colors → cohorts/tests and every card symbol |
 | `gx` | toggle empty months |
@@ -304,6 +306,7 @@ after every delete and undo, so the panes always match the disk.
 | `e` | edit the selected multiline field in the external editor |
 | `m` | open the corresponding manifest (correction → cohort, single grade → cohort file) |
 | `t` | open the referenced test manifest (correction manifests) |
+| `c` | compile/watch the current test or correction and open the PDF viewer |
 | `space` | toggle a boolean property |
 | `enter` | save the edited value |
 | `shift+enter` | insert a newline in a multiline value (`alt+enter` and `ctrl+j` work too) |
@@ -313,9 +316,12 @@ after every delete and undo, so the panes always match the disk.
 
 In a multiline value (comments, annotations) `enter` saves the comment and
 `shift+enter` inserts a newline; the arrows (and `ctrl+u`/`ctrl+d`) move through
-the text. Long lines wrap in both the table and the edit box — nothing is ever
-cut with an ellipsis. The correction editor ends with a score summary computed
-live from the scores being edited: points, converted grade and the final grade
+the text. `shift+enter` uses the terminal's enhanced keyboard reporting (Kitty
+protocol / `modifyOtherKeys`), which the TUI enables automatically; terminals
+that do not support it still fall back to plain `enter`. Long lines wrap in
+both the table and the edit box — nothing is ever cut with an ellipsis. The
+correction editor ends with a score summary computed live from the scores being
+edited: points, converted grade and the final grade
 after the manifest bounds, rounding and any override, followed by the same
 `↑ ↓ ◆` symbols as the calendar and the correction's own adjustment note.
 Scrolling keeps the cursor near the middle of the box.
@@ -349,7 +355,9 @@ floating over the calendar. Override tests carry a solid right border; a dashed
 left border marks unpublished votes. Grades are aligned under their cohort
 inside each month, and month columns widen when a month contains more tests.
 From a selected grade, `enter` opens the integrated editor (test votes compile
-first), `e` edits it, `t` jumps to the test view and `c` to the correction view.
+first), `e` edits it, `t` opens the test manifest and `c` the cohort's shared
+correction manifest in the integrated editor; `gt`/`gc` jump to the test or
+correction view.
 `/` searches students in the current class.
 
 **Single grades:** the fourth pane lists the class-level `single-grade` JSON

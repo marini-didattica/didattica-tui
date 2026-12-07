@@ -3,7 +3,7 @@ package app
 import (
 	"fmt"
 
-	"github.com/charmbracelet/bubbletea"
+	"charm.land/bubbletea/v2"
 
 	"didattica-tui/internal/materiale"
 )

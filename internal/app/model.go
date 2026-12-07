@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"didattica-tui/internal/config"
 	"didattica-tui/internal/materiale"
@@ -210,7 +210,9 @@ func New(cfg config.Config, root string, r *runner.Runner) Model {
 }
 
 func (m Model) Init() tea.Cmd {
-	return m.loadCmd(true)
+	// Query the background asynchronously so the palette can adapt without
+	// blocking the first render (see ui.init).
+	return tea.Batch(m.loadCmd(true), tea.RequestBackgroundColor)
 }
 
 func (m Model) loadCmd(initial bool) tea.Cmd {
@@ -440,6 +442,15 @@ func (m Model) attemptIndex(slug, cohort string) int {
 func (m Model) testByName(name string) *materiale.Test {
 	for index := range m.state.Tests {
 		if m.state.Tests[index].Name == name {
+			return &m.state.Tests[index]
+		}
+	}
+	return nil
+}
+
+func (m Model) testByDescriptorPath(path string) *materiale.Test {
+	for index := range m.state.Tests {
+		if m.state.Tests[index].DescriptorPath == path {
 			return &m.state.Tests[index]
 		}
 	}

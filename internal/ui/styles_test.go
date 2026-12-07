@@ -4,9 +4,73 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
+
+func TestAdaptiveColorFollowsBackground(t *testing.T) {
+	previous := DarkBackground()
+	defer SetDarkBackground(previous)
+
+	SetDarkBackground(true)
+	r, g, b, _ := Accent.RGBA()
+	dr, dg, db, _ := Accent.Dark.RGBA()
+	if r != dr || g != dg || b != db {
+		t.Fatal("the dark palette should use the Dark color")
+	}
+
+	SetDarkBackground(false)
+	r, g, b, _ = Accent.RGBA()
+	lr, lg, lb, _ := Accent.Light.RGBA()
+	if r != lr || g != lg || b != lb {
+		t.Fatal("the light palette should use the Light color")
+	}
+}
+
+func TestAdaptiveStylesRenderBothPalettes(t *testing.T) {
+	previous := DarkBackground()
+	defer SetDarkBackground(previous)
+
+	SetDarkBackground(true)
+	dark := AppTitle.Render("x")
+	SetDarkBackground(false)
+	light := AppTitle.Render("x")
+	if dark == light {
+		t.Fatal("styles must be resolved with the current palette at render time")
+	}
+}
+
+func TestInitialDarkBackground(t *testing.T) {
+	t.Setenv("COLORFGBG", "15;0")
+	if !initialDarkBackground() {
+		t.Fatal("COLORFGBG background 0 should be dark")
+	}
+	t.Setenv("COLORFGBG", "0;15")
+	if initialDarkBackground() {
+		t.Fatal("COLORFGBG background 15 should be light")
+	}
+	t.Setenv("COLORFGBG", "")
+	if !initialDarkBackground() {
+		t.Fatal("without COLORFGBG, default to the dark palette")
+	}
+}
+
+func TestTruncateIsANSIAware(t *testing.T) {
+	styled := "\x1b[31mabcdef\x1b[0m"
+	got := Truncate(styled, 4)
+	if plain := ansi.Strip(got); plain != "abc…" {
+		t.Fatalf("truncated text = %q, want %q", plain, "abc…")
+	}
+	if width := lipgloss.Width(got); width != 4 {
+		t.Fatalf("truncated width = %d, want 4", width)
+	}
+	if !strings.Contains(got, "\x1b[31m") {
+		t.Fatalf("truncated text lost its styling: %q", got)
+	}
+	if got := Truncate(styled, 1); ansi.Strip(got) != "…" {
+		t.Fatalf("width 1 truncation = %q, want the ellipsis", ansi.Strip(got))
+	}
+}
 
 func TestWrapWordsNeverTruncates(t *testing.T) {
 	long := strings.Repeat("parola ", 40) // ~280 cells

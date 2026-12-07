@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"didattica-tui/internal/config"
@@ -190,7 +190,7 @@ func TestGradesViewRenders(t *testing.T) {
 	selectGradesStudent(&m, "mezzena-nicolò")
 	m.clampGradeCursors()
 
-	out := m.View()
+	out := m.plainContent()
 	for _, expected := range []string{
 		"3 grades", "CLASSES", "Grades · 2c", "STUDENT",
 		"Mezzena Nicolò", "Grade details", "SELECTED TEST",
@@ -242,7 +242,7 @@ func TestCorrectionsViewShowsIndividualGrades(t *testing.T) {
 	m.leftCursor = m.cohortIndex("2c", "voto-intervento")
 	m.clampCursors()
 
-	out := m.View()
+	out := m.plainContent()
 	for _, expected := range []string{
 		"2c / voto-intervento", "individual · 2026-12-03",
 		"Voto di intervento", "voto 10.0/10", "no pdf",
@@ -335,7 +335,7 @@ func TestGradesLegendOverlay(t *testing.T) {
 	m.mode = ModeGrades
 	m.clampGradeCursors()
 
-	if out := m.View(); strings.Contains(out, "SYMBOLS") {
+	if out := m.plainContent(); strings.Contains(out, "SYMBOLS") {
 		t.Fatal("the legend must be hidden until i is pressed")
 	}
 
@@ -343,7 +343,7 @@ func TestGradesLegendOverlay(t *testing.T) {
 	if !m.gradesLegend {
 		t.Fatal("i should toggle the legend on")
 	}
-	out := m.View()
+	out := m.plainContent()
 	for _, expected := range []string{
 		"Legend", "COLORS", "prova-1", "2-prova-1",
 		"SYMBOLS", "override test", "not counted in stats", "not published",
@@ -368,7 +368,7 @@ func TestGradesLegendOverlay(t *testing.T) {
 	if m.gradesLegend {
 		t.Fatal("i should toggle the legend off")
 	}
-	if out := m.View(); strings.Contains(out, "SYMBOLS") {
+	if out := m.plainContent(); strings.Contains(out, "SYMBOLS") {
 		t.Fatal("the legend must hide again")
 	}
 }
@@ -403,7 +403,7 @@ func TestCalendarReflectsManifestPublish(t *testing.T) {
 	if eventPublished() {
 		t.Fatal("an unpublished correction must mark its vote as not published")
 	}
-	out := m.View()
+	out := m.plainContent()
 	if !strings.Contains(out, "⡇") {
 		t.Fatalf("the calendar does not mark the unpublished vote\n%s", out)
 	}
@@ -416,11 +416,11 @@ func TestGradesViewSurvivesSizes(t *testing.T) {
 		m.width = size[0]
 		m.height = size[1]
 		m.clampGradeCursors()
-		if strings.TrimSpace(m.View()) == "" {
+		if strings.TrimSpace(m.plainContent()) == "" {
 			t.Fatalf("empty grades view at %dx%d", size[0], size[1])
 		}
 		m.gradesPanelOpen = false
-		if strings.TrimSpace(m.View()) == "" {
+		if strings.TrimSpace(m.plainContent()) == "" {
 			t.Fatalf("empty grades view without stats at %dx%d", size[0], size[1])
 		}
 	}
@@ -461,7 +461,7 @@ func TestGradesSidePanelToggle(t *testing.T) {
 	if m.gradesPanelOpen {
 		t.Fatal("side panel should close")
 	}
-	out := m.View()
+	out := m.plainContent()
 	if strings.Contains(out, "STUDENT STATS") || strings.Contains(out, "LEGEND") {
 		t.Fatalf("closed side panel should not render\n%s", out)
 	}
@@ -771,14 +771,41 @@ func TestGradeActions(t *testing.T) {
 		t.Fatal("E should open the correction JSON in the external editor")
 	}
 
+	testPath := filepath.Join(t.TempDir(), "test.json")
+	testBody, err := json.Marshal(testExamObject())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(testPath, testBody, 0o644); err != nil {
+		t.Fatal(err)
+	}
 	if test := m.testByName("2-prova-1-recupero"); test != nil {
-		test.Sets[0].Source = "// test source"
+		test.DescriptorPath = testPath
 	}
 	next, cmd = m.Update(key("t"))
 	m = next.(Model)
-	if cmd == nil || !strings.Contains(m.status, "compiling test") {
-		t.Fatalf("t should start watching the test, status = %q", m.status)
+	if cmd != nil {
+		t.Fatal("t should open the test manifest in the integrated editor, not compile")
 	}
+	if m.manifest == nil || m.manifest.Kind != manifestExam {
+		t.Fatalf("t should open the test manifest, status = %q", m.status)
+	}
+	m = press(m, "esc")
+
+	manifestPath := filepath.Join(t.TempDir(), "manifest.json")
+	if err := os.WriteFile(manifestPath, []byte(`{"test":"2-prova-1"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m.state.Cohorts[0].ManifestPath = manifestPath
+	next, cmd = m.Update(key("c"))
+	m = next.(Model)
+	if cmd != nil {
+		t.Fatal("c should open the cohort manifest in the integrated editor")
+	}
+	if m.manifest == nil || m.manifest.Kind != manifestCorrection {
+		t.Fatalf("c should open the cohort manifest, status = %q", m.status)
+	}
+	m = press(m, "esc")
 
 	m = press(m, "g", "t")
 	if m.mode != ModeTests {

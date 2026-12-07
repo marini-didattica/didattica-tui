@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"didattica-tui/internal/app"
 	"didattica-tui/internal/config"
@@ -77,11 +77,7 @@ func main() {
 	r := runner.New(cfg, root)
 	defer r.Close()
 
-	program := tea.NewProgram(
-		app.New(cfg, root, r),
-		tea.WithAltScreen(),
-		tea.WithMouseCellMotion(),
-	)
+	program := tea.NewProgram(app.New(cfg, root, r))
 	if _, err := program.Run(); err != nil {
 		fatal(err)
 	}

@@ -3,8 +3,8 @@ package app
 import (
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 )
 
 const (
@@ -27,43 +27,49 @@ func (m Model) bodyHeightForMouse() int {
 }
 
 func (m Model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
+	mouse := msg.Mouse()
 	if m.manifest != nil {
 		return m, nil
 	}
-	if msg.Button == tea.MouseButtonWheelUp {
+	if mouse.Button == tea.MouseWheelUp {
 		next, ok := m.acceptWheel(-1)
 		if !ok {
 			return m, nil
 		}
-		return next.handleMouseWheel(-1, msg)
+		return next.handleMouseWheel(-1, mouse)
 	}
-	if msg.Button == tea.MouseButtonWheelDown {
+	if mouse.Button == tea.MouseWheelDown {
 		next, ok := m.acceptWheel(1)
 		if !ok {
 			return m, nil
 		}
-		return next.handleMouseWheel(1, msg)
+		return next.handleMouseWheel(1, mouse)
 	}
-	if msg.Action != tea.MouseActionPress || msg.Button != tea.MouseButtonLeft {
+	// Bubble Tea v2 signals the mouse action through the message type
+	// instead of a field on the event.
+	if _, ok := msg.(tea.MouseClickMsg); !ok {
+		return m, nil
+	}
+	if mouse.Button != tea.MouseLeft {
 		return m, nil
 	}
 	if m.overlay != nil || m.picker != nil || m.finder != nil {
-		return m.handleModalMouse(msg)
+		return m.handleModalMouse(mouse)
 	}
 
-	if msg.Y == 1 {
-		if mode, ok := m.modeAtX(msg.X); ok {
+	if mouse.Y == 1 {
+		if mode, ok := m.modeAtX(mouse.X); ok {
 			return m.activateMode(mode)
 		}
 		return m, nil
 	}
-	if msg.Y < m.bodyTop() || msg.Y >= m.bodyTop()+m.bodyHeightForMouse() {
+	if mouse.Y < m.bodyTop() || mouse.Y >= m.bodyTop()+m.bodyHeightForMouse() {
 		return m, nil
 	}
 	if m.mode == ModeGrades {
-		return m.handleGradesMouse(msg)
+		return m.handleGradesMouse(mouse)
 	}
-	return m.handleListMouse(msg)
+	return m.handleListMouse(mouse)
 }
 
 // acceptWheel coalesces the burst of wheel events some terminals emit for a
@@ -79,7 +85,7 @@ func (m Model) acceptWheel(direction int) (Model, bool) {
 	return m, true
 }
 
-func (m Model) handleMouseWheel(delta int, msg tea.MouseMsg) (tea.Model, tea.Cmd) {
+func (m Model) handleMouseWheel(delta int, mouse tea.Mouse) (tea.Model, tea.Cmd) {
 	if m.overlay != nil {
 		m.overlay.Offset += delta * mouseWheelStep
 		m.clampOverlayOffset()
@@ -101,15 +107,15 @@ func (m Model) handleMouseWheel(delta int, msg tea.MouseMsg) (tea.Model, tea.Cmd
 		return m, nil
 	}
 
-	if msg.Y < m.bodyTop() || msg.Y >= m.bodyTop()+m.bodyHeightForMouse() {
+	if mouse.Y < m.bodyTop() || mouse.Y >= m.bodyTop()+m.bodyHeightForMouse() {
 		return m, nil
 	}
 	if m.mode == ModeGrades {
-		return m.handleGradesWheel(delta, msg)
+		return m.handleGradesWheel(delta, mouse)
 	}
 
 	leftWidth, _ := m.normalPaneWidths()
-	if msg.X < leftWidth {
+	if mouse.X < leftWidth {
 		m.focus = FocusLeft
 		m.moveLeft(delta * mouseWheelStep)
 	} else {
@@ -119,17 +125,17 @@ func (m Model) handleMouseWheel(delta int, msg tea.MouseMsg) (tea.Model, tea.Cmd
 	return m, nil
 }
 
-func (m Model) handleModalMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
+func (m Model) handleModalMouse(mouse tea.Mouse) (tea.Model, tea.Cmd) {
 	layout := m.modalLayout()
-	if msg.X < layout.x || msg.X >= layout.x+layout.width ||
-		msg.Y < layout.y || msg.Y >= layout.y+layout.height {
+	if mouse.X < layout.x || mouse.X >= layout.x+layout.width ||
+		mouse.Y < layout.y || mouse.Y >= layout.y+layout.height {
 		m.overlay = nil
 		m.picker = nil
 		m.finder = nil
 		return m, nil
 	}
 
-	contentLine := msg.Y - layout.contentY
+	contentLine := mouse.Y - layout.contentY
 	if contentLine < 0 || contentLine >= layout.contentHeight {
 		return m, nil
 	}
@@ -258,16 +264,16 @@ func (m Model) normalPaneWidths() (int, int) {
 	return leftWidth, rightWidth
 }
 
-func (m Model) handleListMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
+func (m Model) handleListMouse(mouse tea.Mouse) (tea.Model, tea.Cmd) {
 	height := m.bodyHeightForMouse()
 	leftWidth, _ := m.normalPaneWidths()
 	contentY := m.bodyTop() + 2
-	row := msg.Y - contentY
+	row := mouse.Y - contentY
 	if row < 0 {
 		return m, nil
 	}
 
-	if msg.X < leftWidth {
+	if mouse.X < leftWidth {
 		listHeight := height - 3
 		index := selectableItemAt(m.leftItems(), m.leftCursor, listHeight, row)
 		if index < 0 {
@@ -383,7 +389,7 @@ func selectableItemAt(items []viewItem, cursor, height, row int) int {
 	return -1
 }
 
-func (m Model) handleGradesMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
+func (m Model) handleGradesMouse(mouse tea.Mouse) (tea.Model, tea.Cmd) {
 	data := m.gradeData()
 	if len(data.Classes) == 0 {
 		return m, nil
@@ -394,8 +400,8 @@ func (m Model) handleGradesMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	}
 	bar := m.renderGradeClassBar(data.Classes, class.Name, m.width)
 	barHeight := lipgloss.Height(bar)
-	if msg.Y == m.bodyTop() {
-		if index, ok := gradeClassAtX(data.Classes, class.Name, msg.X); ok {
+	if mouse.Y == m.bodyTop() {
+		if index, ok := gradeClassAtX(data.Classes, class.Name, mouse.X); ok {
 			if index != m.gradesClass {
 				m.gradesClass = index
 				m.gradesRow = 0
@@ -428,23 +434,23 @@ func (m Model) handleGradesMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		}
 	}
 	calendarY := m.bodyTop() + barHeight
-	if msg.X >= calendarWidth || msg.Y < calendarY || msg.Y >= calendarY+calendarHeight {
+	if mouse.X >= calendarWidth || mouse.Y < calendarY || mouse.Y >= calendarY+calendarHeight {
 		return m, nil
 	}
-	return m.handleGradeCalendarClick(class, calendarWidth, calendarHeight, calendarY, msg)
+	return m.handleGradeCalendarClick(class, calendarWidth, calendarHeight, calendarY, mouse)
 }
 
-func (m Model) handleGradeCalendarClick(class gradeClassData, width, height, originY int, msg tea.MouseMsg) (tea.Model, tea.Cmd) {
+func (m Model) handleGradeCalendarClick(class gradeClassData, width, height, originY int, mouse tea.Mouse) (tea.Model, tea.Cmd) {
 	layout, ok := m.gradeCalendarLayout(class, width, height)
 	if !ok {
 		return m, nil
 	}
 	contentX := 2
 	contentY := originY + 2
-	if msg.X < contentX || msg.X >= contentX+layout.innerWidth {
+	if mouse.X < contentX || mouse.X >= contentX+layout.innerWidth {
 		return m, nil
 	}
-	row := msg.Y - contentY
+	row := mouse.Y - contentY
 	if row < 2 {
 		return m, nil
 	}
@@ -453,7 +459,7 @@ func (m Model) handleGradeCalendarClick(class gradeClassData, width, height, ori
 		return m, nil
 	}
 
-	relativeX := msg.X - contentX
+	relativeX := mouse.X - contentX
 	if relativeX < layout.nameWidth {
 		m.gradesRow = studentRow
 		m.gradesCard = 0
@@ -524,7 +530,7 @@ func (m Model) handleGradeCalendarClick(class gradeClassData, width, height, ori
 	return m, nil
 }
 
-func (m Model) handleGradesWheel(delta int, msg tea.MouseMsg) (tea.Model, tea.Cmd) {
+func (m Model) handleGradesWheel(delta int, mouse tea.Mouse) (tea.Model, tea.Cmd) {
 	data := m.gradeData()
 	if len(data.Classes) == 0 {
 		return m, nil
@@ -541,10 +547,10 @@ func (m Model) handleGradesWheel(delta int, msg tea.MouseMsg) (tea.Model, tea.Cm
 			statsWidth = 25
 		}
 	}
-	if statsWidth > 0 && msg.X >= m.width-statsWidth {
+	if statsWidth > 0 && mouse.X >= m.width-statsWidth {
 		return m, nil
 	}
-	if msg.Y < m.bodyTop()+barHeight {
+	if mouse.Y < m.bodyTop()+barHeight {
 		return m, nil
 	}
 	m.moveGradeStudent(delta * mouseWheelStep)
