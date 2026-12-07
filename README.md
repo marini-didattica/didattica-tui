@@ -102,7 +102,7 @@ used when the corresponding field is empty.
 | `d` | delete what the cursor is on (a popup always asks for confirmation) |
 | `u` | undo the last delete |
 | `r` | reload the snapshot |
-| `g` | prefix: `g s` shell, `g x` explorer, `g t` tests, `g g` top |
+| `g` | prefix: `g s` shell (stats in grades), `g x` explorer, `g t` tests, `g g` top |
 | `?` | keybindings for the current context |
 | `q` / `ctrl+c` | quit |
 | `esc` | close overlay / cancel `g` |
@@ -132,7 +132,9 @@ with `↑/↓` + `enter`, its number, or its letter:
 | `g` / `G` | grade ascending / descending (right pane only) |
 
 Press `/` to fuzzy find in the focused pane. Type to filter, move with
-`↑/↓`, and press `enter` to jump to the entry; `esc` cancels.
+`↑/↓`, and press `enter` to jump to the entry; `esc` cancels. The same `/`
+search works inside the pickers (for example the student list when adding a
+single vote): type to filter, `enter` confirms, `esc` clears the search.
 
 `ctrl+o` restores the previous view and cursor (including the student/attempt
 under the cursor); `ctrl+i` (or `ctrl+n`) moves forward again after going back.
@@ -168,7 +170,7 @@ sort order.
 | `t` | tests mode at the **effective** test |
 | `e` | edit the correction in the integrated editor |
 | `E` | edit the correction in the external editor |
-| `n` | add a single grade to this student (pick or create the file; the new-file class defaults to the selected one) |
+| `n` | add a single grade to this student (pick or create the file; the new-file class defaults to the selected one; `/` searches students) |
 | `d` | delete this student's correction file |
 | `ctrl+u` / `ctrl+d` | previous / next class |
 | `gs` / `gx` | shell / file manager in the cohort directory |
@@ -214,7 +216,7 @@ cohort manifest, not on the test descriptor.
 | `tab` / `shift+tab` | cycle tests inside the selected month cell |
 | `/` | fuzzy find a student in the selected class |
 | `enter` | single votes open the integrated editor; test votes compile and open the correction |
-| `n` | add a single grade to this student (pick or create the file; the new-file class defaults to the selected one) |
+| `n` | add a single grade to this student (pick or create the file; the new-file class defaults to the selected one; `/` searches students) |
 | `e` | edit the selected grade in the integrated editor |
 | `E` | edit the selected grade JSON in the external editor |
 | `5` | edit the selected individual grade |
@@ -229,14 +231,16 @@ cohort manifest, not on the test descriptor.
 | `c` | open the cohort's shared correction manifest in the integrated editor |
 | `gt` | open the corresponding test tab |
 | `gc` | open the corresponding correction tab |
-| `gs` | toggle the grade details panel |
+| `gs` | compile/watch the cohort's `stats.typ` and open it in zathura |
+| `ctrl+s` | toggle the grade details panel |
 | `i` | toggle the legend overlay: colors → cohorts/tests and every card symbol |
 | `gx` | toggle empty months |
 
 The grades view groups attempts by class → student → month. Cards are colored
 by cohort; press `i` for the legend overlay, a small box floating over the
 calendar corner that maps each color to its cohort/test and explains every card
-symbol, while `gs` toggles the details panel of the selected grade. Every card
+symbol, while `ctrl+s` toggles the details panel of the selected grade and `gs`
+compiles the cohort's statistics. Every card
 is exactly five cells wide: a dotted braille bar on the left (`⡇`) marks a vote
 that is not published and a solid bar on the right (`🮇`) marks an override test,
 so both states can show at once. Single-digit grades are padded (`9` → `9.0`) to fill the box;
@@ -259,7 +263,7 @@ the override and the override reason.
 | `ctrl+u` / `ctrl+d` | previous / next class |
 | `enter` / `e` | edit the selected file manifest (left) or single vote (right) in the integrated editor |
 | `E` | open the selected JSON file in the external editor |
-| `n` | new single-grade file (left; choose the class) / new vote in the selected file (right; choose any student of the class) |
+| `n` | new single-grade file (left; choose the class) / new vote in the selected file (right; choose any student of the class, `/` searches them) |
 | `s` / `S` | count-in-stats: the selected file/vote / the whole file |
 | `p` / `P` | publish: the selected vote override / the whole file |
 | `d` | delete the selected file (left) or single vote (right) |
@@ -349,8 +353,9 @@ shows set, total/max, grade and overrides.
 
 **Grades:** a class calendar with students as rows and months as columns. Each
 colored card is one test taken by that student; the color identifies the cohort.
-The collapsible right panel shows the details of the selected grade (`gs`),
-while `i` toggles a small legend overlay (colors → cohorts/tests, symbols)
+The collapsible right panel shows the details of the selected grade
+(`ctrl+s`), while `gs` compiles the cohort's `stats.typ` and `i` toggles a
+small legend overlay (colors → cohorts/tests, symbols)
 floating over the calendar. Override tests carry a solid right border; a dashed
 left border marks unpublished votes. Grades are aligned under their cohort
 inside each month, and month columns widen when a month contains more tests.

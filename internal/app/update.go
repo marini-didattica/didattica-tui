@@ -190,13 +190,7 @@ func (m Model) handleKey(key string) (tea.Model, tea.Cmd) {
 		switch key {
 		case "s":
 			if m.mode == ModeGrades {
-				m.gradesPanelOpen = !m.gradesPanelOpen
-				if m.gradesPanelOpen {
-					m.setStatus("details panel opened", false)
-				} else {
-					m.setStatus("details panel closed", false)
-				}
-				return m, nil
+				return m.openGradeStats()
 			}
 			return m.goShell()
 		case "x":
@@ -242,6 +236,11 @@ func (m Model) handleKey(key string) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		return m.openSortMenu()
+	case "ctrl+s":
+		if m.mode == ModeGrades {
+			return m.toggleGradesPanel()
+		}
+		return m, nil
 	case "ctrl+o", "ctrl+p":
 		if m.goBackLocation() {
 			m.setStatus("back", false)
@@ -292,7 +291,7 @@ func (m Model) handleKey(key string) (tea.Model, tea.Cmd) {
 	case "g":
 		m.pendingG = true
 		if m.mode == ModeGrades {
-			m.setStatus("g…  t test · c correction · s panel · x months · g top · esc cancel", false)
+			m.setStatus("g…  t test · c correction · s stats · x months · g top · esc cancel", false)
 		} else {
 			m.setStatus("g…  s shell · x files · g top · esc cancel", false)
 		}
@@ -823,14 +822,24 @@ func (m Model) handlePickerKey(key string) (tea.Model, tea.Cmd) {
 	if m.picker == nil {
 		return m, nil
 	}
-	switch key {
-	case "ctrl+c":
+	if key == "ctrl+c" {
 		return m, tea.Quit
+	}
+	if m.picker.Searching {
+		return m.handlePickerSearchKey(key)
+	}
+	switch key {
 	case "esc", "q":
 		if m.picker.Kind == PickerDelete {
 			m.pendingDelete = nil
 		}
 		m.picker = nil
+		return m, nil
+	case "/":
+		if m.picker.Kind != PickerDelete {
+			m.picker.Searching = true
+			m.filterPicker()
+		}
 		return m, nil
 	case "up", "k":
 		m.picker.Cursor--
@@ -845,16 +854,92 @@ func (m Model) handlePickerKey(key string) (tea.Model, tea.Cmd) {
 				return m.confirmPicker()
 			}
 		}
+	}
+	m.clampPickerCursor()
+	return m, nil
+}
+
+// handlePickerSearchKey edits the `/` query of a picker and moves through the
+// filtered items.
+func (m Model) handlePickerSearchKey(key string) (tea.Model, tea.Cmd) {
+	switch key {
+	case "esc":
+		m.picker.Searching = false
+		m.picker.Query = ""
+		m.filterPicker()
+		return m, nil
+	case "enter":
+		return m.confirmPicker()
+	case "backspace", "ctrl+h":
+		runes := []rune(m.picker.Query)
+		if len(runes) > 0 {
+			m.picker.Query = string(runes[:len(runes)-1])
+			m.filterPicker()
+		}
+		return m, nil
+	case "ctrl+u":
+		m.picker.Query = ""
+		m.filterPicker()
+		return m, nil
+	case "up", "ctrl+p":
+		m.picker.Cursor--
+	case "down", "ctrl+n":
+		m.picker.Cursor++
+	default:
+		if text, ok := typedText(key); ok {
+			runes := []rune(text)
+			if len(runes) == 1 && runes[0] >= ' ' && runes[0] != 0x7f {
+				m.picker.Query += text
+				m.filterPicker()
+			}
+		}
 		return m, nil
 	}
+	m.clampPickerCursor()
+	return m, nil
+}
 
-	if m.picker.Cursor < 0 {
+// clampPickerCursor keeps the picker cursor inside the visible items.
+func (m *Model) clampPickerCursor() {
+	if m.picker == nil {
+		return
+	}
+	if m.picker.Cursor < 0 || len(m.picker.Items) == 0 {
 		m.picker.Cursor = 0
+		return
 	}
 	if m.picker.Cursor >= len(m.picker.Items) {
 		m.picker.Cursor = len(m.picker.Items) - 1
 	}
-	return m, nil
+}
+
+// filterPicker narrows a picker to the items matching its query. AllItems keeps
+// the full list so clearing the query restores it.
+func (m *Model) filterPicker() {
+	picker := m.picker
+	if picker == nil {
+		return
+	}
+	if picker.AllItems == nil {
+		picker.AllItems = append([]PickerItem(nil), picker.Items...)
+	}
+	query := strings.TrimSpace(picker.Query)
+	if query == "" {
+		picker.Items = append([]PickerItem(nil), picker.AllItems...)
+		m.clampPickerCursor()
+		return
+	}
+	matches := make([]PickerItem, 0, len(picker.AllItems))
+	for _, item := range picker.AllItems {
+		haystack := strings.Join([]string{
+			item.Label, item.StudentName, item.StudentKey, item.Class, item.Path,
+		}, " ")
+		if _, ok := fuzzyScore(query, haystack); ok {
+			matches = append(matches, item)
+		}
+	}
+	picker.Items = matches
+	m.clampPickerCursor()
 }
 
 func sortPickerIndex(picker *Picker, key string) (int, bool) {
@@ -1108,6 +1193,54 @@ func (m Model) openCorrection() (tea.Model, tea.Cmd) {
 	m.setStatus("compiling correction…", false)
 	return m, m.prepareCmd(
 		prepareKindCorrection, key, source, "correzione.typ", "correzione.pdf", path, label, true,
+	)
+}
+
+// toggleGradesPanel shows or hides the grade details sidebar.
+func (m Model) toggleGradesPanel() (tea.Model, tea.Cmd) {
+	m.gradesPanelOpen = !m.gradesPanelOpen
+	if m.gradesPanelOpen {
+		m.setStatus("details panel opened", false)
+	} else {
+		m.setStatus("details panel closed", false)
+	}
+	return m, nil
+}
+
+// gradeStatsCohort returns the cohort whose stats.typ belongs to the current
+// grades context: the cohort of the selected grade, or the first cohort of the
+// selected class when no grade is under the cursor.
+func (m Model) gradeStatsCohort() *materiale.Cohort {
+	if event, ok := m.selectedGradeEvent(); ok {
+		if cohort := m.cohortByName(event.Class, event.Cohort); cohort != nil && cohort.StatsSource != "" {
+			return cohort
+		}
+	}
+	class, ok := m.selectedGradeClass()
+	if !ok {
+		return nil
+	}
+	for _, info := range class.Cohorts {
+		if cohort := m.cohortByName(class.Name, info.Name); cohort != nil && cohort.StatsSource != "" {
+			return cohort
+		}
+	}
+	return nil
+}
+
+// openGradeStats compiles the stats.typ of the cohort behind the current
+// grade (or class) and opens it in zathura.
+func (m Model) openGradeStats() (tea.Model, tea.Cmd) {
+	cohort := m.gradeStatsCohort()
+	if cohort == nil {
+		m.setStatus("no stats for this class", false)
+		return m, nil
+	}
+	key := fmt.Sprintf("corrections/%s/%s/stats", cohort.Class, cohort.Name)
+	label := "stats · " + cohort.Class + "/" + cohort.Name
+	m.setStatus("compiling stats…", false)
+	return m, m.prepareCmd(
+		prepareKindStats, key, cohort.StatsSource, "stats.typ", "stats.pdf", cohort.ManifestPath, label, false,
 	)
 }
 

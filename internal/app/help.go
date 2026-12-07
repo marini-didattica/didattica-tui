@@ -47,7 +47,7 @@ func (m Model) helpOverlay() *Overlay {
 		hints: []keyHint{
 			{"↑/↓ j/k", "move the cursor"},
 			{"tab", "switch pane in the list panes · cycle tests in the grades calendar"},
-			{"/", "fuzzy find in the focused pane (students in Grades)"},
+			{"/", "fuzzy find in the focused pane (students in Grades) or in an open picker"},
 			{",", "sort the focused list"},
 			{"s / S", "toggle count-in-stats: the selected item / the shared manifest"},
 			{"p / P", "toggle publishing: the selected item / the shared manifest"},
@@ -58,7 +58,7 @@ func (m Model) helpOverlay() *Overlay {
 			{"d", "delete the selection (a popup always asks for confirmation)"},
 			{"u", "undo the last delete"},
 			{"r", "reload the snapshot"},
-			{"g", "prefix: s shell (panel in grades) · x files · t/c test/correction in grades · g top"},
+			{"g", "prefix: s shell (stats in grades) · x files · t/c test/correction in grades · g top"},
 			{"?", "toggle this help"},
 			{"q / ctrl+c", "quit"},
 			{"esc", "close overlay / cancel g"},
@@ -173,7 +173,7 @@ func (m Model) helpOverlay() *Overlay {
 			{"K / J", "move 5 students up / down"},
 			{"tab", "cycle tests inside the selected month cell"},
 			{"enter", "single votes open the integrated editor; test votes compile and open the correction"},
-			{"n", "add a grade to the selected student (choose or create the file; class defaults to the selected one)"},
+			{"n", "add a grade to the selected student (choose or create the file; / searches the student list)"},
 			{"5", "edit the selected individual grade"},
 			{"e", "edit the selected grade in the integrated editor"},
 			{"E", "edit the selected grade JSON in the external editor"},
@@ -190,7 +190,8 @@ func (m Model) helpOverlay() *Overlay {
 			{"P", "toggle publish in the manifest"},
 			{"i", "toggle the legend overlay (colors and symbols)"},
 			{"d", "delete the selected grade (its correction file, or the single-grade entry)"},
-			{"gs", "toggle the details panel"},
+			{"gs", "compile/watch the cohort stats.typ + zathura"},
+			{"ctrl+s", "toggle the details panel"},
 			{"gx", "toggle empty months"},
 		},
 	}
@@ -203,7 +204,7 @@ func (m Model) helpOverlay() *Overlay {
 			{"ctrl+u / ctrl+d", "previous / next class"},
 			{"enter / e", "edit the selected file manifest or single grade in the integrated editor"},
 			{"E", "open the selected file in the external editor"},
-			{"n", "new single-grade file (left; choose the class) or new grade in the selected file (right; choose the student)"},
+			{"n", "new single-grade file (left; choose the class) or new grade in the selected file (right; / searches the student list)"},
 			{"s / S", "count-in-stats: the selected file/grade / the whole file"},
 			{"p / P", "publish: the selected grade override / the whole file"},
 			{"d", "delete the selected file (left) or single grade (right)"},
@@ -295,24 +296,42 @@ func (m Model) helpOverlay() *Overlay {
 	return &Overlay{Title: "Keybindings", Lines: lines}
 }
 
+// pickerHeaderLines is how many lines precede the items in a picker overlay.
+// The mouse hit test uses it to map a click to its item.
+func pickerHeaderLines(picker *Picker) int {
+	if picker != nil && picker.Searching {
+		return 3
+	}
+	return 2
+}
+
 func (m Model) pickerOverlay() *Overlay {
 	if m.picker == nil {
 		return nil
 	}
-	instruction := "↑/↓ choose · enter confirm · esc cancel"
+	instruction := "↑/↓ choose · / search · enter confirm · esc cancel"
 	if m.picker.Kind == PickerSort {
-		instruction = "↑/↓ or number/letter · enter confirm · esc cancel"
+		instruction = "↑/↓ or number/letter · / search · enter confirm · esc cancel"
 	}
-	lines := []string{
-		ui.DimStyle.Render(instruction),
-		"",
+	if m.picker.Kind == PickerDelete {
+		instruction = "↑/↓ choose · enter confirm · esc cancel"
 	}
+	lines := []string{ui.DimStyle.Render(instruction)}
+	if m.picker.Searching {
+		instruction = "type to filter · ↑/↓ choose · enter confirm · esc clear search"
+		lines[0] = ui.DimStyle.Render(instruction)
+		lines = append(lines, ui.Text.Render("> "+m.picker.Query)+ui.Cursor.Render(" "))
+	}
+	lines = append(lines, "")
 	for index, item := range m.picker.Items {
 		line := "  " + item.Label
 		if index == m.picker.Cursor {
 			line = ui.Selected.Render("▌ " + item.Label)
 		}
 		lines = append(lines, line)
+	}
+	if len(m.picker.Items) == 0 {
+		lines = append(lines, ui.DimStyle.Render("no matches"))
 	}
 	return &Overlay{Title: m.picker.Title, Lines: lines, Compact: m.picker.Kind == PickerDelete}
 }

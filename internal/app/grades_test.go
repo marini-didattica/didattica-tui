@@ -457,13 +457,34 @@ func TestGradesSidePanelToggle(t *testing.T) {
 	if !m.gradesPanelOpen {
 		t.Fatal("side panel should start open")
 	}
-	m = press(m, "g", "s")
+	m = press(m, "ctrl+s")
 	if m.gradesPanelOpen {
 		t.Fatal("side panel should close")
 	}
+	m = press(m, "ctrl+s")
+	if !m.gradesPanelOpen {
+		t.Fatal("side panel should open again")
+	}
+	m = press(m, "ctrl+s")
 	out := m.plainContent()
 	if strings.Contains(out, "STUDENT STATS") || strings.Contains(out, "LEGEND") {
 		t.Fatalf("closed side panel should not render\n%s", out)
+	}
+}
+
+// gs compiles the cohort's stats.typ instead of toggling the details panel.
+func TestGradesGSCompilesStats(t *testing.T) {
+	m := navigationModel()
+	m.state.Cohorts[0].StatsSource = "stats-source"
+	m.mode = ModeGrades
+	m.clampGradeCursors()
+
+	m = press(m, "g", "s")
+	if !strings.Contains(m.status, "compiling stats") {
+		t.Fatalf("status = %q, want the stats compilation", m.status)
+	}
+	if !m.gradesPanelOpen {
+		t.Fatal("gs must not toggle the details panel")
 	}
 }
 

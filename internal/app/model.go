@@ -132,6 +132,10 @@ type Picker struct {
 	Target     Focus
 	TestName   string
 	OpenEditor bool
+	// AllItems is the unfiltered list, kept while a `/` search filters Items.
+	AllItems  []PickerItem
+	Query     string
+	Searching bool
 }
 
 type InputKind int

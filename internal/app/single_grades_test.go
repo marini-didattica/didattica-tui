@@ -491,6 +491,35 @@ func TestSingleGradesRightNChoosesAnyStudent(t *testing.T) {
 	}
 }
 
+// The student picker can be filtered with `/` before choosing who gets the
+// new vote.
+func TestSingleGradeStudentPickerSearch(t *testing.T) {
+	m := singleGradeTestModel(t)
+	m.state.Roster = []materiale.RosterStudent{
+		{Class: "2c", Slug: "bottea-sofia", DisplayName: "Bottea Sofia"},
+		{Class: "2c", Slug: "mezzena-nicolò", DisplayName: "Mezzena Nicolò"},
+	}
+	m.focus = FocusRight
+	m.rightCursor = 0
+	m = update(m, key("n"))
+	if m.picker == nil || m.picker.Kind != PickerSingleGradeStudent {
+		t.Fatalf("expected the student picker, status = %q", m.status)
+	}
+
+	m = update(m, key("/"))
+	if !m.picker.Searching {
+		t.Fatal("the / key should start the picker search")
+	}
+	m = press(m, "b", "o", "t")
+	if len(m.picker.Items) != 1 || m.picker.Items[0].StudentKey != "bottea-sofia" {
+		t.Fatalf("filtered items = %+v, want only Bottea Sofia", m.picker.Items)
+	}
+	m = update(m, key("enter"))
+	if m.manifest == nil || m.manifest.StudentKey != "bottea-sofia" {
+		t.Fatalf("expected the Bottea Sofia editor, status = %q", m.status)
+	}
+}
+
 // Even a file without grades opens the student picker on the right pane.
 func TestSingleGradesRightNOnEmptyFileOpensStudentPicker(t *testing.T) {
 	m := singleGradeTestModel(t)

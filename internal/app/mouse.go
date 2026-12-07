@@ -140,7 +140,7 @@ func (m Model) handleModalMouse(mouse tea.Mouse) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	if m.picker != nil {
-		itemIndex := contentLine - 2
+		itemIndex := contentLine - pickerHeaderLines(m.picker)
 		if itemIndex >= 0 && itemIndex < len(m.picker.Items) {
 			m.picker.Cursor = itemIndex
 			return m.confirmPicker()
