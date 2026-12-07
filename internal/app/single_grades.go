@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -316,16 +317,112 @@ func (m Model) openSingleGradeFilePicker(class, studentKey, studentName string) 
 	return m, nil
 }
 
-// singleGradeClasses lists the classes known to the snapshot, sorted.
-func (m Model) singleGradeClasses() []string {
-	seen := make(map[string]bool, len(m.state.Cohorts))
-	classes := make([]string, 0, len(m.state.Cohorts))
-	for _, cohort := range m.state.Cohorts {
-		if cohort.Class == "" || seen[cohort.Class] {
+// singleGradeClassStudents lists the students of one class: the full roster
+// from the snapshot when available, otherwise the students known through the
+// cohorts (older snapshots).
+func (m Model) singleGradeClassStudents(class string) []materiale.RosterStudent {
+	students := make([]materiale.RosterStudent, 0)
+	seen := make(map[string]bool)
+	for _, student := range m.state.Roster {
+		if student.Class != class || student.Slug == "" || seen[student.Slug] {
 			continue
 		}
-		seen[cohort.Class] = true
-		classes = append(classes, cohort.Class)
+		seen[student.Slug] = true
+		students = append(students, student)
+	}
+	if len(students) == 0 {
+		for _, cohort := range m.state.Cohorts {
+			if cohort.Class != class {
+				continue
+			}
+			for _, student := range cohort.Students {
+				if student.Slug == "" || seen[student.Slug] {
+					continue
+				}
+				seen[student.Slug] = true
+				students = append(students, materiale.RosterStudent{
+					Class:       class,
+					Slug:        student.Slug,
+					DisplayName: student.DisplayName,
+				})
+			}
+		}
+	}
+	sort.SliceStable(students, func(i, j int) bool {
+		return strings.ToLower(students[i].DisplayName) < strings.ToLower(students[j].DisplayName)
+	})
+	return students
+}
+
+// openSingleGradeStudentPicker asks which student gets the new grade in the
+// selected file. The cursor starts on the student already under the cursor.
+func (m Model) openSingleGradeStudentPicker(cohort *materiale.Cohort, currentSlug string) (tea.Model, tea.Cmd) {
+	if cohort == nil || cohort.ManifestPath == "" {
+		m.setStatus("no single-grade file selected", false)
+		return m, nil
+	}
+	students := m.singleGradeClassStudents(cohort.Class)
+	if len(students) == 0 {
+		m.setStatus("no students for class "+cohort.Class, false)
+		return m, nil
+	}
+
+	counts := make(map[string]int)
+	for _, student := range cohort.Students {
+		if student.Kind == "additional" {
+			counts[student.Slug]++
+		}
+	}
+
+	items := make([]PickerItem, 0, len(students))
+	cursor := 0
+	for index, student := range students {
+		label := student.DisplayName
+		if count := counts[student.Slug]; count > 0 {
+			label += fmt.Sprintf(" · %d %s", count, plural(count, "grade", "grades"))
+		}
+		items = append(items, PickerItem{
+			Label:       label,
+			Path:        cohort.ManifestPath,
+			Class:       cohort.Class,
+			StudentKey:  student.Slug,
+			StudentName: student.DisplayName,
+		})
+		if student.Slug == currentSlug {
+			cursor = index
+		}
+	}
+
+	title := "New grade · " + cohort.Class + "/" + cohort.Name
+	if cohort.Title != nil && *cohort.Title != "" {
+		title = "New grade · " + *cohort.Title
+	}
+	m.picker = &Picker{
+		Title:  title + " · choose the student",
+		Kind:   PickerSingleGradeStudent,
+		Items:  items,
+		Cursor: cursor,
+	}
+	return m, nil
+}
+
+// singleGradeClasses lists the classes known to the snapshot (roster and
+// cohorts), sorted.
+func (m Model) singleGradeClasses() []string {
+	seen := make(map[string]bool, len(m.state.Cohorts)+len(m.state.Roster))
+	classes := make([]string, 0, len(m.state.Cohorts)+len(m.state.Roster))
+	add := func(class string) {
+		if class == "" || seen[class] {
+			return
+		}
+		seen[class] = true
+		classes = append(classes, class)
+	}
+	for _, student := range m.state.Roster {
+		add(student.Class)
+	}
+	for _, cohort := range m.state.Cohorts {
+		add(cohort.Class)
 	}
 	sort.Strings(classes)
 	return classes
@@ -411,10 +508,13 @@ func (m Model) newSingleGradeFromPane() (tea.Model, tea.Cmd) {
 	switch m.mode {
 	case ModeSingleGrades:
 		if m.focus == FocusRight {
+			// The file is already selected here: ask which student gets the
+			// new grade, starting from the student under the cursor.
+			current := ""
 			if entry, ok := m.selectedSingleGradeEntry(); ok {
-				// The file is already selected here: append directly.
-				return m.appendSingleGradeEntry(entry.Path, entry.StudentKey, "new grade · "+entry.StudentName)
+				current = entry.StudentKey
 			}
+			return m.openSingleGradeStudentPicker(m.selectedSingleGradeCohort(), current)
 		}
 		if cohort := m.selectedSingleGradeCohort(); cohort != nil {
 			class = cohort.Class

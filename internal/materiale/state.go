@@ -16,12 +16,21 @@ import (
 
 // State is the snapshot consumed by the TUI.
 type State struct {
-	Version     int      `json:"version"`
-	Root        string   `json:"root"`
-	GeneratedAt string   `json:"generatedAt"`
-	Tests       []Test   `json:"tests"`
-	Cohorts     []Cohort `json:"cohorts"`
-	Issues      []string `json:"issues"`
+	Version     int             `json:"version"`
+	Root        string          `json:"root"`
+	GeneratedAt string          `json:"generatedAt"`
+	Tests       []Test          `json:"tests"`
+	Cohorts     []Cohort        `json:"cohorts"`
+	Roster      []RosterStudent `json:"roster"`
+	Issues      []string        `json:"issues"`
+}
+
+// RosterStudent is one student from content/students.json, used for
+// whole-class pickers such as adding a single grade.
+type RosterStudent struct {
+	Class       string `json:"class"`
+	Slug        string `json:"slug"`
+	DisplayName string `json:"displayName"`
 }
 
 type Test struct {

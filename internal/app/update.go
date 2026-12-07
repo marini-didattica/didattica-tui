@@ -901,6 +901,8 @@ func (m Model) confirmPicker() (tea.Model, tea.Cmd) {
 		return m.appendSingleGradeEntry(item.Path, item.StudentKey, label)
 	case PickerSingleGradeClass:
 		return m.openSingleGradeFileInput(item.Class, item.StudentKey, item.StudentName)
+	case PickerSingleGradeStudent:
+		return m.appendSingleGradeEntry(item.Path, item.StudentKey, "new grade · "+item.StudentName)
 	}
 	return m, nil
 }

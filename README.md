@@ -257,7 +257,7 @@ the override and the override reason.
 | `ctrl+u` / `ctrl+d` | previous / next class |
 | `enter` / `e` | edit the selected file manifest (left) or single vote (right) in the integrated editor |
 | `E` | open the selected JSON file in the external editor |
-| `n` | new single-grade file (left; choose the class) / new vote for the selected student (right) |
+| `n` | new single-grade file (left; choose the class) / new vote in the selected file (right; choose any student of the class) |
 | `s` / `S` | count-in-stats: the selected file/vote / the whole file |
 | `p` / `P` | publish: the selected vote override / the whole file |
 | `d` | delete the selected file (left) or single vote (right) |

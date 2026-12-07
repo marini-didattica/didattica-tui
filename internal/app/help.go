@@ -201,7 +201,7 @@ func (m Model) helpOverlay() *Overlay {
 			{"ctrl+u / ctrl+d", "previous / next class"},
 			{"enter / e", "edit the selected file manifest or single grade in the integrated editor"},
 			{"E", "open the selected file in the external editor"},
-			{"n", "new single-grade file (left; choose the class) or new grade for the selected student (right)"},
+			{"n", "new single-grade file (left; choose the class) or new grade in the selected file (right; choose the student)"},
 			{"s / S", "count-in-stats: the selected file/grade / the whole file"},
 			{"p / P", "publish: the selected grade override / the whole file"},
 			{"d", "delete the selected file (left) or single grade (right)"},

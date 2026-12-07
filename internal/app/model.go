@@ -108,6 +108,7 @@ const (
 	PickerSort
 	PickerSingleGradeFile
 	PickerSingleGradeClass
+	PickerSingleGradeStudent
 	PickerDelete
 )
 

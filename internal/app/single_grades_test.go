@@ -437,11 +437,73 @@ func TestSingleGradesRightNAddsGrade(t *testing.T) {
 	m.focus = FocusRight
 	m.rightCursor = 0
 	m = update(m, key("n"))
+	if m.picker == nil || m.picker.Kind != PickerSingleGradeStudent {
+		t.Fatalf("expected the student picker, status = %q", m.status)
+	}
+	if got := m.picker.Items[m.picker.Cursor].StudentKey; got != "mezzena-nicolò" {
+		t.Fatalf("default student = %q, want the one under the cursor", got)
+	}
+	m = update(m, key("enter"))
 	if m.manifest == nil || m.manifest.Kind != manifestSingleGrade {
 		t.Fatalf("expected the single-grade editor, status = %q", m.status)
 	}
 	if m.manifest.EntryIndex != 2 {
 		t.Fatalf("entry index = %d, want 2", m.manifest.EntryIndex)
+	}
+}
+
+// The student picker lists the whole class from the roster, not just the
+// students already present in the file.
+func TestSingleGradesRightNChoosesAnyStudent(t *testing.T) {
+	m := singleGradeTestModel(t)
+	m.state.Roster = []materiale.RosterStudent{
+		{Class: "2c", Slug: "bottea-sofia", DisplayName: "Bottea Sofia"},
+		{Class: "2c", Slug: "mezzena-nicolò", DisplayName: "Mezzena Nicolò"},
+	}
+	m.focus = FocusRight
+	m.rightCursor = 0
+	m = update(m, key("n"))
+	if m.picker == nil || m.picker.Kind != PickerSingleGradeStudent {
+		t.Fatalf("expected the student picker, status = %q", m.status)
+	}
+	if len(m.picker.Items) != 2 {
+		t.Fatalf("picker items = %d, want the two class students", len(m.picker.Items))
+	}
+	if got := m.picker.Items[m.picker.Cursor].StudentKey; got != "mezzena-nicolò" {
+		t.Fatalf("default student = %q, want the one under the cursor", got)
+	}
+
+	for index, item := range m.picker.Items {
+		if item.StudentKey == "bottea-sofia" {
+			m.picker.Cursor = index
+		}
+	}
+	m = update(m, key("enter"))
+	if m.manifest == nil || m.manifest.Kind != manifestSingleGrade {
+		t.Fatalf("expected the single-grade editor, status = %q", m.status)
+	}
+	if m.manifest.StudentKey != "bottea-sofia" || m.manifest.EntryIndex != 0 {
+		t.Fatalf("target = %q #%d", m.manifest.StudentKey, m.manifest.EntryIndex)
+	}
+	entries, ok := m.manifest.Data["bottea-sofia"].([]any)
+	if !ok || len(entries) != 1 {
+		t.Fatalf("bottea-sofia entries = %#v, want one new grade", m.manifest.Data["bottea-sofia"])
+	}
+}
+
+// Even a file without grades opens the student picker on the right pane.
+func TestSingleGradesRightNOnEmptyFileOpensStudentPicker(t *testing.T) {
+	m := singleGradeTestModel(t)
+	m.state.Cohorts[0].Students = nil
+	m.state.Roster = []materiale.RosterStudent{
+		{Class: "2c", Slug: "mezzena-nicolò", DisplayName: "Mezzena Nicolò"},
+	}
+	m.mode = ModeSingleGrades
+	m.focus = FocusRight
+	m.clampCursors()
+	m = update(m, key("n"))
+	if m.picker == nil || m.picker.Kind != PickerSingleGradeStudent {
+		t.Fatalf("expected the student picker, status = %q", m.status)
 	}
 }
 
