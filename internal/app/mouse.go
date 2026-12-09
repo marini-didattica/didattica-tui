@@ -29,7 +29,7 @@ func (m Model) bodyHeightForMouse() int {
 func (m Model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	mouse := msg.Mouse()
 	if m.manifest != nil {
-		return m, nil
+		return m.handleManifestMouse(msg, mouse)
 	}
 	if mouse.Button == tea.MouseWheelUp {
 		next, ok := m.acceptWheel(-1)

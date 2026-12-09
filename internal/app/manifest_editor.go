@@ -82,6 +82,7 @@ const (
 	meRowCategory
 	meRowExercise
 	meRowTotal
+	meRowDislocation
 )
 
 // Points cell rendering kinds: a value, a dim dash for an exercise that is not
@@ -150,6 +151,10 @@ type ManifestEditor struct {
 
 	Status    string
 	StatusErr bool
+
+	// Dislocation is non-nil while the seating-plan editor is open on top of
+	// this manifest editor.
+	Dislocation *dislocationEditor
 
 	// Summary holds extra read-only lines (score summary) appended by the view.
 	Summary []string
@@ -1025,6 +1030,9 @@ func (e *ManifestEditor) rows() []meRow {
 		rows = append(rows, meRow{Kind: meRowField, Field: index, Cat: -1, Ex: -1})
 	}
 	if e.Kind != manifestExam {
+		if e.showDislocationRow() {
+			rows = append(rows, meRow{Kind: meRowDislocation, Field: -1, Cat: -1, Ex: -1})
+		}
 		return rows
 	}
 
@@ -1062,6 +1070,8 @@ func (e *ManifestEditor) cellCount(row meRow) int {
 		return count
 	case meRowTotal:
 		return 1 + len(e.Sets)
+	case meRowDislocation:
+		return 1
 	default:
 		return 1
 	}
@@ -2454,6 +2464,20 @@ func (m Model) watchManifestInViewer() (tea.Model, tea.Cmd) {
 	}
 }
 
+// meDislocationRowKey reports whether key is meaningful on the synthetic
+// dislocation row. All the other editing keys are ignored there so they cannot
+// accidentally target a field that is not under the cursor.
+func meDislocationRowKey(key string) bool {
+	switch key {
+	case "up", "k", "down", "j", "left", "h", "right", "l",
+		"0", "$", "home", "end", "g", "G", "K", "J", "pgup", "pgdown",
+		"ctrl+u", "alt+u", "ctrl+d", "alt+d", "/", "1", "2", "3", "4",
+		"?", "ctrl+o", "ctrl+p", "ctrl+i", "ctrl+n", "E", "esc", "q":
+		return true
+	}
+	return false
+}
+
 func (m Model) handleManifestKey(key string) (tea.Model, tea.Cmd) {
 	editor := m.manifest
 	if editor == nil {
@@ -2464,6 +2488,9 @@ func (m Model) handleManifestKey(key string) (tea.Model, tea.Cmd) {
 	}
 	if key == "ctrl+c" {
 		return m, tea.Quit
+	}
+	if editor.Dislocation != nil {
+		return m.handleDislocationKey(key)
 	}
 	if editor.Editing {
 		return m.handleManifestEditing(key)
@@ -2486,6 +2513,20 @@ func (m Model) handleManifestKey(key string) (tea.Model, tea.Cmd) {
 			return m.openExerciseFile()
 		default:
 			editor.clamp()
+			return m, nil
+		}
+	}
+
+	rows := editor.rows()
+	onDislocation := editor.Row >= 0 && editor.Row < len(rows) && rows[editor.Row].Kind == meRowDislocation
+	if onDislocation {
+		switch key {
+		case "i", "enter":
+			return m.openDislocationFlow()
+		case "esc", "q":
+			return m.closeManifestEditor()
+		}
+		if !meDislocationRowKey(key) {
 			return m, nil
 		}
 	}
@@ -3396,14 +3437,10 @@ func (m Model) renderManifestEditorView(width, height int) string {
 	if editor == nil {
 		return ""
 	}
-	boxWidth := min(170, width-4)
-	if boxWidth < 40 {
-		boxWidth = width
+	if editor.Dislocation != nil {
+		return m.renderDislocationView(width, height)
 	}
-	boxHeight := height
-	if boxHeight < 8 {
-		boxHeight = height
-	}
+	boxWidth, boxHeight := manifestBoxSize(width, height)
 	if editor.Kind == manifestCorrectionStudent {
 		editor.Summary = m.correctionSummaryLines(editor)
 	}
@@ -3418,6 +3455,20 @@ func (m Model) renderManifestEditorView(width, height int) string {
 	}
 	pane := ui.Pane(editor.Label, lines, boxWidth, boxHeight, true)
 	return lipgloss.Place(width, height, lipgloss.Center, lipgloss.Center, pane)
+}
+
+// manifestBoxSize is the outer size of the manifest editor pane. The mouse
+// handling uses the same calculation so clicks land on the rendered cells.
+func manifestBoxSize(width, height int) (int, int) {
+	boxWidth := min(170, width-4)
+	if boxWidth < 40 {
+		boxWidth = width
+	}
+	boxHeight := height
+	if boxHeight < 8 {
+		boxHeight = height
+	}
+	return boxWidth, boxHeight
 }
 
 // editorScrollOffset keeps the selected line near the middle of the viewport,
@@ -3473,6 +3524,15 @@ func (e *ManifestEditor) renderLines(width int) ([]string, int) {
 			lines = append(lines, e.renderFieldRows(index, field, width)...)
 			continue
 		}
+		if row.Kind == meRowDislocation {
+			lines = append(lines, "")
+			lines = append(lines, ui.Section.Render("DISLOCATION"))
+			lines = append(lines, e.renderDislocationRow(index, width))
+			if index == e.Row {
+				selected = len(lines) - 1
+			}
+			continue
+		}
 		if !haveLayout {
 			layout = e.tableLayout(width)
 			haveLayout = true
@@ -3524,6 +3584,32 @@ func (e *ManifestEditor) renderLines(width int) ([]string, int) {
 
 func (e *ManifestEditor) selectedCell(rowIndex int) bool {
 	return rowIndex == e.Row
+}
+
+// renderDislocationRow is the synthetic last row of the correction manifest
+// editor. It opens the seating-plan editor, or offers to create one when the
+// cohort has no plan yet.
+func (e *ManifestEditor) renderDislocationRow(rowIndex, width int) string {
+	marker := "  "
+	if rowIndex == e.Row {
+		marker = ui.Selected.Render("▌ ")
+	}
+	label := "add dislocation"
+	value := "⏎ choose source"
+	if data, ok := dislocationFromManifest(e.Data); ok {
+		label = fmt.Sprintf("seating plan · %d×%d", data.rowCount(), data.colCount())
+		absent := ""
+		if len(data.Absent) > 0 {
+			absent = fmt.Sprintf(" · %d absent", len(data.Absent))
+		}
+		value = "⏎ edit" + absent
+	}
+	labelCell := ui.DimStyle.Render(ui.PadRight(label, 28))
+	if rowIndex == e.Row {
+		labelCell = meSelectedStyle.Render(ui.PadRight(label, 28))
+	}
+	valueCell := ui.Success.Render(value)
+	return marker + labelCell + ui.DimStyle.Render(" │ ") + valueCell
 }
 
 // renderTableTitle is the heading of the exercise block, with the active set

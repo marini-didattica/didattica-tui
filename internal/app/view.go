@@ -166,6 +166,16 @@ func (m Model) footerView() string {
 
 func (m Model) hintLine() string {
 	if m.manifest != nil {
+		if m.manifest.Dislocation != nil {
+			switch m.manifest.Dislocation.Stage {
+			case dislocationPickSource:
+				return "dislocation · j/k move · / fuzzy find · ⏎ copy · esc close"
+			case dislocationPickSize:
+				return "dislocation · hjkl move · HJKL 5 · gg/G · ⏎ create · mouse click creates · esc back"
+			default:
+				return "dislocation · hjkl move · HJKL 5 · gg/G · 0/$ · i edit · a absent · e empty · s space · y/p copy/paste · d delete · esc close"
+			}
+		}
 		return "manifest · hjkl move · ctrl/alt+u/d sections · / find · i edit · s substitute · o per-set · ge exercise · a fields · e external field · E editor · esc close"
 	}
 	if m.pendingG {
