@@ -356,11 +356,47 @@ func cutWidth(value string, width int) (string, string) {
 	return value, ""
 }
 
+// OverlayBottomRightFlush lays block over the bottom-right corner of base,
+// flush with its right and bottom edges. Every covered line keeps the width of
+// the base, so the layout below is unaffected.
+func OverlayBottomRightFlush(base, block string) string {
+	baseLines := strings.Split(base, "\n")
+	blockLines := strings.Split(block, "\n")
+	if len(blockLines) == 0 || len(blockLines) > len(baseLines) {
+		return base
+	}
+
+	blockWidth := 0
+	for _, line := range blockLines {
+		if width := lipgloss.Width(line); width > blockWidth {
+			blockWidth = width
+		}
+	}
+	baseWidth := lipgloss.Width(baseLines[0])
+	for _, line := range baseLines[1:] {
+		if width := lipgloss.Width(line); width < baseWidth {
+			baseWidth = width
+		}
+	}
+	if baseWidth < blockWidth {
+		return base
+	}
+	keep := baseWidth - blockWidth
+	start := len(baseLines) - len(blockLines)
+
+	for index, blockLine := range blockLines {
+		target := start + index
+		padded := blockLine + strings.Repeat(" ", blockWidth-lipgloss.Width(blockLine))
+		line := baseLines[target]
+		baseLines[target] = ansi.Cut(line, 0, keep) + padded + ansi.Cut(line, keep+blockWidth, baseWidth)
+	}
+	return strings.Join(baseLines, "\n")
+}
+
 // OverlayBottomRight lays block over the bottom-right corner of base with a
 // consistent one-cell margin from the base's inner right edge and one-line
-// margin above its inner bottom edge. Every covered line keeps the width of
-// the base, so the layout below is unaffected. ANSI escapes of the base (its
-// right border in particular) are preserved.
+// margin above its inner bottom edge. ANSI escapes of the base (its right
+// border in particular) are preserved.
 func OverlayBottomRight(base, block string) string {
 	baseLines := strings.Split(base, "\n")
 	blockLines := strings.Split(block, "\n")

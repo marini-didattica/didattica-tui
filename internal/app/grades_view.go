@@ -138,7 +138,7 @@ func (m Model) renderGradesBody(width, height int) string {
 
 	calendar := m.renderGradeCalendar(class, calendarWidth, calendarHeight)
 	if m.gradesLegend {
-		calendar = ui.OverlayBottomRight(calendar, m.renderGradeLegend(class))
+		calendar = ui.OverlayBottomRightFlush(calendar, m.renderGradeLegend(class))
 	}
 	if statsWidth == 0 {
 		return lipgloss.JoinVertical(lipgloss.Left, bar, calendar)

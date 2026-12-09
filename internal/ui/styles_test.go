@@ -170,6 +170,30 @@ func TestBackgroundLinesFillWidthAndSurviveResets(t *testing.T) {
 	}
 }
 
+func TestOverlayBottomRightFlush(t *testing.T) {
+	base := strings.Join([]string{
+		"aaaaaaaaaa",
+		"bbbbbbbbbb",
+		"cccccccccc",
+		"dddddddddd",
+		"eeeeeeeeee",
+		"ffffffffff",
+	}, "\n")
+	out := OverlayBottomRightFlush(base, "xx\nyy")
+	lines := strings.Split(out, "\n")
+	if len(lines) != 6 {
+		t.Fatalf("flush overlay changed the line count: %q", lines)
+	}
+	if lines[4] != "eeeeeeeexx" || lines[5] != "ffffffffyy" {
+		t.Fatalf("flush overlay is not in the corner: %q", lines[4:])
+	}
+	for index, line := range lines {
+		if got := lipgloss.Width(line); got != 10 {
+			t.Fatalf("line %d is %d cells wide, want 10: %q", index, got, line)
+		}
+	}
+}
+
 func TestOverlayBottomRight(t *testing.T) {
 	base := strings.Join([]string{
 		"aaaaaaaaaa",
