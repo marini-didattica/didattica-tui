@@ -166,6 +166,30 @@ func TestPaneBackgroundSurvivesInnerResets(t *testing.T) {
 	}
 }
 
+func TestPaneBackgroundsAreNeutralGray(t *testing.T) {
+	colors := []struct {
+		name    string
+		r, g, b uint32
+	}{
+		{"pane light", 0, 0, 0},
+		{"pane dark", 0, 0, 0},
+		{"pane focus light", 0, 0, 0},
+		{"pane focus dark", 0, 0, 0},
+	}
+	values := []interface {
+		RGBA() (uint32, uint32, uint32, uint32)
+	}{
+		PaneBg.Light, PaneBg.Dark, PaneBgFocus.Light, PaneBgFocus.Dark,
+	}
+	for index, value := range values {
+		r, g, b, _ := value.RGBA()
+		colors[index].r, colors[index].g, colors[index].b = r, g, b
+		if r != g || g != b {
+			t.Fatalf("%s is not neutral: #%04x%04x%04x", colors[index].name, r, g, b)
+		}
+	}
+}
+
 func TestOverlayBottomRight(t *testing.T) {
 	base := strings.Join([]string{
 		"aaaaaaaaaa",
