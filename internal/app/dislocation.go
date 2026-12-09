@@ -848,7 +848,6 @@ func (m Model) handleDislocationSizeKey(key string) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	if d.HoverActive {
-		d.NewRow, d.NewCol = d.HoverRow, d.HoverCol
 		d.HoverActive = false
 	}
 	switch key {
@@ -1190,6 +1189,7 @@ func (m Model) handleDislocationHover(d *dislocationEditor, mouse tea.Mouse, lay
 			if row, col, ok := dislocationGridHit(contentLine, relativeX, 10, 10, layout.width); ok {
 				d.HoverActive = true
 				d.HoverRow, d.HoverCol = row, col
+				d.NewRow, d.NewCol = row, col
 			}
 		case dislocationEditGrid:
 			if row, col, ok := dislocationGridHit(contentLine, relativeX, d.Data.rowCount(), d.Data.colCount(), layout.width); ok {
@@ -1304,9 +1304,6 @@ func (m Model) dislocationSourceLines(width int) ([]string, int) {
 func (m Model) dislocationSizeLines(width int) ([]string, int) {
 	d := m.manifest.Dislocation
 	anchorRow, anchorCol := d.NewRow, d.NewCol
-	if d.HoverActive {
-		anchorRow, anchorCol = d.HoverRow, d.HoverCol
-	}
 	rows := anchorRow + 1
 	columns := anchorCol + 1
 	notice := m.dislocationCapacityWarning(rows * columns)
@@ -1502,7 +1499,7 @@ func renderDislocationCell(cell dislocationCell, absent, selected, highlighted, 
 	default:
 		label = "libero"
 	}
-	marker := " "
+	marker := ""
 	contentWidth := width
 	if selected && width > 1 {
 		marker = "▌"
