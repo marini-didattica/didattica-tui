@@ -327,6 +327,20 @@ func TestGradesDataMarksOverrideAndDate(t *testing.T) {
 	}
 }
 
+func TestGradeLegendHasPanelBackground(t *testing.T) {
+	m := navigationModel()
+	m.mode = ModeGrades
+	m.clampGradeCursors()
+	class, ok := m.selectedGradeClass()
+	if !ok {
+		t.Fatal("no grade class")
+	}
+	legend := m.renderGradeLegend(class)
+	if !strings.Contains(legend, "\x1b[48") {
+		t.Fatalf("legend has no background: %q", legend)
+	}
+}
+
 // The legend overlay is hidden until i is pressed, shows both the color map
 // and the symbols, and floats inside the calendar pane without changing the
 // layout below it.

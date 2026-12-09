@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"strings"
 
 	"charm.land/lipgloss/v2"
 
@@ -61,5 +62,7 @@ func (m Model) renderGradeLegend(class gradeClassData) string {
 			width = lineWidth
 		}
 	}
-	return ui.Pane("Legend", lines, width+4, len(lines)+3, true)
+	pane := ui.Pane("Legend", lines, width+4, len(lines)+3, true)
+	paneLines := ui.BackgroundLines(strings.Split(pane, "\n"), width+4, ui.PanelBg)
+	return strings.Join(paneLines, "\n")
 }
