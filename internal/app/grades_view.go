@@ -264,7 +264,11 @@ func (m Model) renderGradeCalendar(class gradeClassData, width, height int) stri
 		header += label
 	}
 	lines = append(lines, header)
-	lines = append(lines, ui.DimStyle.Render(strings.Repeat("─", innerWidth)))
+	rule := []rune(strings.Repeat("─", innerWidth))
+	if junction := nameWidth + 1; junction >= 0 && junction < len(rule) {
+		rule[junction] = '┼'
+	}
+	lines = append(lines, ui.DimStyle.Render(string(rule)))
 
 	for row := layout.rowStart; row < layout.rowEnd; row++ {
 		student := class.Students[row]

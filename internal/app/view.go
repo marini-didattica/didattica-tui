@@ -250,7 +250,6 @@ func (m Model) renderRightPane(width, height int) string {
 
 	bodyRows := height - 3
 	detail := m.detailLines()
-	sep := ui.DimStyle.Render(strings.Repeat("─", max(1, width-4)))
 
 	maxDetail := bodyRows - 3
 	if maxDetail > 7 {
@@ -264,15 +263,14 @@ func (m Model) renderRightPane(width, height int) string {
 	}
 	detail = ui.BackgroundLines(detail, width-4, ui.PanelBg)
 
-	listHeight := bodyRows - len(detail) - 1
+	listHeight := bodyRows - len(detail)
 	if listHeight < 2 {
 		listHeight = 2
 	}
 	list := m.renderScrollable(m.rightItems(), m.rightCursor, listHeight, m.listHover(FocusRight), width-4)
 
-	body := make([]string, 0, len(detail)+1+len(list))
+	body := make([]string, 0, len(detail)+len(list))
 	body = append(body, detail...)
-	body = append(body, sep)
 	body = append(body, list...)
 
 	return ui.Pane(title, body, width, height, m.focus == FocusRight)

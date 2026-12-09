@@ -895,8 +895,28 @@ func TestGradesJumpToCorrection(t *testing.T) {
 	}
 }
 
-// The card state lives on its borders: the override is a solid right border
-// and the unpublished state a dashed left border.
+func TestGradeTableRuleCrossesStudentDivider(t *testing.T) {
+	m := navigationModel()
+	m.mode = ModeGrades
+	m.clampGradeCursors()
+	class, ok := m.selectedGradeClass()
+	if !ok {
+		t.Fatal("no grade class")
+	}
+	out := ansi.Strip(m.renderGradeCalendar(class, 110, 20))
+	lines := strings.Split(out, "\n")
+	for index, line := range lines {
+		if !strings.Contains(line, "STUDENT") || index+1 >= len(lines) {
+			continue
+		}
+		if !strings.Contains(lines[index+1], "┼") {
+			t.Fatalf("header rule does not cross the student divider:\n%s", out)
+		}
+		return
+	}
+	t.Fatalf("grade table header not found:\n%s", out)
+}
+
 func TestGradeClassBarHoverKeepsWidth(t *testing.T) {
 	m := navigationModel()
 	m.mode = ModeGrades
