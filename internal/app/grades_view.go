@@ -155,7 +155,7 @@ func (m Model) renderGradeClassBar(classes []gradeClassData, selected string, wi
 		if class.Name == selected {
 			parts = append(parts, ui.ChipAccent(class.Name))
 		} else if hover == index {
-			parts = append(parts, ui.ChipAccentHover(class.Name))
+			parts = append(parts, ui.ChipHover(class.Name))
 		} else {
 			parts = append(parts, ui.DimStyle.Render(class.Name))
 		}
@@ -538,7 +538,7 @@ func renderGradeCard(event gradeEvent, colorIndex int, selected, highlighted, ho
 		bodyStyle = bodyStyle.Bold(true).Reverse(true)
 	}
 	if hovered {
-		bodyStyle = bodyStyle.Background(ui.SelBgHover)
+		bodyStyle = bodyStyle.Background(ui.HoverBg)
 	}
 
 	// The box is always 5 cells wide. A dotted braille bar on the left marks

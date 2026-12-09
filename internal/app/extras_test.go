@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"didattica-tui/internal/materiale"
 )
@@ -70,6 +71,53 @@ func TestExtrasMouseClickStartsExtraction(t *testing.T) {
 	}
 	if m.extrasRandom.Class != chip.Name {
 		t.Fatalf("extracting from %q, want %q", m.extrasRandom.Class, chip.Name)
+	}
+}
+
+func TestExtrasHorizontalClassNavigation(t *testing.T) {
+	m := extrasTestModel(t)
+	if m.extrasClass != 0 {
+		t.Fatalf("start class = %d, want 0", m.extrasClass)
+	}
+	m = press(m, "l")
+	if m.extrasClass != 1 {
+		t.Fatalf("after l class = %d, want 1", m.extrasClass)
+	}
+	m = press(m, "h")
+	if m.extrasClass != 0 {
+		t.Fatalf("after h class = %d, want 0", m.extrasClass)
+	}
+}
+
+func TestBigTextRendersThreeRows(t *testing.T) {
+	lines, ok := bigTextLines("AB", 24)
+	if !ok {
+		t.Fatal("expected big text to fit")
+	}
+	if len(lines) != 3 {
+		t.Fatalf("lines = %d, want 3", len(lines))
+	}
+	width := lipgloss.Width(lines[0])
+	for index, line := range lines {
+		if got := lipgloss.Width(line); got != width {
+			t.Fatalf("line %d width = %d, want %d", index, got, width)
+		}
+	}
+	if !strings.Contains(strings.Join(lines, "\n"), "▄▀▄") {
+		t.Fatalf("block glyphs missing:\n%s", strings.Join(lines, "\n"))
+	}
+	if _, ok := bigTextLines("UN NOME MOLTO LUNGO", 10); ok {
+		t.Fatal("big text should fall back when it does not fit")
+	}
+}
+
+func TestHeaderTabsKeepWidth(t *testing.T) {
+	idle := headerTab("1 corrections", false, false)
+	hovered := headerTab("1 corrections", false, true)
+	selected := headerTab("1 corrections", true, false)
+	want := lipgloss.Width(idle)
+	if lipgloss.Width(hovered) != want || lipgloss.Width(selected) != want {
+		t.Fatalf("tab widths idle=%d hover=%d selected=%d", want, lipgloss.Width(hovered), lipgloss.Width(selected))
 	}
 }
 

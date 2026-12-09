@@ -110,47 +110,15 @@ func (m Model) headerView() string {
 	}
 	line1 := ui.Spread(title, top, m.width)
 
-	corrections := "1 corrections"
-	tests := "2 tests"
-	grades := "3 grades"
-	singles := "4 singles"
-	extras := "5 extras"
 	hoverMode, hovered := m.headerHover()
-	if m.mode == ModeCorrections {
-		corrections = ui.ChipAccent("1 corrections")
-	} else if hovered && hoverMode == ModeCorrections {
-		corrections = ui.ChipAccentHover("1 corrections")
-	} else {
-		corrections = ui.DimStyle.Render("1 corrections")
+	tab := func(mode Mode, label string) string {
+		return headerTab(label, m.mode == mode, hovered && hoverMode == mode)
 	}
-	if m.mode == ModeTests {
-		tests = ui.ChipAccent("2 tests")
-	} else if hovered && hoverMode == ModeTests {
-		tests = ui.ChipAccentHover("2 tests")
-	} else {
-		tests = ui.DimStyle.Render("2 tests")
-	}
-	if m.mode == ModeGrades {
-		grades = ui.ChipAccent("3 grades")
-	} else if hovered && hoverMode == ModeGrades {
-		grades = ui.ChipAccentHover("3 grades")
-	} else {
-		grades = ui.DimStyle.Render("3 grades")
-	}
-	if m.mode == ModeSingleGrades {
-		singles = ui.ChipAccent("4 singles")
-	} else if hovered && hoverMode == ModeSingleGrades {
-		singles = ui.ChipAccentHover("4 singles")
-	} else {
-		singles = ui.DimStyle.Render("4 singles")
-	}
-	if m.mode == ModeExtras {
-		extras = ui.ChipAccent("5 extras")
-	} else if hovered && hoverMode == ModeExtras {
-		extras = ui.ChipAccentHover("5 extras")
-	} else {
-		extras = ui.DimStyle.Render("5 extras")
-	}
+	corrections := tab(ModeCorrections, "1 corrections")
+	tests := tab(ModeTests, "2 tests")
+	grades := tab(ModeGrades, "3 grades")
+	singles := tab(ModeSingleGrades, "4 singles")
+	extras := tab(ModeExtras, "5 extras")
 
 	focus := "left"
 	if m.focus == FocusRight {
@@ -166,6 +134,18 @@ func (m Model) headerView() string {
 	line2 := ui.Spread(corrections+"   "+tests+"   "+grades+"   "+singles+"   "+extras, focusChip, m.width)
 
 	return lipgloss.JoinVertical(lipgloss.Left, line1, line2)
+}
+
+// headerTab keeps selected, hovered and idle tabs exactly the same width: the
+// padding is always present, only the background/foreground change.
+func headerTab(label string, selected, hovered bool) string {
+	if selected {
+		return ui.ChipAccent(label)
+	}
+	if hovered {
+		return ui.ChipHover(label)
+	}
+	return lipgloss.NewStyle().Foreground(ui.Dim).Padding(0, 1).Render(label)
 }
 
 func (m Model) footerView() string {
@@ -213,7 +193,7 @@ func (m Model) hintLine() string {
 	case ModeGrades:
 		return "[ ] class · H/L month · h/l grade · j/k student · ⏎ edit · 5 grade · a/A annotation · s stats · S manifest · p/P publish · o override · i legend · d delete · gs panel · gt/gc tabs · gx months"
 	case ModeExtras:
-		return "]/[ feature · j/k class · ⏎ extract · click a class · gs shell · ? help"
+		return "]/[ feature · h/l class · ⏎ extract · click a class · gs shell · ? help"
 	case ModeSingleGrades:
 		if m.focus == FocusLeft {
 			return "↑↓ · ⇥ focus · ctrl+u/d class · ⏎/e editor · n new file · s/S stats · p/P publish · d delete · / find · , sort · gs shell · gx files · ? help · q quit"
@@ -243,7 +223,7 @@ func (m Model) renderLeftPane(width, height int) string {
 	title = fmt.Sprintf("%s (%d)", title, m.leftCount())
 
 	bodyHeight := height - 3
-	lines := m.renderScrollable(m.leftItems(), m.leftCursor, bodyHeight, m.listHover(FocusLeft))
+	lines := m.renderScrollable(m.leftItems(), m.leftCursor, bodyHeight, m.listHover(FocusLeft), width-4)
 	return ui.Pane(title, lines, width, height, m.focus == FocusLeft)
 }
 
@@ -286,7 +266,7 @@ func (m Model) renderRightPane(width, height int) string {
 	if listHeight < 2 {
 		listHeight = 2
 	}
-	list := m.renderScrollable(m.rightItems(), m.rightCursor, listHeight, m.listHover(FocusRight))
+	list := m.renderScrollable(m.rightItems(), m.rightCursor, listHeight, m.listHover(FocusRight), width-4)
 
 	body := make([]string, 0, len(detail)+1+len(list))
 	body = append(body, detail...)
@@ -912,7 +892,7 @@ func (m Model) attemptDetail() []string {
 	return lines
 }
 
-func (m Model) renderScrollable(items []viewItem, cursor, height, hover int) []string {
+func (m Model) renderScrollable(items []viewItem, cursor, height, hover, width int) []string {
 	if height <= 0 {
 		return nil
 	}
@@ -933,6 +913,9 @@ func (m Model) renderScrollable(items []viewItem, cursor, height, hover int) []s
 		if index >= 0 && index == hover {
 			lines = make([]string, len(item.lines))
 			for lineIndex, line := range item.lines {
+				if width > 0 {
+					line = ui.PadRight(line, width)
+				}
 				lines[lineIndex] = ui.HoverRow.Render(line)
 			}
 		}

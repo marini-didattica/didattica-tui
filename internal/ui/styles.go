@@ -65,6 +65,7 @@ var (
 	Dim         = AdaptiveColor{Light: lipgloss.Color("#6e7781"), Dark: lipgloss.Color("#565f89")}
 	Ink         = AdaptiveColor{Light: lipgloss.Color("#24292f"), Dark: lipgloss.Color("#c0caf5")}
 	SelBg       = AdaptiveColor{Light: lipgloss.Color("#dbeafe"), Dark: lipgloss.Color("#283457")}
+	HoverBg     = AdaptiveColor{Light: lipgloss.Color("#f0f4f8"), Dark: lipgloss.Color("#232936")}
 
 	// Tinted block backgrounds used by the seating-plan editor. The Hover
 	// variants are one step lighter so the cell under the mouse stands out.
@@ -97,7 +98,7 @@ var (
 	Normal   = lipgloss.NewStyle().Foreground(Ink)
 	Faint    = lipgloss.NewStyle().Foreground(Dim)
 	// HoverRow is the shared mouse-hover wash for clickable rows and cells.
-	HoverRow = lipgloss.NewStyle().Background(SelBgHover)
+	HoverRow = lipgloss.NewStyle().Background(HoverBg)
 
 	PaneTitle = lipgloss.NewStyle().Bold(true).Foreground(Accent)
 	Section   = lipgloss.NewStyle().Bold(true).Foreground(Cyan)
@@ -121,8 +122,8 @@ func Chip(text string, bg, fg color.Color) string {
 
 // ChipGreen, ChipYellow, ChipMagenta and ChipDim are common badges.
 func ChipAccent(text string) string { return Chip(text, Accent, lipgloss.Color("#ffffff")) }
-func ChipAccentHover(text string) string {
-	return Chip(text, AccentHover, lipgloss.Color("#ffffff"))
+func ChipHover(text string) string {
+	return Chip(text, HoverBg, Accent)
 }
 func ChipGreen(text string) string   { return Chip(text, Green, lipgloss.Color("#ffffff")) }
 func ChipRed(text string) string     { return Chip(text, Red, lipgloss.Color("#ffffff")) }

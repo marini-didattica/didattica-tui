@@ -238,10 +238,7 @@ func (m Model) modeAtX(x int) (Mode, bool) {
 		if index > 0 {
 			cursor += 3
 		}
-		width := len([]rune(item.label))
-		if m.mode == item.mode {
-			width += 2
-		}
+		width := len([]rune(item.label)) + 2
 		segments = append(segments, segment{mode: item.mode, start: cursor, end: cursor + width})
 		cursor += width
 	}

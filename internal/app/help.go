@@ -221,7 +221,7 @@ func (m Model) helpOverlay() *Overlay {
 		title: "Extras",
 		hints: []keyHint{
 			{"]/[", "previous / next extra feature"},
-			{"j/k", "previous / next class"},
+			{"h/l", "previous / next class"},
 			{"enter / click", "extract a random student from the selected class"},
 			{"gs", "shell"},
 		},

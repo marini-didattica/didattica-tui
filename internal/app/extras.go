@@ -128,19 +128,19 @@ func (m Model) handleExtrasKey(key string) (tea.Model, tea.Cmd) {
 		return m.switchMode(ModeGrades)
 	case "4":
 		return m.switchMode(ModeSingleGrades)
-	case "]", "l":
+	case "]":
 		m.extrasFeature = (m.extrasFeature + 1) % len(m.extrasFeatures())
 		m.extrasRandom = extrasRandomState{}
 		return m, nil
-	case "[", "h":
+	case "[":
 		m.extrasFeature = (m.extrasFeature - 1 + len(m.extrasFeatures())) % len(m.extrasFeatures())
 		m.extrasRandom = extrasRandomState{}
 		return m, nil
-	case "j", "down":
+	case "l", "right", "j", "down":
 		m.extrasClass++
 		m.clampExtras()
 		return m, nil
-	case "k", "up":
+	case "h", "left", "k", "up":
 		m.extrasClass--
 		m.clampExtras()
 		return m, nil
@@ -170,7 +170,7 @@ func (m Model) startExtrasRandom() (tea.Model, tea.Cmd) {
 		Names:     append([]string(nil), class.Students...),
 		Current:   class.Students[rand.Intn(len(class.Students))],
 		Running:   true,
-		Remaining: 28,
+		Remaining: 16,
 		Delay:     25 * time.Millisecond,
 		RunID:     m.extrasRun,
 	}
@@ -197,9 +197,9 @@ func (m Model) handleExtrasTick(msg extrasTickMsg) (tea.Model, tea.Cmd) {
 		m.setStatus("extracted "+state.Current, false)
 		return m, nil
 	}
-	state.Delay = time.Duration(float64(state.Delay) * 1.12)
-	if state.Delay > 500*time.Millisecond {
-		state.Delay = 500 * time.Millisecond
+	state.Delay = time.Duration(float64(state.Delay) * 1.15)
+	if state.Delay > 300*time.Millisecond {
+		state.Delay = 300 * time.Millisecond
 	}
 	return m, m.extrasTickCmd(state.RunID, state.Delay)
 }
@@ -230,7 +230,14 @@ func (m Model) extrasView(width int) ([]string, []extrasChip) {
 		}
 		nameStyle := lipgloss.NewStyle().Bold(true).Foreground(ui.Accent)
 		lines = append(lines, "")
-		lines = append(lines, nameStyle.Render(centerText(state.Current, width)))
+		if big, ok := bigTextLines(state.Current, width); ok {
+			for _, line := range big {
+				lines = append(lines, nameStyle.Render(line))
+			}
+			lines = append(lines, ui.DimStyle.Render(centerText(state.Current, width)))
+		} else {
+			lines = append(lines, nameStyle.Render(centerText(state.Current, width)))
+		}
 		lines = append(lines, "")
 		if state.Running {
 			lines = append(lines, ui.DimStyle.Render("extracting…"))
@@ -260,7 +267,7 @@ func (m Model) extrasClassChips(width int) ([]string, []extrasChip) {
 			rendered = ui.ChipAccent(label)
 		}
 		if m.hover.active && m.hover.kind == hoverExtrasClass && m.hover.index == index {
-			rendered = ui.ChipAccentHover(label)
+			rendered = ui.ChipHover(label)
 		}
 		chipWidth := lipgloss.Width(rendered)
 		if x > 0 && x+chipWidth > width {
