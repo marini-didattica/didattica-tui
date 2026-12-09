@@ -127,7 +127,7 @@ func TestWrapRunesIsVerbatim(t *testing.T) {
 	}
 }
 
-func TestPaneUsesBackgroundInsteadOfBorder(t *testing.T) {
+func TestPaneIsBorderlessAndKeepsSize(t *testing.T) {
 	pane := Pane("title", []string{"body"}, 24, 7, true)
 	plain := ansi.Strip(pane)
 	lines := strings.Split(plain, "\n")
@@ -144,49 +144,11 @@ func TestPaneUsesBackgroundInsteadOfBorder(t *testing.T) {
 			t.Fatalf("pane still contains rounded border %q\n%s", border, plain)
 		}
 	}
+	if strings.Contains(pane, "\x1b[48") {
+		t.Fatalf("pane should not paint a background:\n%q", pane)
+	}
 	if !strings.Contains(plain, "title") || !strings.Contains(plain, "body") {
 		t.Fatalf("pane lost its content:\n%s", plain)
-	}
-}
-
-func TestPaneBackgroundSurvivesInnerResets(t *testing.T) {
-	pane := Pane("title", []string{Success.Render("body")}, 24, 5, true)
-	lines := strings.Split(pane, "\n")
-	if len(lines) != 5 {
-		t.Fatalf("pane height = %d, want 5", len(lines))
-	}
-	bodyLine := lines[2]
-	end := strings.Index(bodyLine, "m")
-	if end < 0 {
-		t.Fatalf("body line has no ANSI sequence: %q", bodyLine)
-	}
-	background := bodyLine[:end+1]
-	if count := strings.Count(bodyLine, background); count < 2 {
-		t.Fatalf("pane background was cleared by inner text styling: %q", bodyLine)
-	}
-}
-
-func TestPaneBackgroundsAreNeutralGray(t *testing.T) {
-	colors := []struct {
-		name    string
-		r, g, b uint32
-	}{
-		{"pane light", 0, 0, 0},
-		{"pane dark", 0, 0, 0},
-		{"pane focus light", 0, 0, 0},
-		{"pane focus dark", 0, 0, 0},
-	}
-	values := []interface {
-		RGBA() (uint32, uint32, uint32, uint32)
-	}{
-		PaneBg.Light, PaneBg.Dark, PaneBgFocus.Light, PaneBgFocus.Dark,
-	}
-	for index, value := range values {
-		r, g, b, _ := value.RGBA()
-		colors[index].r, colors[index].g, colors[index].b = r, g, b
-		if r != g || g != b {
-			t.Fatalf("%s is not neutral: #%04x%04x%04x", colors[index].name, r, g, b)
-		}
 	}
 }
 

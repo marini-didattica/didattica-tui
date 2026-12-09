@@ -66,8 +66,6 @@ var (
 	Ink         = AdaptiveColor{Light: lipgloss.Color("#24292f"), Dark: lipgloss.Color("#c0caf5")}
 	SelBg       = AdaptiveColor{Light: lipgloss.Color("#dbeafe"), Dark: lipgloss.Color("#283457")}
 	HoverBg     = AdaptiveColor{Light: lipgloss.Color("#e8f0fe"), Dark: lipgloss.Color("#26324a")}
-	PaneBg      = AdaptiveColor{Light: lipgloss.Color("#f7f7f7"), Dark: lipgloss.Color("#1c1c1c")}
-	PaneBgFocus = AdaptiveColor{Light: lipgloss.Color("#efefef"), Dark: lipgloss.Color("#242424")}
 
 	// Tinted block backgrounds used by the seating-plan editor. The Hover
 	// variants are one step lighter so the cell under the mouse stands out.
@@ -107,9 +105,6 @@ var (
 	Section        = lipgloss.NewStyle().Bold(true).Foreground(Cyan)
 	KeyStyle       = lipgloss.NewStyle().Foreground(Accent).Bold(true)
 	HelpTitle      = lipgloss.NewStyle().Bold(true).Foreground(Ink)
-
-	OverlayBorder = lipgloss.NewStyle().
-			Background(PaneBgFocus)
 )
 
 // Chip renders a small inline badge.
@@ -211,10 +206,8 @@ func Pane(title string, body []string, width, height int, focused bool) string {
 		return ""
 	}
 
-	background := PaneBg
 	titleStyle := PaneTitleMuted
 	if focused {
-		background = PaneBgFocus
 		titleStyle = PaneTitle
 	}
 
@@ -245,24 +238,12 @@ func Pane(title string, body []string, width, height int, focused bool) string {
 	}
 
 	lines := make([]string, 0, height)
-	lines = append(lines, paintBackground(strings.Repeat(" ", width), background))
+	lines = append(lines, strings.Repeat(" ", width))
 	for _, line := range content {
-		lines = append(lines, paintBackground("  "+line+"  ", background))
+		lines = append(lines, "  "+line+"  ")
 	}
-	lines = append(lines, paintBackground(strings.Repeat(" ", width), background))
+	lines = append(lines, strings.Repeat(" ", width))
 	return strings.Join(lines, "\n")
-}
-
-// paintBackground wraps a rendered line in a background colour and re-applies
-// it after every inner ANSI reset. Without this, styled text inside the line
-// clears the background, leaving visible holes in the pane card.
-func paintBackground(line string, background color.Color) string {
-	sample := lipgloss.NewStyle().Background(background).Render("x")
-	prefix, _, _ := strings.Cut(sample, "x")
-	line = strings.ReplaceAll(line, "\x1b[0m", "\x1b[0m"+prefix)
-	line = strings.ReplaceAll(line, "\x1b[m", "\x1b[m"+prefix)
-	line = strings.ReplaceAll(line, "\x1b[49m", "\x1b[49m"+prefix)
-	return prefix + line + "\x1b[0m"
 }
 
 // WrapWords wraps plain text on word boundaries, breaking words that do not
