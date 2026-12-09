@@ -228,6 +228,10 @@ func (m Model) gradeCalendarHit(class gradeClassData, width, height, originY int
 	}
 
 	relativeX := mouse.X - contentX
+	if relativeX < layout.numberWidth {
+		return gradeCalendarHit{StudentRow: studentRow, Card: -1, OnName: true}, true
+	}
+	relativeX -= layout.numberWidth
 	if relativeX < layout.nameWidth {
 		return gradeCalendarHit{StudentRow: studentRow, Card: -1, OnName: true}, true
 	}

@@ -16,6 +16,7 @@ const (
 	// followed by one trailing blank cell when at least one marker is present.
 	gradeCardBodyWidth      = 3
 	gradeCardMinWidth       = gradeCardBodyWidth + 2
+	gradeNumberWidth        = 5
 	gradeCardGap            = 2
 	gradeCohortGap          = 2
 	gradeMonthGap           = 2
@@ -181,12 +182,13 @@ type gradeMonthColumn struct {
 }
 
 type gradeCalendarLayout struct {
-	bodyHeight int
-	innerWidth int
-	nameWidth  int
-	columns    []gradeMonthColumn
-	rowStart   int
-	rowEnd     int
+	bodyHeight  int
+	innerWidth  int
+	numberWidth int
+	nameWidth   int
+	columns     []gradeMonthColumn
+	rowStart    int
+	rowEnd      int
 }
 
 func (m Model) gradeCalendarLayout(class gradeClassData, width, height int) (gradeCalendarLayout, bool) {
@@ -206,8 +208,9 @@ func (m Model) gradeCalendarLayout(class gradeClassData, width, height int) (gra
 		return layout, false
 	}
 
-	layout.nameWidth = m.gradeNameWidth(class, layout.innerWidth)
-	monthAvail := layout.innerWidth - layout.nameWidth - gradeNameGap
+	layout.numberWidth = gradeNumberWidth
+	layout.nameWidth = m.gradeNameWidth(class, layout.innerWidth-layout.numberWidth)
+	monthAvail := layout.innerWidth - layout.numberWidth - layout.nameWidth - gradeNameGap
 	if monthAvail < gradeCardMinWidth {
 		monthAvail = gradeCardMinWidth
 	}
@@ -246,12 +249,14 @@ func (m Model) renderGradeCalendar(class gradeClassData, width, height int) stri
 	}
 	bodyHeight := layout.bodyHeight
 	innerWidth := layout.innerWidth
+	numberWidth := layout.numberWidth
 	nameWidth := layout.nameWidth
 	columns := layout.columns
 
 	lines := make([]string, 0, bodyHeight)
 	hoverRow, hoverMonth, hoverCard, hoverOK := m.gradeCellHover()
-	header := gradePadLeft(ui.Section.Render("STUDENT"), nameWidth) + ui.DimStyle.Render(" │ ")
+	header := ui.DimStyle.Render(gradeNumberCell("#", numberWidth)) +
+		gradePadLeft(ui.Section.Render("STUDENT"), nameWidth) + ui.DimStyle.Render(" │ ")
 	for columnIndex, column := range columns {
 		if columnIndex > 0 {
 			header += strings.Repeat(" ", gradeMonthGap)
@@ -266,7 +271,7 @@ func (m Model) renderGradeCalendar(class gradeClassData, width, height int) stri
 	}
 	lines = append(lines, header)
 	rule := []rune(strings.Repeat("─", innerWidth))
-	if junction := nameWidth + 1; junction >= 0 && junction < len(rule) {
+	if junction := numberWidth + nameWidth + 1; junction >= 0 && junction < len(rule) {
 		rule[junction] = '┼'
 	}
 	lines = append(lines, ui.DimStyle.Render(string(rule)))
@@ -295,8 +300,18 @@ func (m Model) renderGradeCalendar(class gradeClassData, width, height int) stri
 		}
 		nameCell := markerText + name
 		nameCell += gradeRowFill(nameWidth-lipgloss.Width(nameCell), highlightRow)
-		if hoverOK && row == hoverRow && !highlightRow {
+		numberCell := gradeNumberCell(row+1, numberWidth)
+		if highlightRow {
+			numberCell = lipgloss.NewStyle().
+				Foreground(ui.Accent).
+				Bold(true).
+				Background(ui.SelBg).
+				Render(numberCell)
+		} else if hoverOK && row == hoverRow {
+			numberCell = ui.BackgroundLines([]string{numberCell}, numberWidth, ui.HoverBg)[0]
 			nameCell = ui.BackgroundLines([]string{nameCell}, nameWidth, ui.HoverBg)[0]
+		} else {
+			numberCell = ui.DimStyle.Render(numberCell)
 		}
 		divider := " │ "
 		if highlightRow {
@@ -304,7 +319,7 @@ func (m Model) renderGradeCalendar(class gradeClassData, width, height int) stri
 		} else {
 			divider = ui.DimStyle.Render(divider)
 		}
-		line := nameCell + divider
+		line := numberCell + nameCell + divider
 		for columnIndex, column := range columns {
 			if columnIndex > 0 {
 				line += gradeRowFill(gradeMonthGap, highlightRow)
@@ -721,6 +736,15 @@ func gradePadLeft(value string, width int) string {
 		return value
 	}
 	return value + strings.Repeat(" ", width-visible)
+}
+
+// gradeNumberCell right-aligns a row number and leaves one trailing space.
+func gradeNumberCell(value any, width int) string {
+	text := fmt.Sprint(value)
+	if width <= len(text)+1 {
+		return text + " "
+	}
+	return strings.Repeat(" ", width-len(text)-1) + text + " "
 }
 
 func gradeRowFill(width int, highlighted bool) string {

@@ -923,6 +923,9 @@ func TestGradeTableRuleCrossesStudentDivider(t *testing.T) {
 		if !strings.Contains(line, "STUDENT") || index+1 >= len(lines) {
 			continue
 		}
+		if !strings.Contains(line, "#") {
+			t.Fatalf("grade table is missing the row-number header:\n%s", out)
+		}
 		if !strings.Contains(lines[index+1], "┼") {
 			t.Fatalf("header rule does not cross the student divider:\n%s", out)
 		}

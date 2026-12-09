@@ -467,6 +467,13 @@ func (m Model) handleGradeCalendarClick(class gradeClassData, width, height, ori
 	}
 
 	relativeX := mouse.X - contentX
+	if relativeX < layout.numberWidth {
+		m.gradesRow = studentRow
+		m.gradesCard = 0
+		m.clampGradeCursors()
+		return m, nil
+	}
+	relativeX -= layout.numberWidth
 	if relativeX < layout.nameWidth {
 		m.gradesRow = studentRow
 		m.gradesCard = 0
