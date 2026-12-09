@@ -201,7 +201,7 @@ func (m Model) hintLine() string {
 		return "↑↓ · ⇥ focus · / find · , sort · ⏎ compile+edit · s/S stats · p/P publish · e editor · d delete · E external · gs shell · gx files · ? help · q quit"
 	default:
 		if m.focus == FocusLeft {
-			return "↑↓ · ⇥ focus · ctrl+u/d class · / find · , sort · ⏎ compile+edit · s/S stats · p/P publish · t tests · e editor · n grade · C pdf · d delete · gs shell · gx files · ? help"
+			return "↑↓ · ⇥ focus · ctrl+u/d class · / find · , sort · ⏎ compile+edit · s/S stats · p/P publish · t tests · e editor · n correction · C pdf · d delete · gs shell · gx files · ? help"
 		}
 		return "↑↓ · ⇥ focus · ctrl+u/d class · / find · , sort · ⏎ compile+edit · s/S stats · p/P publish · e editor · n grade · C pdf · d delete · E external · gs shell · gx files · ? help"
 	}

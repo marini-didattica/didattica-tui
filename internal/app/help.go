@@ -106,7 +106,7 @@ func (m Model) helpOverlay() *Overlay {
 			{"t", "tests mode at the manifest test"},
 			{"e", "edit manifest.json in the integrated editor"},
 			{"E", "edit manifest.json in the external editor"},
-			{"n", "create a new single-grade file (choose the class; default: the selected one)"},
+			{"n", "create a new correction folder (choose the class; default: the selected one)"},
 			{"d", "delete the whole cohort (manifest, answers, corrections)"},
 			{"ctrl+u / ctrl+d", "previous / next class"},
 			{"gs", "shell in the cohort directory"},

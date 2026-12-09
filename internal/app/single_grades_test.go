@@ -345,18 +345,72 @@ func TestPanesGroupEntriesByClass(t *testing.T) {
 	}
 }
 
-func TestCorrectionsLeftNCreatesFileInSelectedClass(t *testing.T) {
+func TestCorrectionsLeftNCreatesCorrectionFolder(t *testing.T) {
 	m := singleGradeTestModel(t)
 	m.mode = ModeCorrections
 	m.leftCursor = m.cohortIndex("2c", "voto-intervento")
 	m.clampCursors()
 
 	m = update(m, key("n"))
-	if m.input == nil || m.input.Kind != InputNewSingleGradeFile {
-		t.Fatalf("expected the new-file prompt, status = %q", m.status)
+	if m.input == nil || m.input.Kind != InputNewCorrectionFolder {
+		t.Fatalf("expected the correction-folder prompt, status = %q", m.status)
 	}
 	if m.input.NewClass != "2c" {
-		t.Fatalf("new file class = %q, want the class of the selected cohort", m.input.NewClass)
+		t.Fatalf("new folder class = %q, want the class of the selected cohort", m.input.NewClass)
+	}
+
+	m.input.Value = "prova-2"
+	m = update(m, key("enter"))
+	folder := filepath.Join(m.root, "content", "raw", "private", "admin", "corrections", "2c", "prova-2")
+	if info, err := os.Stat(folder); err != nil || !info.IsDir() {
+		t.Fatalf("correction folder not created: %v", err)
+	}
+	manifestPath := filepath.Join(folder, "manifest.json")
+	object, err := readJSONObject(manifestPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if object["version"] != float64(1) {
+		t.Fatalf("version = %#v, want 1", object["version"])
+	}
+	if object["date"] != time.Now().Format(time.DateOnly) {
+		t.Fatalf("date = %#v, want today", object["date"])
+	}
+	if m.manifest == nil || m.manifest.Kind != manifestCorrection || m.manifest.Path != manifestPath {
+		t.Fatalf("manifest editor = %#v", m.manifest)
+	}
+	want := meCorrectionManifestFields()
+	if len(m.manifest.Fields) != len(want) {
+		t.Fatalf("fields = %d, want %d", len(m.manifest.Fields), len(want))
+	}
+	for index := range want {
+		if m.manifest.Fields[index].Label != want[index].Label {
+			t.Fatalf("field %d = %q, want %q", index, m.manifest.Fields[index].Label, want[index].Label)
+		}
+	}
+}
+
+func TestCorrectionsLeftNChoosesClassWhenAmbiguous(t *testing.T) {
+	m := singleGradeTestModel(t)
+	m.mode = ModeCorrections
+	m.state.Roster = []materiale.RosterStudent{
+		{Class: "1d", DisplayName: "Angeli Lorenzo"},
+		{Class: "2c", DisplayName: "Mezzena Nicolò"},
+	}
+	m = update(m, key("n"))
+	if m.picker == nil || m.picker.Kind != PickerCorrectionClass {
+		t.Fatalf("expected the class picker, status = %q", m.status)
+	}
+	if len(m.picker.Items) != 2 {
+		t.Fatalf("picker items = %d, want 2", len(m.picker.Items))
+	}
+	m.picker.Cursor = 0
+	m = update(m, key("enter"))
+	if m.input == nil || m.input.Kind != InputNewCorrectionFolder {
+		t.Fatalf("expected the folder prompt, status = %q", m.status)
+	}
+	if m.input.NewClass == "" {
+		t.Fatal("expected the chosen class")
 	}
 }
 

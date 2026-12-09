@@ -203,6 +203,10 @@ func (m Model) submitInput() (tea.Model, tea.Cmd) {
 		return m.createSingleGradeFile(input)
 	}
 
+	if input.Kind == InputNewCorrectionFolder {
+		return m.createCorrectionFolder(input)
+	}
+
 	if input.Kind == InputIndividualGrade {
 		path, studentKey, index, ok := m.additionalGradeContext(input.Event)
 		if !ok {
@@ -330,6 +334,8 @@ func (m Model) inputOverlay() *Overlay {
 		hint = "enter save · esc cancel"
 	case InputNewSingleGradeFile:
 		hint = "enter create · letters, numbers, - and _ · esc cancel"
+	case InputNewCorrectionFolder:
+		hint = "enter create · letters, numbers, - and _ · then edit the manifest · esc cancel"
 	}
 	return &Overlay{
 		Title: m.input.Label,

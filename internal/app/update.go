@@ -435,6 +435,9 @@ func (m Model) handleCorrectionsKey(key string) (tea.Model, tea.Cmd) {
 	case "E":
 		return m.editCurrentManifestExternal()
 	case "n":
+		if m.focus == FocusLeft {
+			return m.newCorrectionFromPane()
+		}
 		return m.newSingleGradeFromPane()
 	case "d":
 		return m.requestDelete()
@@ -1002,6 +1005,8 @@ func (m Model) confirmPicker() (tea.Model, tea.Cmd) {
 		return m.openSingleGradeFileInput(item.Class, item.StudentKey, item.StudentName)
 	case PickerSingleGradeStudent:
 		return m.appendSingleGradeEntry(item.Path, item.StudentKey, "new grade · "+item.StudentName)
+	case PickerCorrectionClass:
+		return m.openNewCorrectionFolderInput(item.Class)
 	}
 	return m, nil
 }

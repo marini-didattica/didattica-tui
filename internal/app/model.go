@@ -109,6 +109,7 @@ const (
 	PickerSingleGradeFile
 	PickerSingleGradeClass
 	PickerSingleGradeStudent
+	PickerCorrectionClass
 	PickerDelete
 )
 
@@ -145,6 +146,7 @@ const (
 	InputGradeOverride
 	InputIndividualGrade
 	InputNewSingleGradeFile
+	InputNewCorrectionFolder
 )
 
 type InputState struct {
