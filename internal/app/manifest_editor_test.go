@@ -445,8 +445,7 @@ func TestManifestEditorGridRulesAlignWithSeparators(t *testing.T) {
 	for _, line := range strings.Split(out, "\n") {
 		switch {
 		case strings.Contains(line, "Primo"): // the exercise row
-			all := meLineIndexes(line, '│')
-			parsed = append(parsed, gridLine{"row", all[1 : len(all)-1]}) // drop the pane borders
+			parsed = append(parsed, gridLine{"row", meLineIndexes(line, '│')})
 		case strings.HasPrefix(strings.TrimLeft(line, " │"), "──") && strings.Contains(line, "┼"):
 			parsed = append(parsed, gridLine{"rule", meLineIndexes(line, '┼')})
 		case strings.Contains(line, "▸"):

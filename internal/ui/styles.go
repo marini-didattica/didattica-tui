@@ -66,6 +66,8 @@ var (
 	Ink         = AdaptiveColor{Light: lipgloss.Color("#24292f"), Dark: lipgloss.Color("#c0caf5")}
 	SelBg       = AdaptiveColor{Light: lipgloss.Color("#dbeafe"), Dark: lipgloss.Color("#283457")}
 	HoverBg     = AdaptiveColor{Light: lipgloss.Color("#f0f4f8"), Dark: lipgloss.Color("#232936")}
+	PaneBg      = AdaptiveColor{Light: lipgloss.Color("#f7f9fc"), Dark: lipgloss.Color("#1d2330")}
+	PaneBgFocus = AdaptiveColor{Light: lipgloss.Color("#eef4ff"), Dark: lipgloss.Color("#202a3e")}
 
 	// Tinted block backgrounds used by the seating-plan editor. The Hover
 	// variants are one step lighter so the cell under the mouse stands out.
@@ -100,14 +102,14 @@ var (
 	// HoverRow is the shared mouse-hover wash for clickable rows and cells.
 	HoverRow = lipgloss.NewStyle().Background(HoverBg)
 
-	PaneTitle = lipgloss.NewStyle().Bold(true).Foreground(Accent)
-	Section   = lipgloss.NewStyle().Bold(true).Foreground(Cyan)
-	KeyStyle  = lipgloss.NewStyle().Foreground(Accent).Bold(true)
-	HelpTitle = lipgloss.NewStyle().Bold(true).Foreground(Ink)
+	PaneTitle      = lipgloss.NewStyle().Bold(true).Foreground(Accent)
+	PaneTitleMuted = lipgloss.NewStyle().Bold(true).Foreground(Dim)
+	Section        = lipgloss.NewStyle().Bold(true).Foreground(Cyan)
+	KeyStyle       = lipgloss.NewStyle().Foreground(Accent).Bold(true)
+	HelpTitle      = lipgloss.NewStyle().Bold(true).Foreground(Ink)
 
 	OverlayBorder = lipgloss.NewStyle().
-			Border(lipgloss.RoundedBorder()).
-			BorderForeground(Accent).
+			Background(PaneBgFocus).
 			Padding(1, 2)
 )
 
@@ -210,13 +212,15 @@ func Pane(title string, body []string, width, height int, focused bool) string {
 		return ""
 	}
 
-	borderColor := Dim
+	background := PaneBg
+	titleStyle := PaneTitleMuted
 	if focused {
-		borderColor = Accent
+		background = PaneBgFocus
+		titleStyle = PaneTitle
 	}
 
-	innerWidth := width - 4   // border 2 + padding 2
-	innerHeight := height - 3 // border 2 + title line
+	innerWidth := width - 4   // horizontal padding 2 + 2
+	innerHeight := height - 3 // vertical padding 1 + title line
 
 	fit := func(value string) string {
 		line := lipgloss.NewStyle().MaxWidth(innerWidth).Render(value)
@@ -228,7 +232,7 @@ func Pane(title string, body []string, width, height int, focused bool) string {
 	}
 
 	content := make([]string, 0, innerHeight+1)
-	content = append(content, fit(PaneTitle.Render(Truncate(title, innerWidth))))
+	content = append(content, fit(titleStyle.Render(Truncate(title, innerWidth))))
 
 	bodyLines := body
 	if len(bodyLines) > innerHeight {
@@ -242,9 +246,8 @@ func Pane(title string, body []string, width, height int, focused bool) string {
 	}
 
 	return lipgloss.NewStyle().
-		Border(lipgloss.RoundedBorder()).
-		BorderForeground(borderColor).
-		Padding(0, 1).
+		Background(background).
+		Padding(1, 2).
 		Render(strings.Join(content, "\n"))
 }
 

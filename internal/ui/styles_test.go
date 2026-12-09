@@ -127,6 +127,28 @@ func TestWrapRunesIsVerbatim(t *testing.T) {
 	}
 }
 
+func TestPaneUsesBackgroundInsteadOfBorder(t *testing.T) {
+	pane := Pane("title", []string{"body"}, 24, 7, true)
+	plain := ansi.Strip(pane)
+	lines := strings.Split(plain, "\n")
+	if len(lines) != 7 {
+		t.Fatalf("pane height = %d, want 7\n%s", len(lines), plain)
+	}
+	for index, line := range lines {
+		if width := lipgloss.Width(line); width != 24 {
+			t.Fatalf("pane line %d width = %d, want 24: %q", index, width, line)
+		}
+	}
+	for _, border := range []string{"╭", "╮", "╰", "╯"} {
+		if strings.Contains(plain, border) {
+			t.Fatalf("pane still contains rounded border %q\n%s", border, plain)
+		}
+	}
+	if !strings.Contains(plain, "title") || !strings.Contains(plain, "body") {
+		t.Fatalf("pane lost its content:\n%s", plain)
+	}
+}
+
 func TestOverlayBottomRight(t *testing.T) {
 	base := strings.Join([]string{
 		"aaaaaaaaaa",
