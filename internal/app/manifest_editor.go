@@ -2523,6 +2523,19 @@ func (m Model) handleManifestKey(key string) (tea.Model, tea.Cmd) {
 		switch key {
 		case "i", "enter":
 			return m.openDislocationFlow()
+		case "d":
+			if !editor.hasManifestDislocation() {
+				editor.setStatus("no dislocation to delete", false)
+				return m, nil
+			}
+			delete(editor.Data, dislocationKey)
+			if err := editor.write(); err != nil {
+				editor.setStatus("write manifest: "+err.Error(), true)
+				return m, nil
+			}
+			editor.setStatus("dislocation deleted", false)
+			editor.clamp()
+			return m, nil
 		case "esc", "q":
 			return m.closeManifestEditor()
 		}
@@ -3602,7 +3615,7 @@ func (e *ManifestEditor) renderDislocationRow(rowIndex, width int) string {
 		if len(data.Absent) > 0 {
 			absent = fmt.Sprintf(" · %d absent", len(data.Absent))
 		}
-		value = "⏎ edit" + absent
+		value = "⏎ edit · d delete" + absent
 	}
 	labelCell := ui.DimStyle.Render(ui.PadRight(label, 28))
 	if rowIndex == e.Row {
