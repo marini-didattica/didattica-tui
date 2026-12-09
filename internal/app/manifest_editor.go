@@ -73,6 +73,7 @@ type meField struct {
 	Group       string
 	ReadOnly    bool
 	Multiline   bool
+	Advanced    bool
 }
 
 type meRowKind int
@@ -495,7 +496,7 @@ func meBuildFields(editor *ManifestEditor) []meField {
 	case manifestExam:
 		return meExamFields()
 	case manifestCorrection:
-		return meCorrectionManifestFields()
+		return meCorrectionManifestFields(editor)
 	case manifestCorrectionStudent:
 		return meCorrectionStudentFields(editor)
 	case manifestAdditional:
@@ -526,21 +527,22 @@ func meExamFields() []meField {
 	}
 }
 
-func meCorrectionManifestFields() []meField {
+func meCorrectionManifestFields(editor *ManifestEditor) []meField {
+	_, legacyTestJSON := editor.Data["test-json"]
 	return []meField{
-		{Label: "$schema", Path: mePath("$schema"), Kind: meReadOnly, ReadOnly: true, Group: "MANIFEST", Placeholder: "—"},
-		{Label: "version", Path: mePath("version"), Kind: meReadOnly, Default: 1, ReadOnly: true, Group: "MANIFEST"},
+		{Label: "$schema", Path: mePath("$schema"), Kind: meReadOnly, ReadOnly: true, Group: "MANIFEST", Placeholder: "—", Advanced: true},
+		{Label: "version", Path: mePath("version"), Kind: meReadOnly, Default: 1, ReadOnly: true, Group: "MANIFEST", Advanced: true},
 		{Label: "test", Path: mePath("test"), Kind: meText, Group: "MANIFEST", Placeholder: "required"},
-		{Label: "test-json", Path: mePath("test-json"), Kind: meText, Group: "MANIFEST", Placeholder: "—"},
-		{Label: "tests-root", Path: mePath("tests-root"), Kind: meText, Group: "MANIFEST", Placeholder: "—"},
-		{Label: "answer-folder", Path: mePath("answer-folder"), Kind: meText, Group: "MANIFEST", Default: "risposte"},
+		{Label: "test-json", Path: mePath("test-json"), Kind: meText, Group: "MANIFEST", Placeholder: "—", Advanced: !legacyTestJSON},
+		{Label: "tests-root", Path: mePath("tests-root"), Kind: meText, Group: "MANIFEST", Placeholder: "—", Advanced: true},
+		{Label: "answer-folder", Path: mePath("answer-folder"), Kind: meText, Group: "MANIFEST", Default: "risposte", Advanced: true},
 		{Label: "date", Path: mePath("date"), Kind: meText, Group: "MANIFEST", Placeholder: "YYYY-MM-DD"},
 		{Label: "publish", Path: mePath("publish"), Kind: meBool, Default: false, Group: "MANIFEST"},
 		{Label: "name", Path: mePath("name"), Kind: meText, Group: "MANIFEST", Placeholder: "—"},
 		{Label: "force-publish", Path: mePath("force-publish"), Kind: meBool, Default: false, Group: "MANIFEST"},
 		{Label: "title", Path: mePath("title"), Kind: meText, Group: "PUBLISHING", Placeholder: "—"},
 		{Label: "subtitle", Path: mePath("subtitle"), Kind: meText, Group: "PUBLISHING", Placeholder: "—"},
-		{Label: "import-answers", Path: mePath("import-answers"), Kind: meBool, Default: true, Group: "PUBLISHING"},
+		{Label: "import-answers", Path: mePath("import-answers"), Kind: meBool, Default: true, Group: "PUBLISHING", Advanced: true},
 		{Label: "count-in-stats", Path: mePath("count-in-stats"), Kind: meBool, Default: true, Group: "PUBLISHING"},
 		{Label: "min-grade", Path: mePath("min-grade"), Kind: meNumber, Group: "GRADES", Placeholder: "—"},
 		{Label: "max-grade", Path: mePath("max-grade"), Kind: meNumber, Group: "GRADES", Placeholder: "—"},
@@ -1027,6 +1029,9 @@ func meParseGradeOverride(raw string) (any, error) {
 func (e *ManifestEditor) rows() []meRow {
 	rows := make([]meRow, 0, len(e.Fields)+8)
 	for index := range e.Fields {
+		if e.Kind == manifestCorrection && !e.ShowOptional && e.Fields[index].Advanced {
+			continue
+		}
 		rows = append(rows, meRow{Kind: meRowField, Field: index, Cat: -1, Ex: -1})
 	}
 	if e.Kind != manifestExam {
@@ -2397,6 +2402,13 @@ func (e *ManifestEditor) toggleOptional() {
 	if e.Kind == manifestCorrectionStudent {
 		e.Fields = meBuildFields(e)
 	}
+	if e.Kind == manifestCorrection {
+		if e.ShowOptional {
+			e.setStatus("advanced manifest fields shown", false)
+		} else {
+			e.setStatus("advanced manifest fields hidden", false)
+		}
+	}
 	e.clamp()
 }
 
@@ -2471,7 +2483,7 @@ func meDislocationRowKey(key string) bool {
 	switch key {
 	case "up", "k", "down", "j", "left", "h", "right", "l",
 		"0", "$", "home", "end", "g", "G", "K", "J", "pgup", "pgdown",
-		"ctrl+u", "alt+u", "ctrl+d", "alt+d", "/", "1", "2", "3", "4",
+		"ctrl+u", "alt+u", "ctrl+d", "alt+d", "/", "1", "2", "3", "4", "5",
 		"?", "ctrl+o", "ctrl+p", "ctrl+i", "ctrl+n", "E", "esc", "q":
 		return true
 	}
@@ -2605,7 +2617,7 @@ func (m Model) handleManifestKey(key string) (tea.Model, tea.Cmd) {
 		return m, nil
 	case "m":
 		return m.openCorrespondingManifest()
-	case "1", "2", "3", "4":
+	case "1", "2", "3", "4", "5":
 		// Switch the pane underneath while the overlay stays open. These
 		// cases sit after the Editing/SetPopup checks, so digits still type
 		// into the value being edited.
@@ -2617,6 +2629,8 @@ func (m Model) handleManifestKey(key string) (tea.Model, tea.Cmd) {
 			mode = ModeGrades
 		case "4":
 			mode = ModeSingleGrades
+		case "5":
+			mode = ModeExtras
 		}
 		return m.switchMode(mode)
 	case "s":
@@ -3585,6 +3599,23 @@ func (e *ManifestEditor) renderLines(width int) ([]string, int) {
 			}
 			lines = append(lines, e.renderGridRule(layout))
 			lines = append(lines, e.renderTotalRow(index, row, layout))
+		}
+	}
+
+	if e.Kind == manifestCorrection && e.hasManifestDislocation() {
+		if data, ok := dislocationFromManifest(e.Data); ok {
+			lines = append(lines, "")
+			lines = append(lines, ui.Section.Render("SEATING PLAN · preview"))
+			lines = append(lines, dislocationGridLines(
+				data,
+				data.rowCount(),
+				data.colCount(),
+				-1, -1,
+				false, false,
+				0, 0,
+				width,
+			)...)
+			lines = append(lines, ui.DimStyle.Render("enter on the dislocation row above to edit the plan"))
 		}
 	}
 

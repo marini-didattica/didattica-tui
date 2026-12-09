@@ -361,9 +361,21 @@ func TestManifestEditorCorrectionsLeftOpensManifest(t *testing.T) {
 		t.Fatalf("kind = %v, want correction manifest", m.manifest.Kind)
 	}
 	out := m.plainContent()
-	for _, expected := range []string{"MANIFEST", "test", "date", "import-answers", "grade-rounding"} {
+	for _, expected := range []string{"MANIFEST", "test", "date", "grade-rounding"} {
 		if !strings.Contains(out, expected) {
 			t.Fatalf("correction manifest editor does not contain %q\n%s", expected, out)
+		}
+	}
+	for _, hidden := range []string{"$schema", "version", "test-json", "tests-root", "answer-folder", "import-answers"} {
+		if strings.Contains(out, hidden) {
+			t.Fatalf("advanced field %q should be hidden by default\n%s", hidden, out)
+		}
+	}
+	m = press(m, "a")
+	out = m.plainContent()
+	for _, expected := range []string{"$schema", "version", "tests-root", "answer-folder", "import-answers"} {
+		if !strings.Contains(out, expected) {
+			t.Fatalf("advanced field %q should be visible after a\n%s", expected, out)
 		}
 	}
 }

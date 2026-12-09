@@ -243,6 +243,9 @@ func TestDislocationRowShowsEditAfterSave(t *testing.T) {
 	if !strings.Contains(out, "seating plan · 1×1") {
 		t.Fatalf("saved plan not rendered:\n%s", out)
 	}
+	if !strings.Contains(out, "SEATING PLAN · preview") {
+		t.Fatalf("seating plan preview not rendered:\n%s", out)
+	}
 }
 
 func TestDislocationUndo(t *testing.T) {

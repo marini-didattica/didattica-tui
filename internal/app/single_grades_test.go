@@ -379,7 +379,7 @@ func TestCorrectionsLeftNCreatesCorrectionFolder(t *testing.T) {
 	if m.manifest == nil || m.manifest.Kind != manifestCorrection || m.manifest.Path != manifestPath {
 		t.Fatalf("manifest editor = %#v", m.manifest)
 	}
-	want := meCorrectionManifestFields()
+	want := meCorrectionManifestFields(m.manifest)
 	if len(m.manifest.Fields) != len(want) {
 		t.Fatalf("fields = %d, want %d", len(m.manifest.Fields), len(want))
 	}
