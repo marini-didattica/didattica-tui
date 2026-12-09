@@ -34,6 +34,9 @@ func (m Model) contextNameFor(focus Focus) string {
 	if m.mode == ModeSingleGrades {
 		mode = "single grades"
 	}
+	if m.mode == ModeExtras {
+		mode = "extras"
+	}
 	side := "left"
 	if focus == FocusRight {
 		side = "right"
@@ -214,6 +217,16 @@ func (m Model) helpOverlay() *Overlay {
 		},
 	}
 
+	extras := keySection{
+		title: "Extras",
+		hints: []keyHint{
+			{"]/[", "previous / next extra feature"},
+			{"j/k", "previous / next class"},
+			{"enter / click", "extract a random student from the selected class"},
+			{"gs", "shell"},
+		},
+	}
+
 	// Current context first, then the rest, with global navigation at the top.
 	sections := []keySection{global}
 	if m.manifest != nil {
@@ -228,30 +241,33 @@ func (m Model) helpOverlay() *Overlay {
 		switch m.mode {
 		case ModeGrades:
 			current = grades
-			others = []keySection{correctionsLeft, correctionsRight, testsLeft, testsRight, singleGrades}
+			others = []keySection{correctionsLeft, correctionsRight, testsLeft, testsRight, singleGrades, extras}
+		case ModeExtras:
+			current = extras
+			others = []keySection{correctionsLeft, correctionsRight, testsLeft, testsRight, grades, singleGrades}
 		case ModeSingleGrades:
 			if m.focus == FocusLeft {
 				current = singleGrades
-				others = []keySection{correctionsLeft, correctionsRight, testsLeft, testsRight, grades}
+				others = []keySection{correctionsLeft, correctionsRight, testsLeft, testsRight, grades, extras}
 			} else {
 				current = singleGrades
-				others = []keySection{correctionsLeft, correctionsRight, testsLeft, testsRight, grades}
+				others = []keySection{correctionsLeft, correctionsRight, testsLeft, testsRight, grades, extras}
 			}
 		case ModeTests:
 			if m.focus == FocusLeft {
 				current = testsLeft
-				others = []keySection{testsRight, correctionsLeft, correctionsRight, grades, singleGrades}
+				others = []keySection{testsRight, correctionsLeft, correctionsRight, grades, singleGrades, extras}
 			} else {
 				current = testsRight
-				others = []keySection{testsLeft, correctionsLeft, correctionsRight, grades, singleGrades}
+				others = []keySection{testsLeft, correctionsLeft, correctionsRight, grades, singleGrades, extras}
 			}
 		default:
 			if m.focus == FocusLeft {
 				current = correctionsLeft
-				others = []keySection{correctionsRight, testsLeft, testsRight, grades, singleGrades}
+				others = []keySection{correctionsRight, testsLeft, testsRight, grades, singleGrades, extras}
 			} else {
 				current = correctionsRight
-				others = []keySection{correctionsLeft, testsLeft, testsRight, grades, singleGrades}
+				others = []keySection{correctionsLeft, testsLeft, testsRight, grades, singleGrades, extras}
 			}
 		}
 

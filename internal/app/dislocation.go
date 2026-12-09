@@ -743,6 +743,8 @@ func (m Model) handleDislocationKey(key string) (tea.Model, tea.Cmd) {
 			return m.switchMode(ModeGrades)
 		case "4":
 			return m.switchMode(ModeSingleGrades)
+		case "5":
+			return m.switchMode(ModeExtras)
 		}
 	}
 	switch d.Stage {

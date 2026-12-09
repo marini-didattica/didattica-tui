@@ -89,7 +89,7 @@ func TestViewRequestsKeyDisambiguation(t *testing.T) {
 		"\x1b[>1u",    // Kitty keyboard protocol, basic key disambiguation
 		"\x1b[>4;2m",  // xterm modifyOtherKeys=2
 		"\x1b[?1049h", // alternate screen
-		"\x1b[?1002h", // cell-motion mouse tracking
+		"\x1b[?1003h", // all-motion mouse tracking for hover
 	} {
 		if !strings.Contains(rendered, sequence) {
 			t.Fatalf("renderer did not emit %q\n%s", sequence, rendered)

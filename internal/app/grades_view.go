@@ -150,9 +150,12 @@ func (m Model) renderGradesBody(width, height int) string {
 
 func (m Model) renderGradeClassBar(classes []gradeClassData, selected string, width int) string {
 	parts := []string{ui.Section.Render("CLASSES")}
-	for _, class := range classes {
+	hover := m.gradeClassHover()
+	for index, class := range classes {
 		if class.Name == selected {
 			parts = append(parts, ui.ChipAccent(class.Name))
+		} else if hover == index {
+			parts = append(parts, ui.ChipAccentHover(class.Name))
 		} else {
 			parts = append(parts, ui.DimStyle.Render(class.Name))
 		}
@@ -244,6 +247,7 @@ func (m Model) renderGradeCalendar(class gradeClassData, width, height int) stri
 	columns := layout.columns
 
 	lines := make([]string, 0, bodyHeight)
+	hoverRow, hoverMonth, hoverCard, hoverOK := m.gradeCellHover()
 	header := gradePadLeft(ui.Section.Render("STUDENT"), nameWidth) + ui.DimStyle.Render(" │ ")
 	for columnIndex, column := range columns {
 		if columnIndex > 0 {
@@ -282,6 +286,9 @@ func (m Model) renderGradeCalendar(class gradeClassData, width, height int) stri
 		} else {
 			name = ui.Text.Render(name)
 		}
+		if hoverOK && row == hoverRow && !highlightRow {
+			name = ui.HoverRow.Render(name)
+		}
 		nameCell := markerText + name
 		nameCell += gradeRowFill(nameWidth-lipgloss.Width(nameCell), highlightRow)
 		divider := " │ "
@@ -308,11 +315,13 @@ func (m Model) renderGradeCalendar(class gradeClassData, width, height int) stri
 						cards += gradeRowFill(gradeCardGap, highlightRow)
 					}
 					selected := selectedRow && column.index == m.gradesMonth && slot.index == cardCursor
+					hovered := hoverOK && row == hoverRow && column.index == hoverMonth && slot.index == hoverCard
 					cards += renderGradeCard(
 						events[slot.index],
 						cohortColumn.cohort.ColorIndex,
 						selected,
 						highlightRow,
+						hovered,
 					)
 				}
 				cell += gradeLeftCell(cards, cohortColumn.width, highlightRow)
@@ -514,7 +523,7 @@ func gradeCardWidthFor(event gradeEvent) int {
 // gradeUnpublishedColor marks the dotted border bars of an unpublished vote.
 var gradeUnpublishedColor = ui.AdaptiveColor{Light: lipgloss.Color("#9a6700"), Dark: lipgloss.Color("#e0af68")}
 
-func renderGradeCard(event gradeEvent, colorIndex int, selected, highlighted bool) string {
+func renderGradeCard(event gradeEvent, colorIndex int, selected, highlighted, hovered bool) string {
 	palette := gradeColorFor(colorIndex)
 	text := centerGradeText(formatGradeValue(event), gradeCardBodyWidth)
 
@@ -527,6 +536,9 @@ func renderGradeCard(event gradeEvent, colorIndex int, selected, highlighted boo
 		Foreground(foreground)
 	if selected {
 		bodyStyle = bodyStyle.Bold(true).Reverse(true)
+	}
+	if hovered {
+		bodyStyle = bodyStyle.Background(ui.SelBgHover)
 	}
 
 	// The box is always 5 cells wide. A dotted braille bar on the left marks

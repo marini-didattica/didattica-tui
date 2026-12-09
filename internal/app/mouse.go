@@ -31,6 +31,9 @@ func (m Model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	if m.manifest != nil {
 		return m.handleManifestMouse(msg, mouse)
 	}
+	if _, ok := msg.(tea.MouseMotionMsg); ok {
+		return m.handleHoverMouse(mouse)
+	}
 	if mouse.Button == tea.MouseWheelUp {
 		next, ok := m.acceptWheel(-1)
 		if !ok {
@@ -68,6 +71,9 @@ func (m Model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	}
 	if m.mode == ModeGrades {
 		return m.handleGradesMouse(mouse)
+	}
+	if m.mode == ModeExtras {
+		return m.handleExtrasMouse(mouse)
 	}
 	return m.handleListMouse(mouse)
 }
@@ -224,6 +230,7 @@ func (m Model) modeAtX(x int) (Mode, bool) {
 		{ModeTests, "2 tests"},
 		{ModeGrades, "3 grades"},
 		{ModeSingleGrades, "4 singles"},
+		{ModeExtras, "5 extras"},
 	}
 	segments := make([]segment, 0, len(labels))
 	cursor := 0

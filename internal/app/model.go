@@ -19,6 +19,7 @@ const (
 	ModeTests
 	ModeGrades
 	ModeSingleGrades
+	ModeExtras
 )
 
 type Focus int
@@ -86,6 +87,13 @@ type Model struct {
 	gradesPanelOpen bool
 	gradesShowEmpty bool
 	gradesLegend    bool
+
+	extrasFeature int
+	extrasClass   int
+	extrasRandom  extrasRandomState
+	extrasRun     int
+
+	hover hoverState
 
 	historyBack    []location
 	historyForward []location
@@ -385,6 +393,11 @@ func (m *Model) restoreSelection(sel selection) {
 		if index := m.singleGradeEntryPosition(sel.studentSlug, sel.singleIndex); index >= 0 {
 			m.rightCursor = index
 		}
+		return
+	}
+	if sel.mode == ModeExtras {
+		m.setMode(ModeExtras)
+		m.clampExtras()
 		return
 	}
 

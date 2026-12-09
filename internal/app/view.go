@@ -22,12 +22,7 @@ type viewItem struct {
 func (m Model) View() tea.View {
 	view := tea.NewView(m.renderContent())
 	view.AltScreen = true
-	// Cell motion only reports movement while a button is held. The seating
-	// plan editor needs free hover tracking, so it opts into all-motion.
-	view.MouseMode = tea.MouseModeCellMotion
-	if m.manifest != nil && m.manifest.Dislocation != nil {
-		view.MouseMode = tea.MouseModeAllMotion
-	}
+	view.MouseMode = tea.MouseModeAllMotion
 	return view
 }
 
@@ -61,6 +56,8 @@ func (m Model) renderContent() string {
 			ui.DimStyle.Render(message))
 	} else if m.mode == ModeGrades {
 		body = m.renderGradesBody(m.width, bodyHeight)
+	} else if m.mode == ModeExtras {
+		body = m.renderExtrasBody(m.width, bodyHeight)
 	} else {
 		leftWidth := m.width * 44 / 100
 		if leftWidth < 36 {
@@ -102,8 +99,14 @@ func (m Model) headerView() string {
 	switch m.mode {
 	case ModeCorrections:
 		top = ui.ChipAccent("corrections")
+	case ModeTests:
+		top = ui.ChipAccent("tests")
+	case ModeSingleGrades:
+		top = ui.ChipAccent("singles")
 	case ModeGrades:
 		top = ui.ChipAccent("grades")
+	case ModeExtras:
+		top = ui.ChipAccent("extras")
 	}
 	line1 := ui.Spread(title, top, m.width)
 
@@ -111,25 +114,42 @@ func (m Model) headerView() string {
 	tests := "2 tests"
 	grades := "3 grades"
 	singles := "4 singles"
+	extras := "5 extras"
+	hoverMode, hovered := m.headerHover()
 	if m.mode == ModeCorrections {
 		corrections = ui.ChipAccent("1 corrections")
+	} else if hovered && hoverMode == ModeCorrections {
+		corrections = ui.ChipAccentHover("1 corrections")
 	} else {
 		corrections = ui.DimStyle.Render("1 corrections")
 	}
 	if m.mode == ModeTests {
 		tests = ui.ChipAccent("2 tests")
+	} else if hovered && hoverMode == ModeTests {
+		tests = ui.ChipAccentHover("2 tests")
 	} else {
 		tests = ui.DimStyle.Render("2 tests")
 	}
 	if m.mode == ModeGrades {
 		grades = ui.ChipAccent("3 grades")
+	} else if hovered && hoverMode == ModeGrades {
+		grades = ui.ChipAccentHover("3 grades")
 	} else {
 		grades = ui.DimStyle.Render("3 grades")
 	}
 	if m.mode == ModeSingleGrades {
 		singles = ui.ChipAccent("4 singles")
+	} else if hovered && hoverMode == ModeSingleGrades {
+		singles = ui.ChipAccentHover("4 singles")
 	} else {
 		singles = ui.DimStyle.Render("4 singles")
+	}
+	if m.mode == ModeExtras {
+		extras = ui.ChipAccent("5 extras")
+	} else if hovered && hoverMode == ModeExtras {
+		extras = ui.ChipAccentHover("5 extras")
+	} else {
+		extras = ui.DimStyle.Render("5 extras")
 	}
 
 	focus := "left"
@@ -140,7 +160,10 @@ func (m Model) headerView() string {
 	if m.mode == ModeGrades {
 		focusChip = ui.ChipDim("class: " + m.gradeClassName())
 	}
-	line2 := ui.Spread(corrections+"   "+tests+"   "+grades+"   "+singles, focusChip, m.width)
+	if m.mode == ModeExtras {
+		focusChip = ui.ChipDim("feature: " + m.extrasFeatureName())
+	}
+	line2 := ui.Spread(corrections+"   "+tests+"   "+grades+"   "+singles+"   "+extras, focusChip, m.width)
 
 	return lipgloss.JoinVertical(lipgloss.Left, line1, line2)
 }
@@ -189,6 +212,8 @@ func (m Model) hintLine() string {
 	switch m.mode {
 	case ModeGrades:
 		return "[ ] class · H/L month · h/l grade · j/k student · ⏎ edit · 5 grade · a/A annotation · s stats · S manifest · p/P publish · o override · i legend · d delete · gs panel · gt/gc tabs · gx months"
+	case ModeExtras:
+		return "]/[ feature · j/k class · ⏎ extract · click a class · gs shell · ? help"
 	case ModeSingleGrades:
 		if m.focus == FocusLeft {
 			return "↑↓ · ⇥ focus · ctrl+u/d class · ⏎/e editor · n new file · s/S stats · p/P publish · d delete · / find · , sort · gs shell · gx files · ? help · q quit"
@@ -218,7 +243,7 @@ func (m Model) renderLeftPane(width, height int) string {
 	title = fmt.Sprintf("%s (%d)", title, m.leftCount())
 
 	bodyHeight := height - 3
-	lines := m.renderScrollable(m.leftItems(), m.leftCursor, bodyHeight)
+	lines := m.renderScrollable(m.leftItems(), m.leftCursor, bodyHeight, m.listHover(FocusLeft))
 	return ui.Pane(title, lines, width, height, m.focus == FocusLeft)
 }
 
@@ -261,7 +286,7 @@ func (m Model) renderRightPane(width, height int) string {
 	if listHeight < 2 {
 		listHeight = 2
 	}
-	list := m.renderScrollable(m.rightItems(), m.rightCursor, listHeight)
+	list := m.renderScrollable(m.rightItems(), m.rightCursor, listHeight, m.listHover(FocusRight))
 
 	body := make([]string, 0, len(detail)+1+len(list))
 	body = append(body, detail...)
@@ -887,7 +912,7 @@ func (m Model) attemptDetail() []string {
 	return lines
 }
 
-func (m Model) renderScrollable(items []viewItem, cursor, height int) []string {
+func (m Model) renderScrollable(items []viewItem, cursor, height, hover int) []string {
 	if height <= 0 {
 		return nil
 	}
@@ -904,7 +929,14 @@ func (m Model) renderScrollable(items []viewItem, cursor, height int) []string {
 			selectableIndex++
 		}
 		start := len(flat)
-		flat = append(flat, item.lines...)
+		lines := item.lines
+		if index >= 0 && index == hover {
+			lines = make([]string, len(item.lines))
+			for lineIndex, line := range item.lines {
+				lines[lineIndex] = ui.HoverRow.Render(line)
+			}
+		}
+		flat = append(flat, lines...)
 		end := len(flat)
 		if index == cursor {
 			selectedStart = start

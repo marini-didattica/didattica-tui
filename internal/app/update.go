@@ -29,6 +29,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case preparedMsg:
 		return m.handlePrepared(typed)
 
+	case extrasTickMsg:
+		return m.handleExtrasTick(typed)
+
 	case editorDoneMsg:
 		if typed.err != nil {
 			m.setStatus("editor: "+typed.err.Error(), true)
@@ -134,6 +137,8 @@ func (m Model) switchMode(mode Mode) (tea.Model, tea.Cmd) {
 	switch mode {
 	case ModeGrades:
 		m.clampGradeCursors()
+	case ModeExtras:
+		m.clampExtras()
 	default:
 		m.leftCursor = 0
 		m.rightCursor = 0
@@ -151,6 +156,8 @@ func modeLabel(mode Mode) string {
 		return "grades"
 	case ModeSingleGrades:
 		return "single grades"
+	case ModeExtras:
+		return "extras"
 	default:
 		return "corrections"
 	}
@@ -169,6 +176,7 @@ func typedText(key string) (string, bool) {
 }
 
 func (m Model) handleKey(key string) (tea.Model, tea.Cmd) {
+	m.hover = hoverState{}
 	if m.manifest != nil {
 		return m.handleManifestKey(key)
 	}
@@ -183,6 +191,10 @@ func (m Model) handleKey(key string) (tea.Model, tea.Cmd) {
 	}
 	if m.finder != nil {
 		return m.handleFinderKey(key)
+	}
+
+	if m.mode == ModeExtras {
+		return m.handleExtrasKey(key)
 	}
 
 	if m.pendingG {
@@ -285,6 +297,11 @@ func (m Model) handleKey(key string) (tea.Model, tea.Cmd) {
 		return m.switchMode(ModeGrades)
 	case "4":
 		return m.switchMode(ModeSingleGrades)
+	case "5":
+		if m.mode == ModeGrades {
+			return m.openIndividualGradeInput()
+		}
+		return m.switchMode(ModeExtras)
 	case "r":
 		m.setStatus("reloading…", false)
 		return m, m.reloadCmd()
@@ -411,6 +428,8 @@ func (m Model) handleKey(key string) (tea.Model, tea.Cmd) {
 		return m.handleTestsKey(key)
 	case ModeSingleGrades:
 		return m.handleSingleGradesKey(key)
+	case ModeExtras:
+		return m.handleExtrasKey(key)
 	}
 
 	return m, nil

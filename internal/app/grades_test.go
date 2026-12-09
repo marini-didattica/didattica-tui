@@ -111,7 +111,7 @@ func TestRenderGradeCardUsesVariableWidth(t *testing.T) {
 		{name: "override and excluded", event: gradeEvent{Grade: 4, HasGrade: true, CountInStats: false, Published: true, Override: true}, width: gradeCardMinWidth + 3, parts: []string{"4.0", "🮇", "⊘"}},
 	}
 	for _, test := range cases {
-		card := renderGradeCard(test.event, 0, false, false)
+		card := renderGradeCard(test.event, 0, false, false, false)
 		if got := lipgloss.Width(card); got != test.width {
 			t.Fatalf("%s card width = %d, want %d", test.name, got, test.width)
 		}
@@ -898,7 +898,7 @@ func TestGradesJumpToCorrection(t *testing.T) {
 // The card state lives on its borders: the override is a solid right border
 // and the unpublished state a dashed left border.
 func TestGradeCardBordersCarryTheState(t *testing.T) {
-	plain := ansi.Strip(renderGradeCard(gradeEvent{Grade: 6, HasGrade: true, CountInStats: true, Published: true}, 0, false, false))
+	plain := ansi.Strip(renderGradeCard(gradeEvent{Grade: 6, HasGrade: true, CountInStats: true, Published: true}, 0, false, false, false))
 	if strings.HasPrefix(plain, "⡇") || strings.HasPrefix(plain, "▎") {
 		t.Fatalf("a published vote must not carry border marks: %q", plain)
 	}
@@ -906,14 +906,14 @@ func TestGradeCardBordersCarryTheState(t *testing.T) {
 		t.Fatalf("a plain card must be 5 blank-edged cells: %q", plain)
 	}
 
-	unpublished := []rune(ansi.Strip(renderGradeCard(gradeEvent{Grade: 6, HasGrade: true, CountInStats: true}, 0, false, false)))
+	unpublished := []rune(ansi.Strip(renderGradeCard(gradeEvent{Grade: 6, HasGrade: true, CountInStats: true}, 0, false, false, false)))
 	if len(unpublished) != gradeCardMinWidth || unpublished[0] != '⡇' || unpublished[gradeCardMinWidth-1] != ' ' {
 		t.Fatalf("the dotted bar must sit on the left only: %q", string(unpublished))
 	}
 
 	override := []rune(ansi.Strip(renderGradeCard(
 		gradeEvent{Grade: 6, HasGrade: true, CountInStats: true, Published: true, Override: true},
-		0, false, false,
+		0, false, false, false,
 	)))
 	if len(override) != gradeCardMinWidth || override[0] != ' ' || override[gradeCardMinWidth-1] != '🮇' {
 		t.Fatalf("the solid bar must sit on the right only: %q", string(override))
@@ -921,7 +921,7 @@ func TestGradeCardBordersCarryTheState(t *testing.T) {
 
 	both := []rune(ansi.Strip(renderGradeCard(
 		gradeEvent{Grade: 6, HasGrade: true, CountInStats: true, Override: true},
-		0, false, false,
+		0, false, false, false,
 	)))
 	if len(both) != gradeCardMinWidth || both[0] != '⡇' || both[gradeCardMinWidth-1] != '🮇' {
 		t.Fatalf("unpublished and override must combine: %q", string(both))

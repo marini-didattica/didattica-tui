@@ -175,8 +175,8 @@ func TestViewConfiguresTerminalModes(t *testing.T) {
 	if !view.AltScreen {
 		t.Fatal("View() must enable the alternate screen")
 	}
-	if view.MouseMode != tea.MouseModeCellMotion {
-		t.Fatalf("mouse mode = %v, want cell motion", view.MouseMode)
+	if view.MouseMode != tea.MouseModeAllMotion {
+		t.Fatalf("mouse mode = %v, want all motion", view.MouseMode)
 	}
 	if view.Content != m.renderContent() {
 		t.Fatal("View() content must match the rendered model")
