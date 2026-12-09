@@ -2489,6 +2489,9 @@ func (m Model) handleManifestKey(key string) (tea.Model, tea.Cmd) {
 	if key == "ctrl+c" {
 		return m, tea.Quit
 	}
+	if m.picker != nil {
+		return m.handlePickerKey(key)
+	}
 	if editor.Dislocation != nil {
 		return m.handleDislocationKey(key)
 	}
@@ -2528,13 +2531,21 @@ func (m Model) handleManifestKey(key string) (tea.Model, tea.Cmd) {
 				editor.setStatus("no dislocation to delete", false)
 				return m, nil
 			}
-			delete(editor.Data, dislocationKey)
-			if err := editor.write(); err != nil {
-				editor.setStatus("write manifest: "+err.Error(), true)
-				return m, nil
+			target := deleteTarget{
+				kind:  deleteJSONKey,
+				path:  editor.Path,
+				key:   dislocationKey,
+				title: "dislocation · " + editor.Label,
 			}
-			editor.setStatus("dislocation deleted", false)
-			editor.clamp()
+			m.pendingDelete = &target
+			m.picker = &Picker{
+				Title: "Delete · " + target.title,
+				Kind:  PickerDelete,
+				Items: []PickerItem{
+					{Label: "delete"},
+					{Label: "cancel"},
+				},
+			}
 			return m, nil
 		case "esc", "q":
 			return m.closeManifestEditor()

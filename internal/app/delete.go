@@ -23,12 +23,16 @@ const (
 	deleteDir
 	// deleteEntry removes one entry from a single-grade file.
 	deleteEntry
+	// deleteJSONKey removes one key from a JSON object, such as the
+	// sitting plan stored in a correction manifest.
+	deleteJSONKey
 )
 
 // deleteTarget is the disk object a confirmation popup refers to.
 type deleteTarget struct {
 	kind       deleteKind
 	path       string
+	key        string // deleteJSONKey: the object key to remove
 	studentKey string // deleteEntry: the student the entry belongs to
 	entryIndex int    // deleteEntry: position of the entry
 	title      string // shown in the popup, status bar and undo messages
@@ -212,6 +216,33 @@ func (m Model) performDelete(target deleteTarget) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		op.entry = entry
+	case deleteJSONKey:
+		data, err := os.ReadFile(target.path)
+		if err != nil {
+			m.setStatus("read: "+err.Error(), true)
+			return m, nil
+		}
+		object, err := readJSONObject(target.path)
+		if err != nil {
+			m.setStatus("read: "+err.Error(), true)
+			return m, nil
+		}
+		if _, ok := object[target.key]; !ok {
+			m.setStatus("delete: key not found", true)
+			return m, nil
+		}
+		op.files = []undoFile{{path: target.path, data: data}}
+		delete(object, target.key)
+		if err := writeJSONObject(target.path, object); err != nil {
+			m.setStatus("delete: "+err.Error(), true)
+			return m, nil
+		}
+	}
+
+	if target.kind == deleteJSONKey && m.manifest != nil && m.manifest.Path == target.path {
+		delete(m.manifest.Data, target.key)
+		m.manifest.clamp()
+		m.manifest.setStatus("dislocation deleted", false)
 	}
 
 	m.pushUndo(op)
@@ -224,6 +255,9 @@ func (m Model) performDelete(target deleteTarget) (tea.Model, tea.Cmd) {
 // pane) when the file it edits has just been deleted: saving it would
 // resurrect the deleted content.
 func (m *Model) dropStaleEditors(target deleteTarget) {
+	if target.kind == deleteJSONKey {
+		return
+	}
 	stale := func(editor *ManifestEditor) bool {
 		if editor == nil || editor.Path == "" {
 			return false
@@ -254,7 +288,7 @@ func (m Model) undoDelete() (tea.Model, tea.Cmd) {
 	m.undoStack = m.undoStack[:len(m.undoStack)-1]
 
 	switch op.target.kind {
-	case deleteFile:
+	case deleteFile, deleteJSONKey:
 		if err := os.MkdirAll(filepath.Dir(op.target.path), 0o755); err != nil {
 			m.setStatus("undo: "+err.Error(), true)
 			return m, nil

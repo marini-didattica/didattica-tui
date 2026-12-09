@@ -385,6 +385,13 @@ func TestDislocationDeleteFromManifestRow(t *testing.T) {
 		t.Fatal(err)
 	}
 	m = press(m, "G", "d")
+	if m.picker == nil || m.picker.Kind != PickerDelete {
+		t.Fatalf("expected a delete confirmation, got %#v", m.picker)
+	}
+	if out := m.plainContent(); !strings.Contains(out, "Delete · dislocation") {
+		t.Fatalf("confirmation popup not rendered:\n%s", out)
+	}
+	m = press(m, "enter")
 	object, err := readJSONObject(path)
 	if err != nil {
 		t.Fatal(err)

@@ -1088,7 +1088,16 @@ const (
 
 func (m Model) handleManifestMouse(msg tea.MouseMsg, mouse tea.Mouse) (tea.Model, tea.Cmd) {
 	editor := m.manifest
-	if editor == nil || editor.Dislocation == nil {
+	if editor == nil {
+		return m, nil
+	}
+	if m.picker != nil {
+		if _, ok := msg.(tea.MouseClickMsg); ok {
+			return m.handleModalMouse(mouse)
+		}
+		return m, nil
+	}
+	if editor.Dislocation == nil {
 		return m, nil
 	}
 	d := editor.Dislocation
