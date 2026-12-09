@@ -23,6 +23,7 @@ func (m Model) View() tea.View {
 	view := tea.NewView(m.renderContent())
 	view.AltScreen = true
 	view.MouseMode = tea.MouseModeAllMotion
+	view.BackgroundColor = ui.AppBg
 	return view
 }
 
@@ -262,14 +263,15 @@ func (m Model) renderRightPane(width, height int) string {
 		detail = append(detail[:maxDetail-1], ui.DimStyle.Render("…"))
 	}
 
-	listHeight := bodyRows - len(detail)
+	listHeight := bodyRows - len(detail) - 1
 	if listHeight < 2 {
 		listHeight = 2
 	}
 	list := m.renderScrollable(m.rightItems(), m.rightCursor, listHeight, m.listHover(FocusRight), width-4)
 
-	body := make([]string, 0, len(detail)+len(list))
+	body := make([]string, 0, len(detail)+1+len(list))
 	body = append(body, detail...)
+	body = append(body, "")
 	body = append(body, list...)
 
 	return ui.Pane(title, body, width, height, m.focus == FocusRight)

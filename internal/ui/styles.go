@@ -55,6 +55,8 @@ func DarkBackground() bool {
 }
 
 var (
+	// AppBg matches the default OpenCode theme background.
+	AppBg       = AdaptiveColor{Light: lipgloss.Color("#ffffff"), Dark: lipgloss.Color("#080808")}
 	Accent      = AdaptiveColor{Light: lipgloss.Color("#1f6feb"), Dark: lipgloss.Color("#7aa2f7")}
 	AccentHover = AdaptiveColor{Light: lipgloss.Color("#3b82f6"), Dark: lipgloss.Color("#a5c8ff")}
 	InkHover    = AdaptiveColor{Light: lipgloss.Color("#57606a"), Dark: lipgloss.Color("#e6edff")}

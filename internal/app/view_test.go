@@ -209,6 +209,9 @@ func TestViewConfiguresTerminalModes(t *testing.T) {
 	if view.MouseMode != tea.MouseModeAllMotion {
 		t.Fatalf("mouse mode = %v, want all motion", view.MouseMode)
 	}
+	if view.BackgroundColor == nil {
+		t.Fatal("View() must apply the app background color")
+	}
 	if view.Content != m.renderContent() {
 		t.Fatal("View() content must match the rendered model")
 	}
