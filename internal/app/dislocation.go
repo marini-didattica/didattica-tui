@@ -2,10 +2,8 @@ package app
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 
@@ -283,253 +281,6 @@ func (c dislocationCell) manifestValue() map[string]any {
 	return value
 }
 
-// --- Typst reading ---------------------------------------------------------
-
-// typValue is a tiny Typst literal tree, enough to read the #dislocazione(...)
-// calls used by the existing correction files.
-type typValue struct {
-	kind  string
-	text  string
-	items []typValue
-}
-
-type typParser struct {
-	src []rune
-	pos int
-}
-
-func dislocazioneFromTypst(source string) (dislocationData, bool) {
-	index := strings.Index(source, "#dislocazione(")
-	if index < 0 {
-		return dislocationData{}, false
-	}
-	parser := &typParser{src: []rune(source), pos: index + len("#dislocazione")}
-	if !parser.consume('(') {
-		return dislocationData{}, false
-	}
-	positional, named := parser.parseArguments()
-
-	data := dislocationData{}
-	if len(positional) > 0 && positional[0].kind == "array" {
-		for _, rawRow := range positional[0].items {
-			if rawRow.kind != "array" {
-				continue
-			}
-			row := make([]dislocationCell, 0, len(rawRow.items))
-			for _, rawCell := range rawRow.items {
-				switch rawCell.kind {
-				case "string":
-					row = append(row, dislocationCell{
-						Kind: dislocationStudent,
-						Name: strings.Join(strings.Fields(rawCell.text), " "),
-					})
-				default:
-					row = append(row, dislocationCell{Kind: dislocationEmpty})
-				}
-			}
-			data.Rows = append(data.Rows, row)
-		}
-	}
-	if len(data.Rows) == 0 {
-		return dislocationData{}, false
-	}
-	if columns, ok := named["columns"]; ok {
-		if value, err := strconv.Atoi(columns.text); err == nil {
-			data.Columns = value
-		}
-	}
-	if absent, ok := named["absent"]; ok && absent.kind == "array" {
-		for _, item := range absent.items {
-			if item.kind == "string" && strings.TrimSpace(item.text) != "" {
-				data.Absent = append(data.Absent, strings.Join(strings.Fields(item.text), " "))
-			}
-		}
-	}
-	data.normalize()
-	return data, true
-}
-
-func (p *typParser) parseArguments() ([]typValue, map[string]typValue) {
-	positional := make([]typValue, 0)
-	named := make(map[string]typValue)
-	for {
-		p.skip()
-		if p.eof() || p.peek() == ')' {
-			p.consume(')')
-			break
-		}
-		save := p.pos
-		if name, ok := p.parseIdentifier(); ok {
-			p.skip()
-			if p.consume(':') {
-				value := p.parseValue()
-				named[name] = value
-				p.skip()
-				p.consume(',')
-				continue
-			}
-			p.pos = save
-		}
-		value := p.parseValue()
-		positional = append(positional, value)
-		p.skip()
-		if !p.consume(',') && p.peek() == ')' {
-			p.consume(')')
-			break
-		}
-	}
-	return positional, named
-}
-
-func (p *typParser) parseValue() typValue {
-	p.skip()
-	if p.eof() {
-		return typValue{kind: "none"}
-	}
-	switch p.peek() {
-	case '(':
-		p.pos++
-		items := make([]typValue, 0)
-		for {
-			p.skip()
-			if p.eof() {
-				break
-			}
-			if p.peek() == ')' {
-				p.pos++
-				break
-			}
-			items = append(items, p.parseValue())
-			p.skip()
-			if p.peek() == ',' {
-				p.pos++
-				continue
-			}
-			if p.peek() == ')' {
-				p.pos++
-				break
-			}
-		}
-		return typValue{kind: "array", items: items}
-	case '"':
-		return typValue{kind: "string", text: p.parseString()}
-	default:
-		start := p.pos
-		for !p.eof() {
-			value := p.peek()
-			if value == ',' || value == ')' || value == ' ' || value == '\n' || value == '\r' || value == '\t' {
-				break
-			}
-			p.pos++
-		}
-		text := strings.TrimSpace(string(p.src[start:p.pos]))
-		if text == "none" {
-			return typValue{kind: "none"}
-		}
-		return typValue{kind: "literal", text: text}
-	}
-}
-
-func (p *typParser) parseString() string {
-	p.consume('"')
-	var out []rune
-	for !p.eof() {
-		value := p.src[p.pos]
-		p.pos++
-		switch value {
-		case '"':
-			return string(out)
-		case '\\':
-			if p.eof() {
-				return string(out)
-			}
-			next := p.src[p.pos]
-			p.pos++
-			switch next {
-			case 'n':
-				out = append(out, '\n')
-			case 't':
-				out = append(out, '\t')
-			case 'r':
-				out = append(out, '\r')
-			case '"', '\\':
-				out = append(out, next)
-			default:
-				out = append(out, next)
-			}
-		default:
-			out = append(out, value)
-		}
-	}
-	return string(out)
-}
-
-func (p *typParser) parseIdentifier() (string, bool) {
-	p.skip()
-	start := p.pos
-	for !p.eof() {
-		value := p.peek()
-		if (value >= 'a' && value <= 'z') || (value >= 'A' && value <= 'Z') ||
-			(value >= '0' && value <= '9') || value == '_' || value == '-' {
-			p.pos++
-			continue
-		}
-		break
-	}
-	if p.pos == start {
-		return "", false
-	}
-	return string(p.src[start:p.pos]), true
-}
-
-func (p *typParser) skip() {
-	for !p.eof() {
-		value := p.peek()
-		if value == ' ' || value == '\t' || value == '\n' || value == '\r' || value == ',' {
-			p.pos++
-			continue
-		}
-		if value == '/' && p.pos+1 < len(p.src) && p.src[p.pos+1] == '/' {
-			for !p.eof() && p.peek() != '\n' {
-				p.pos++
-			}
-			continue
-		}
-		if value == '/' && p.pos+1 < len(p.src) && p.src[p.pos+1] == '*' {
-			p.pos += 2
-			for !p.eof() {
-				if p.peek() == '*' && p.pos+1 < len(p.src) && p.src[p.pos+1] == '/' {
-					p.pos += 2
-					break
-				}
-				p.pos++
-			}
-			continue
-		}
-		break
-	}
-}
-
-func (p *typParser) consume(value rune) bool {
-	p.skip()
-	if p.eof() || p.peek() != value {
-		return false
-	}
-	p.pos++
-	return true
-}
-
-func (p *typParser) peek() rune {
-	if p.eof() {
-		return 0
-	}
-	return p.src[p.pos]
-}
-
-func (p *typParser) eof() bool {
-	return p.pos >= len(p.src)
-}
-
 // --- editor state ----------------------------------------------------------
 
 type dislocationStage int
@@ -572,6 +323,12 @@ type dislocationEditor struct {
 
 	PendingG bool
 
+	HoverActive bool
+	HoverRow    int
+	HoverCol    int
+
+	Undo []dislocationData
+
 	LastClickAt  time.Time
 	LastClickRow int
 	LastClickCol int
@@ -585,6 +342,28 @@ type dislocationEditor struct {
 func (d *dislocationEditor) setStatus(message string, isErr bool) {
 	d.Status = message
 	d.StatusErr = isErr
+}
+
+const dislocationUndoDepth = 100
+
+// pushUndo snapshots the current grid before a mutation. The snapshot is a
+// deep copy, so later edits to cells or the absent list cannot change it.
+func (d *dislocationEditor) pushUndo() {
+	d.Undo = append(d.Undo, d.Data.clone())
+	if len(d.Undo) > dislocationUndoDepth {
+		d.Undo = d.Undo[len(d.Undo)-dislocationUndoDepth:]
+	}
+}
+
+func (d *dislocationEditor) undo() bool {
+	if len(d.Undo) == 0 {
+		d.setStatus("nothing to undo", false)
+		return false
+	}
+	d.Data = d.Undo[len(d.Undo)-1]
+	d.Undo = d.Undo[:len(d.Undo)-1]
+	d.clamp()
+	return true
 }
 
 func (d *dislocationEditor) clamp() {
@@ -643,6 +422,7 @@ func (d *dislocationEditor) toggleAbsent() bool {
 		d.setStatus("a: select a station with a student", true)
 		return false
 	}
+	d.pushUndo()
 	d.Data.setAbsent(cell.Name, !d.Data.isAbsent(cell.Name))
 	return true
 }
@@ -663,6 +443,7 @@ func (d *dislocationEditor) paste() bool {
 		d.setStatus("clipboard is empty · y copies a cell", false)
 		return false
 	}
+	d.pushUndo()
 	cell := d.Clipboard
 	d.setCurrent(cell)
 	if cell.Kind == dislocationStudent {
@@ -677,6 +458,7 @@ func (d *dislocationEditor) delete() bool {
 		d.setStatus("d: select a station with a student", true)
 		return false
 	}
+	d.pushUndo()
 	d.Clipboard = dislocationCell{
 		Kind: dislocationStudent,
 		Name: cell.Name,
@@ -741,6 +523,7 @@ func (d *dislocationEditor) cycleSuggestion(delta int) {
 
 func (d *dislocationEditor) commitCellEdit() {
 	name := strings.TrimSpace(d.EditValue)
+	d.pushUndo()
 	if name == "" {
 		d.setCurrent(dislocationCell{Kind: dislocationEmpty})
 		d.setStatus("station cleared", false)
@@ -801,29 +584,22 @@ func (d *dislocationEditor) newDataFromSize() dislocationData {
 
 // --- model integration -----------------------------------------------------
 
-// typstDislocationPath is the legacy file whose absence enables the "add
-// dislocation" entry. The new data lives in the manifest, but existing cohorts
-// still carry the Typst seating plan in misc/.
-func (e *ManifestEditor) typstDislocationPath() string {
-	return filepath.Join(filepath.Dir(e.Path), "misc", "dislocazione.typ")
-}
-
 func (e *ManifestEditor) hasManifestDislocation() bool {
 	_, ok := dislocationFromManifest(e.Data)
 	return ok
 }
 
+// showDislocationRow keeps the seating-plan entry visible for every correction
+// manifest. Legacy misc/dislocazione.typ files are ignored entirely.
 func (e *ManifestEditor) showDislocationRow() bool {
-	if e.Kind != manifestCorrection {
-		return false
+	return e.Kind == manifestCorrection
+}
+
+func (m Model) dislocationClass(path string) string {
+	if cohort := m.cohortByManifestPath(path); cohort != nil {
+		return cohort.Class
 	}
-	if e.hasManifestDislocation() {
-		return true
-	}
-	if _, err := os.Stat(e.typstDislocationPath()); err == nil {
-		return false
-	}
-	return true
+	return ""
 }
 
 func (m Model) openDislocationFlow() (tea.Model, tea.Cmd) {
@@ -838,15 +614,21 @@ func (m Model) openDislocationFlow() (tea.Model, tea.Cmd) {
 	}
 	editor.Dislocation = &dislocationEditor{
 		Stage:   dislocationPickSource,
-		Sources: m.dislocationSources(),
+		Sources: m.dislocationSources(m.dislocationClass(editor.Path)),
 	}
 	editor.Dislocation.setStatus("choose a seating plan or create a new one", false)
 	return m, nil
 }
 
-func (m Model) dislocationSources() []dislocationSource {
+func (m Model) dislocationSources(class string) []dislocationSource {
+	if class == "" {
+		return nil
+	}
 	sources := make([]dislocationSource, 0)
 	for _, cohort := range m.state.Cohorts {
+		if cohort.Class != class {
+			continue
+		}
 		dir := cohort.Dir
 		if dir == "" && cohort.ManifestPath != "" {
 			dir = filepath.Dir(cohort.ManifestPath)
@@ -867,27 +649,6 @@ func (m Model) dislocationSources() []dislocationSource {
 			if data, ok := dislocationFromManifest(object); ok {
 				sources = append(sources, dislocationSource{
 					Label: base + " · manifest",
-					Data:  data,
-				})
-			}
-		}
-
-		entries, err := os.ReadDir(filepath.Join(dir, "misc"))
-		if err != nil {
-			continue
-		}
-		for _, entry := range entries {
-			name := entry.Name()
-			if !strings.HasPrefix(name, "dislocazione") || !strings.HasSuffix(name, ".typ") {
-				continue
-			}
-			body, err := os.ReadFile(filepath.Join(dir, "misc", name))
-			if err != nil {
-				continue
-			}
-			if data, ok := dislocazioneFromTypst(string(body)); ok {
-				sources = append(sources, dislocationSource{
-					Label: base + " · " + strings.TrimSuffix(name, ".typ"),
 					Data:  data,
 				})
 			}
@@ -971,6 +732,18 @@ func (m Model) handleDislocationKey(key string) (tea.Model, tea.Cmd) {
 	d := editor.Dislocation
 	if key == "ctrl+c" {
 		return m, tea.Quit
+	}
+	if !d.CellEditing && !(d.Stage == dislocationPickSource && d.Searching) {
+		switch key {
+		case "1":
+			return m.switchMode(ModeCorrections)
+		case "2":
+			return m.switchMode(ModeTests)
+		case "3":
+			return m.switchMode(ModeGrades)
+		case "4":
+			return m.switchMode(ModeSingleGrades)
+		}
 	}
 	switch d.Stage {
 	case dislocationPickSource:
@@ -1195,13 +968,20 @@ func (m Model) handleDislocationGridKey(key string) (tea.Model, tea.Cmd) {
 			d.persist(editor)
 		}
 	case "e":
+		d.pushUndo()
 		d.setCurrent(dislocationCell{Kind: dislocationEmpty})
 		d.persist(editor)
 		d.setStatus("empty station", false)
 	case "s":
+		d.pushUndo()
 		d.setCurrent(dislocationCell{Kind: dislocationSpace})
 		d.persist(editor)
 		d.setStatus("space", false)
+	case "u":
+		if d.undo() {
+			d.persist(editor)
+			d.setStatus("undo", false)
+		}
 	case "y":
 		if d.yank() {
 			if d.Clipboard.Kind == dislocationStudent {
@@ -1304,29 +1084,22 @@ func (m Model) handleManifestMouse(msg tea.MouseMsg, mouse tea.Mouse) (tea.Model
 	if editor == nil || editor.Dislocation == nil {
 		return m, nil
 	}
-	if _, ok := msg.(tea.MouseClickMsg); !ok || mouse.Button != tea.MouseLeft {
-		return m, nil
-	}
 	d := editor.Dislocation
-	if d.CellEditing {
+	layout := m.dislocationViewLayout()
+
+	switch msg.(type) {
+	case tea.MouseMotionMsg:
+		return m.handleDislocationHover(d, mouse, layout)
+	case tea.MouseClickMsg:
+		if mouse.Button != tea.MouseLeft || d.CellEditing {
+			return m, nil
+		}
+	default:
 		return m, nil
 	}
 
-	bodyHeight := m.bodyHeightForMouse()
-	boxWidth, boxHeight := manifestBoxSize(m.width, bodyHeight)
-	paneX := (m.width - boxWidth) / 2
-	paneY := m.bodyTop() + (bodyHeight-boxHeight)/2
-	contentX := paneX + 2
-	contentY := paneY + 2
-
-	lines, selected := m.dislocationLines(boxWidth - 4)
-	capacity := boxHeight - 3
-	if capacity < 1 {
-		capacity = 1
-	}
-	offset := editorScrollOffset(selected, capacity, len(lines))
-	contentLine := mouse.Y - contentY + offset
-	relativeX := mouse.X - contentX
+	contentLine := mouse.Y - layout.contentY + layout.offset
+	relativeX := mouse.X - layout.contentX
 	if relativeX < 0 {
 		return m, nil
 	}
@@ -1345,14 +1118,14 @@ func (m Model) handleManifestMouse(msg tea.MouseMsg, mouse tea.Mouse) (tea.Model
 		d.SourceCursor = index
 		return m.chooseDislocationSource()
 	case dislocationPickSize:
-		row, col, ok := dislocationGridHit(contentLine, relativeX, 10, 10, boxWidth-4)
+		row, col, ok := dislocationGridHit(contentLine, relativeX, 10, 10, layout.width)
 		if !ok {
 			return m, nil
 		}
 		d.NewRow, d.NewCol = row, col
 		return m.createDislocation()
 	default:
-		row, col, ok := dislocationGridHit(contentLine, relativeX, d.Data.rowCount(), d.Data.colCount(), boxWidth-4)
+		row, col, ok := dislocationGridHit(contentLine, relativeX, d.Data.rowCount(), d.Data.colCount(), layout.width)
 		if !ok {
 			return m, nil
 		}
@@ -1372,6 +1145,52 @@ func (m Model) handleManifestMouse(msg tea.MouseMsg, mouse tea.Mouse) (tea.Model
 		}
 		return m, nil
 	}
+}
+
+type dislocationViewLayout struct {
+	width    int
+	offset   int
+	contentX int
+	contentY int
+}
+
+func (m Model) dislocationViewLayout() dislocationViewLayout {
+	bodyHeight := m.bodyHeightForMouse()
+	boxWidth, boxHeight := manifestBoxSize(m.width, bodyHeight)
+	paneX := (m.width - boxWidth) / 2
+	paneY := m.bodyTop() + (bodyHeight-boxHeight)/2
+	lines, selected := m.dislocationLines(boxWidth - 4)
+	capacity := boxHeight - 3
+	if capacity < 1 {
+		capacity = 1
+	}
+	return dislocationViewLayout{
+		width:    boxWidth - 4,
+		offset:   editorScrollOffset(selected, capacity, len(lines)),
+		contentX: paneX + 2,
+		contentY: paneY + 2,
+	}
+}
+
+func (m Model) handleDislocationHover(d *dislocationEditor, mouse tea.Mouse, layout dislocationViewLayout) (tea.Model, tea.Cmd) {
+	d.HoverActive = false
+	contentLine := mouse.Y - layout.contentY + layout.offset
+	relativeX := mouse.X - layout.contentX
+	if relativeX >= 0 {
+		switch d.Stage {
+		case dislocationPickSize:
+			if row, col, ok := dislocationGridHit(contentLine, relativeX, 10, 10, layout.width); ok {
+				d.HoverActive = true
+				d.HoverRow, d.HoverCol = row, col
+			}
+		case dislocationEditGrid:
+			if row, col, ok := dislocationGridHit(contentLine, relativeX, d.Data.rowCount(), d.Data.colCount(), layout.width); ok {
+				d.HoverActive = true
+				d.HoverRow, d.HoverCol = row, col
+			}
+		}
+	}
+	return m, nil
 }
 
 func dislocationGridHit(contentLine, x, rows, columns, width int) (int, int, bool) {
@@ -1485,7 +1304,7 @@ func (m Model) dislocationSizeLines(width int) ([]string, int) {
 		"",
 		"",
 	}
-	lines = append(lines, dislocationGridLines(dislocationData{}, 10, 10, d.NewRow, d.NewCol, true, width)...)
+	lines = append(lines, dislocationGridLines(dislocationData{}, 10, 10, d.NewRow, d.NewCol, true, d.HoverActive, d.HoverRow, d.HoverCol, width)...)
 	lines = append(lines, "", ui.DimStyle.Render("highlighted area becomes the classroom grid"))
 	warning := m.dislocationCapacityWarning(rows * columns)
 	if warning != "" {
@@ -1513,7 +1332,7 @@ func (m Model) dislocationGridLines(width int) ([]string, int) {
 			info = "empty station"
 		}
 	}
-	hint := "hjkl move · HJKL 5 · gg/G · 0/$ · i edit · a absent · e empty · s space · y/p copy/paste · d delete · esc close"
+	hint := "hjkl move · HJKL 5 · gg/G · 0/$ · i edit · a absent · e empty · s space · y/p copy/paste · d delete · u undo · esc close"
 	lines := []string{
 		ui.DimStyle.Render(ui.Truncate(hint, width)),
 		"",
@@ -1521,7 +1340,7 @@ func (m Model) dislocationGridLines(width int) ([]string, int) {
 		"",
 		"",
 	}
-	lines = append(lines, dislocationGridLines(d.Data, d.Data.rowCount(), d.Data.colCount(), d.Row, d.Col, false, width)...)
+	lines = append(lines, dislocationGridLines(d.Data, d.Data.rowCount(), d.Data.colCount(), d.Row, d.Col, false, d.HoverActive, d.HoverRow, d.HoverCol, width)...)
 	lines = append(lines, "", renderDislocationLegend(width))
 	missing := m.dislocationMissingStudents(d.Data)
 	if len(missing) > 0 {
@@ -1607,7 +1426,7 @@ func (m Model) dislocationEditLines(width int) []string {
 	return lines
 }
 
-func dislocationGridLines(data dislocationData, rows, columns, cursorRow, cursorCol int, sizeSelect bool, width int) []string {
+func dislocationGridLines(data dislocationData, rows, columns, cursorRow, cursorCol int, sizeSelect, hoverActive bool, hoverRow, hoverCol, width int) []string {
 	if rows <= 0 || columns <= 0 {
 		return nil
 	}
@@ -1622,8 +1441,9 @@ func dislocationGridLines(data dislocationData, rows, columns, cursorRow, cursor
 			}
 			selected := row == cursorRow && col == cursorCol
 			highlighted := sizeSelect && row <= cursorRow && col <= cursorCol
+			hovered := hoverActive && row == hoverRow && col == hoverCol
 			absent := contents.Kind == dislocationStudent && data.isAbsent(contents.Name)
-			cellLines[col] = renderDislocationCell(contents, absent, selected, highlighted, cellWidth)
+			cellLines[col] = renderDislocationCell(contents, absent, selected, highlighted, hovered, cellWidth)
 		}
 		for line := 0; line < 3; line++ {
 			parts := make([]string, 0, columns)
@@ -1650,59 +1470,88 @@ func dislocationCellWidth(width, columns int) int {
 	return cellWidth
 }
 
-func renderDislocationCell(cell dislocationCell, absent, selected, highlighted bool, width int) []string {
-	if width < 4 {
-		width = 4
+// renderDislocationCell draws a borderless tinted block. The three lines keep
+// the mouse grid geometry simple and give the plan some visual weight.
+func renderDislocationCell(cell dislocationCell, absent, selected, highlighted, hovered bool, width int) []string {
+	if width < 1 {
+		width = 1
 	}
-	inner := width - 2
 	label := ""
-	topLeft, topRight, bottomLeft, bottomRight, horizontal, vertical := "┌", "┐", "└", "┘", "─", "│"
 	switch cell.Kind {
 	case dislocationStudent:
-		topLeft, topRight, bottomLeft, bottomRight = "╭", "╮", "╰", "╯"
 		label = abbreviation(cell.Name)
 		if absent {
 			label = "× " + label
 		}
 	case dislocationSpace:
-		horizontal, vertical = "┄", "┊"
 		label = "spazio"
 	default:
 		label = "libero"
 	}
-	label = ui.Truncate(label, inner)
-	padding := inner - lipgloss.Width(label)
-	left := padding / 2
-	right := padding - left
-
-	top := topLeft + strings.Repeat(horizontal, inner) + topRight
-	middle := vertical + strings.Repeat(" ", left) + label + strings.Repeat(" ", right) + vertical
-	bottom := bottomLeft + strings.Repeat(horizontal, inner) + bottomRight
-
-	style := ui.DimStyle
-	if cell.Kind == dislocationStudent {
-		style = ui.Success
+	label = ui.Truncate(label, width)
+	blank := strings.Repeat(" ", width)
+	lines := []string{
+		blank,
+		centerDislocationText(label, width),
+		blank,
 	}
-	if absent {
-		style = ui.Warn
-	}
-	if cell.Kind == dislocationSpace {
-		style = ui.Override
-	}
-	if selected {
-		style = meSelectedStyle
-	}
-	lines := []string{top, middle, bottom}
-	if highlighted {
-		for index := range lines {
-			lines[index] = meSelectedStyle.Render(lines[index])
-		}
-		return lines
-	}
+	style := dislocationCellStyle(cell.Kind, absent, selected, highlighted, hovered)
 	for index := range lines {
 		lines[index] = style.Render(lines[index])
 	}
 	return lines
+}
+
+func centerDislocationText(value string, width int) string {
+	value = ui.Truncate(value, width)
+	padding := width - lipgloss.Width(value)
+	if padding < 0 {
+		padding = 0
+	}
+	left := padding / 2
+	right := padding - left
+	return strings.Repeat(" ", left) + value + strings.Repeat(" ", right)
+}
+
+func dislocationCellStyle(kind dislocationCellKind, absent, selected, highlighted, hovered bool) lipgloss.Style {
+	if selected || highlighted {
+		background := ui.SelBg
+		if hovered {
+			background = ui.SelBgHover
+		}
+		style := lipgloss.NewStyle().Background(background).Foreground(ui.Accent)
+		if selected {
+			style = style.Bold(true)
+		}
+		return style
+	}
+	if absent {
+		background := ui.YellowBg
+		if hovered {
+			background = ui.YellowBgHover
+		}
+		return lipgloss.NewStyle().Background(background).Foreground(ui.Ink).Bold(true)
+	}
+	switch kind {
+	case dislocationStudent:
+		background := ui.GreenBg
+		if hovered {
+			background = ui.GreenBgHover
+		}
+		return lipgloss.NewStyle().Background(background).Foreground(ui.Ink)
+	case dislocationSpace:
+		background := ui.MagentaBg
+		if hovered {
+			background = ui.MagentaHover
+		}
+		return lipgloss.NewStyle().Background(background).Foreground(ui.Ink)
+	default:
+		background := ui.DimBg
+		if hovered {
+			background = ui.DimBgHover
+		}
+		return lipgloss.NewStyle().Background(background).Foreground(ui.Dim)
+	}
 }
 
 // abbreviation turns "Mario Marino" into "M. Marino" for the compact cells.

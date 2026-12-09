@@ -22,7 +22,12 @@ type viewItem struct {
 func (m Model) View() tea.View {
 	view := tea.NewView(m.renderContent())
 	view.AltScreen = true
+	// Cell motion only reports movement while a button is held. The seating
+	// plan editor needs free hover tracking, so it opts into all-motion.
 	view.MouseMode = tea.MouseModeCellMotion
+	if m.manifest != nil && m.manifest.Dislocation != nil {
+		view.MouseMode = tea.MouseModeAllMotion
+	}
 	return view
 }
 
@@ -173,7 +178,7 @@ func (m Model) hintLine() string {
 			case dislocationPickSize:
 				return "dislocation · hjkl move · HJKL 5 · gg/G · ⏎ create · mouse click creates · esc back"
 			default:
-				return "dislocation · hjkl move · HJKL 5 · gg/G · 0/$ · i edit · a absent · e empty · s space · y/p copy/paste · d delete · esc close"
+				return "dislocation · hjkl move · HJKL 5 · gg/G · 0/$ · i edit · a absent · e empty · s space · y/p copy/paste · d delete · u undo · esc close"
 			}
 		}
 		return "manifest · hjkl move · ctrl/alt+u/d sections · / find · i edit · s substitute · o per-set · ge exercise · a fields · e external field · E editor · esc close"
