@@ -113,13 +113,6 @@ func (m Model) renderGradesBody(width, height int) string {
 		class = data.Classes[m.gradesClass]
 	}
 
-	bar := m.renderGradeClassBar(data.Classes, class.Name, width)
-	topHeight := lipgloss.Height(bar)
-	calendarHeight := height - topHeight
-	if calendarHeight < 6 {
-		calendarHeight = 6
-	}
-
 	statsWidth := 0
 	if m.gradesPanelOpen && width >= 72 {
 		statsWidth = 30
@@ -136,17 +129,25 @@ func (m Model) renderGradesBody(width, height int) string {
 		}
 	}
 
+	bar := m.renderGradeClassBar(data.Classes, class.Name, calendarWidth)
+	barHeight := lipgloss.Height(bar)
+	calendarHeight := height - 1 - barHeight
+	if calendarHeight < 6 {
+		calendarHeight = 6
+	}
+
 	calendar := m.renderGradeCalendar(class, calendarWidth, calendarHeight)
 	if m.gradesLegend {
 		calendar = ui.OverlayBottomRightFlush(calendar, m.renderGradeLegend(class))
 	}
+	left := lipgloss.JoinVertical(lipgloss.Left, "", bar, calendar)
 	if statsWidth == 0 {
-		return lipgloss.JoinVertical(lipgloss.Left, bar, calendar)
+		return left
 	}
-	stats := m.renderGradeSidePanel(class, statsWidth, calendarHeight)
+	stats := m.renderGradeSidePanel(class, statsWidth, height-1)
 	stats = strings.Join(ui.BackgroundLines(strings.Split(stats, "\n"), statsWidth, ui.PanelBg), "\n")
-	panes := lipgloss.JoinHorizontal(lipgloss.Top, calendar, " ", stats)
-	return lipgloss.JoinVertical(lipgloss.Left, bar, panes)
+	right := lipgloss.JoinVertical(lipgloss.Left, "", stats)
+	return lipgloss.JoinHorizontal(lipgloss.Top, left, " ", right)
 }
 
 func (m Model) renderGradeClassBar(classes []gradeClassData, selected string, width int) string {
