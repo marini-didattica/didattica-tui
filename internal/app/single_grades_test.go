@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"didattica-tui/internal/config"
 	"didattica-tui/internal/materiale"
@@ -449,6 +450,17 @@ func TestSingleGradesRightNAddsGrade(t *testing.T) {
 	}
 	if m.manifest.EntryIndex != 2 {
 		t.Fatalf("entry index = %d, want 2", m.manifest.EntryIndex)
+	}
+	entries, ok := m.manifest.Data["mezzena-nicolò"].([]any)
+	if !ok || len(entries) != 3 {
+		t.Fatalf("entries = %#v, want three grades", m.manifest.Data["mezzena-nicolò"])
+	}
+	entry, ok := entries[2].(map[string]any)
+	if !ok {
+		t.Fatalf("new entry = %#v", entries[2])
+	}
+	if got := entry["date"]; got != time.Now().Format(time.DateOnly) {
+		t.Fatalf("new vote date = %#v, want today", got)
 	}
 }
 

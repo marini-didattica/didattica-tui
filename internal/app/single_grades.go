@@ -248,7 +248,10 @@ func (m Model) appendSingleGradeEntry(path, studentKey, label string) (tea.Model
 		entries = parsed
 	}
 	index := len(entries)
-	entries = append(entries, map[string]any{"grade": nil})
+	entries = append(entries, map[string]any{
+		"grade": nil,
+		"date":  time.Now().Format(time.DateOnly),
+	})
 	object[studentKey] = entries
 	return m.openSingleGradeObject(path, label, studentKey, index, object)
 }
