@@ -9,6 +9,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"didattica-tui/internal/materiale"
 )
@@ -476,6 +477,30 @@ func TestDislocationSizeHoverRemainsOnGap(t *testing.T) {
 	}
 	if out := m.plainContent(); !strings.Contains(out, "3 rows × 4 columns") {
 		t.Fatalf("hover size was lost across the gap:\n%s", out)
+	}
+}
+
+func TestDislocationHoverDoesNotShiftText(t *testing.T) {
+	m, _ := dislocationModel(t)
+	m.manifest.Dislocation = &dislocationEditor{
+		Stage: dislocationEditGrid,
+		Data: dislocationData{
+			Columns: 3,
+			Rows: [][]dislocationCell{{
+				{Kind: dislocationStudent, Name: "Mezzena Nicolò"},
+				{Kind: dislocationStudent, Name: "Rossi Mario"},
+				{Kind: dislocationEmpty},
+			}},
+		},
+	}
+	m.manifest.Dislocation.clamp()
+	base := ansi.Strip(m.plainContent())
+	x, y := m.dislocationCellPoint(0, 1)
+	next, _ := m.Update(tea.MouseMotionMsg{X: x, Y: y})
+	m = next.(Model)
+	hovered := ansi.Strip(m.plainContent())
+	if base != hovered {
+		t.Fatalf("hover changed the rendered text\nbase:\n%s\nhovered:\n%s", base, hovered)
 	}
 }
 

@@ -57,6 +57,7 @@ func DarkBackground() bool {
 var (
 	Accent      = AdaptiveColor{Light: lipgloss.Color("#1f6feb"), Dark: lipgloss.Color("#7aa2f7")}
 	AccentHover = AdaptiveColor{Light: lipgloss.Color("#3b82f6"), Dark: lipgloss.Color("#a5c8ff")}
+	InkHover    = AdaptiveColor{Light: lipgloss.Color("#57606a"), Dark: lipgloss.Color("#e6edff")}
 	Green       = AdaptiveColor{Light: lipgloss.Color("#1a7f37"), Dark: lipgloss.Color("#9ece6a")}
 	Yellow      = AdaptiveColor{Light: lipgloss.Color("#9a6700"), Dark: lipgloss.Color("#e0af68")}
 	Red         = AdaptiveColor{Light: lipgloss.Color("#cf222e"), Dark: lipgloss.Color("#f7768e")}
@@ -70,15 +71,10 @@ var (
 
 	// Tinted block backgrounds used by the seating-plan editor. The Hover
 	// variants are one step lighter so the cell under the mouse stands out.
-	GreenBg       = AdaptiveColor{Light: lipgloss.Color("#dafbe1"), Dark: lipgloss.Color("#1f3d2b")}
-	GreenBgHover  = AdaptiveColor{Light: lipgloss.Color("#effff4"), Dark: lipgloss.Color("#2d5c40")}
-	DimBg         = AdaptiveColor{Light: lipgloss.Color("#eaeef2"), Dark: lipgloss.Color("#2a2e3a")}
-	DimBgHover    = AdaptiveColor{Light: lipgloss.Color("#f6f8fa"), Dark: lipgloss.Color("#3b4252")}
-	MagentaBg     = AdaptiveColor{Light: lipgloss.Color("#f3e8ff"), Dark: lipgloss.Color("#382b4d")}
-	MagentaHover  = AdaptiveColor{Light: lipgloss.Color("#fbf5ff"), Dark: lipgloss.Color("#4d3a6b")}
-	YellowBg      = AdaptiveColor{Light: lipgloss.Color("#fff8c5"), Dark: lipgloss.Color("#3d3420")}
-	YellowBgHover = AdaptiveColor{Light: lipgloss.Color("#fffce8"), Dark: lipgloss.Color("#55492c")}
-	SelBgHover    = AdaptiveColor{Light: lipgloss.Color("#eef6ff"), Dark: lipgloss.Color("#3b4a75")}
+	GreenBg   = AdaptiveColor{Light: lipgloss.Color("#dafbe1"), Dark: lipgloss.Color("#1f3d2b")}
+	DimBg     = AdaptiveColor{Light: lipgloss.Color("#eaeef2"), Dark: lipgloss.Color("#2a2e3a")}
+	MagentaBg = AdaptiveColor{Light: lipgloss.Color("#f3e8ff"), Dark: lipgloss.Color("#382b4d")}
+	YellowBg  = AdaptiveColor{Light: lipgloss.Color("#fff8c5"), Dark: lipgloss.Color("#3d3420")}
 )
 
 var (

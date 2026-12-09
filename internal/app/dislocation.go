@@ -1543,42 +1543,37 @@ func centerDislocationText(value string, width int) string {
 
 func dislocationCellStyle(kind dislocationCellKind, absent, selected, highlighted, hovered bool) lipgloss.Style {
 	if selected || highlighted {
-		background := ui.SelBg
+		foreground := ui.Accent
 		if hovered {
-			background = ui.SelBgHover
+			foreground = ui.AccentHover
 		}
-		style := lipgloss.NewStyle().Background(background).Foreground(ui.Accent)
+		style := lipgloss.NewStyle().Background(ui.SelBg).Foreground(foreground)
 		if selected {
 			style = style.Bold(true)
 		}
 		return style
 	}
 	if absent {
-		background := ui.YellowBg
+		foreground := ui.Ink
 		if hovered {
-			background = ui.YellowBgHover
+			foreground = ui.InkHover
 		}
-		return lipgloss.NewStyle().Background(background).Foreground(ui.Ink).Bold(true)
+		return lipgloss.NewStyle().Background(ui.YellowBg).Foreground(foreground).Bold(true)
+	}
+	foreground := ui.Ink
+	if hovered {
+		foreground = ui.InkHover
 	}
 	switch kind {
 	case dislocationStudent:
-		background := ui.GreenBg
-		if hovered {
-			background = ui.GreenBgHover
-		}
-		return lipgloss.NewStyle().Background(background).Foreground(ui.Ink)
+		return lipgloss.NewStyle().Background(ui.GreenBg).Foreground(foreground)
 	case dislocationSpace:
-		background := ui.MagentaBg
-		if hovered {
-			background = ui.MagentaHover
-		}
-		return lipgloss.NewStyle().Background(background).Foreground(ui.Ink)
+		return lipgloss.NewStyle().Background(ui.MagentaBg).Foreground(foreground)
 	default:
-		background := ui.DimBg
-		if hovered {
-			background = ui.DimBgHover
+		if !hovered {
+			foreground = ui.Dim
 		}
-		return lipgloss.NewStyle().Background(background).Foreground(ui.Dim)
+		return lipgloss.NewStyle().Background(ui.DimBg).Foreground(foreground)
 	}
 }
 
