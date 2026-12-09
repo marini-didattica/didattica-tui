@@ -12,53 +12,27 @@ import (
 	"didattica-tui/internal/materiale"
 )
 
-const testDislocationTypst = `#set page(width: auto)
-#import "/typst-components/src/lib.typ": dislocazione
-
-#dislocazione(
-  (
-    (
-      "Angeli lorenzo",
-      "Barbaro Arturo",
-      none,
-    ),
-    (
-      "Laccona\nAlessandro Massimo",
-      none,
-      "Melis Riccardo",
-    ),
-  ),
-  absent: ("Melis Riccardo",),
-)
-`
-
-func TestDislocazioneFromTypst(t *testing.T) {
-	data, ok := dislocazioneFromTypst(testDislocationTypst)
-	if !ok {
-		t.Fatal("expected the typst call to be parsed")
-	}
-	if data.rowCount() != 2 || data.colCount() != 3 {
-		t.Fatalf("grid = %d×%d, want 2×3", data.rowCount(), data.colCount())
-	}
-	if got := data.Rows[0][0].Name; got != "Angeli lorenzo" {
-		t.Fatalf("first cell = %q", got)
-	}
-	if got := data.Rows[1][0].Name; got != "Laccona Alessandro Massimo" {
-		t.Fatalf("line break normalized to %q", got)
-	}
-	if data.Rows[0][2].Kind != dislocationEmpty {
-		t.Fatalf("none cell = %v, want empty", data.Rows[0][2].Kind)
-	}
-	if !data.isAbsent("Melis Riccardo") {
-		t.Fatalf("absent = %#v, want Melis Riccardo", data.Absent)
+func testDislocationData() dislocationData {
+	return dislocationData{
+		Columns: 3,
+		Rows: [][]dislocationCell{
+			{
+				{Kind: dislocationStudent, Name: "Angeli Lorenzo"},
+				{Kind: dislocationStudent, Name: "Barbaro Arturo"},
+				{Kind: dislocationEmpty},
+			},
+			{
+				{Kind: dislocationStudent, Name: "Laccona Alessandro Massimo"},
+				{Kind: dislocationSpace},
+				{Kind: dislocationStudent, Name: "Melis Riccardo"},
+			},
+		},
+		Absent: []string{"Melis Riccardo"},
 	}
 }
 
 func TestDislocazioneManifestRoundTrip(t *testing.T) {
-	data, ok := dislocazioneFromTypst(testDislocationTypst)
-	if !ok {
-		t.Fatal("parse failed")
-	}
+	data := testDislocationData()
 	encoded, err := json.Marshal(map[string]any{dislocationKey: data.manifestValue()})
 	if err != nil {
 		t.Fatal(err)
@@ -76,6 +50,9 @@ func TestDislocazioneManifestRoundTrip(t *testing.T) {
 	}
 	if decoded.Rows[1][0].Name != "Laccona Alessandro Massimo" {
 		t.Fatalf("round trip name = %q", decoded.Rows[1][0].Name)
+	}
+	if decoded.Rows[1][1].Kind != dislocationSpace {
+		t.Fatalf("round trip space = %v", decoded.Rows[1][1].Kind)
 	}
 	if !decoded.isAbsent("Melis Riccardo") {
 		t.Fatalf("round trip absent = %#v", decoded.Absent)
@@ -100,10 +77,13 @@ func TestDislocationRowAndNewGridFlow(t *testing.T) {
 		t.Fatalf("stage = %#v, want source picker", m.manifest.Dislocation)
 	}
 	out = m.plainContent()
-	for _, expected := range []string{"SEATING PLANS", "1d / prova-1", "create a new dislocation"} {
+	for _, expected := range []string{"SEATING PLANS", "2c / esercitazione-1", "create a new dislocation"} {
 		if !strings.Contains(out, expected) {
 			t.Fatalf("source picker does not contain %q\n%s", expected, out)
 		}
+	}
+	if strings.Contains(out, "1d / prova-1") {
+		t.Fatalf("source picker should not list another class:\n%s", out)
 	}
 
 	// The only source is the fixture, so the last entry creates a new plan.
@@ -226,18 +206,22 @@ func TestDislocationMissingStudentWarning(t *testing.T) {
 	}
 }
 
-func TestDislocationRowHiddenWhenLegacyTypstExists(t *testing.T) {
+func TestDislocationLegacyTypstIsIgnored(t *testing.T) {
 	m, _ := dislocationModel(t)
 	misc := filepath.Join(filepath.Dir(m.manifest.Path), "misc")
 	if err := os.MkdirAll(misc, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(misc, "dislocazione.typ"), []byte(testDislocationTypst), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(misc, "dislocazione.typ"), []byte("#dislocazione(((\"Vecchio Nome\",),))"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	rows := m.manifest.rows()
-	if len(rows) == 0 || rows[len(rows)-1].Kind == meRowDislocation {
-		t.Fatalf("a legacy Typst plan should hide the add row: %#v", rows)
+	if len(rows) == 0 || rows[len(rows)-1].Kind != meRowDislocation {
+		t.Fatalf("legacy Typst files must not hide the add row: %#v", rows)
+	}
+	out := m.plainContent()
+	if !strings.Contains(out, "add dislocation") {
+		t.Fatalf("legacy Typst file should be ignored:\n%s", out)
 	}
 }
 
@@ -257,6 +241,94 @@ func TestDislocationRowShowsEditAfterSave(t *testing.T) {
 	out := m.plainContent()
 	if !strings.Contains(out, "seating plan · 1×1") {
 		t.Fatalf("saved plan not rendered:\n%s", out)
+	}
+}
+
+func TestDislocationUndo(t *testing.T) {
+	m, _ := dislocationModel(t)
+	m.manifest.Dislocation = &dislocationEditor{
+		Stage: dislocationEditGrid,
+		Data: dislocationData{
+			Columns: 1,
+			Rows:    [][]dislocationCell{{{Kind: dislocationEmpty}}},
+		},
+	}
+	m.manifest.Dislocation.clamp()
+	m = press(m, "i")
+	m.manifest.Dislocation.EditValue = "Mezzena Nicolò"
+	m.manifest.Dislocation.EditCursor = len([]rune("Mezzena Nicolò"))
+	m = press(m, "enter")
+	if m.manifest.Dislocation.Data.Rows[0][0].Kind != dislocationStudent {
+		t.Fatal("expected the student to be committed")
+	}
+	m = press(m, "s")
+	if m.manifest.Dislocation.Data.Rows[0][0].Kind != dislocationSpace {
+		t.Fatal("expected s to replace the student with a space")
+	}
+	m = press(m, "u")
+	if got := m.manifest.Dislocation.Data.Rows[0][0]; got.Kind != dislocationStudent || got.Name != "Mezzena Nicolò" {
+		t.Fatalf("first undo = %#v, want the student back", got)
+	}
+	m = press(m, "u")
+	if got := m.manifest.Dislocation.Data.Rows[0][0]; got.Kind != dislocationEmpty {
+		t.Fatalf("second undo = %#v, want the empty station", got)
+	}
+	object, err := readJSONObject(m.manifest.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if object[dislocationKey] == nil {
+		t.Fatal("undo should persist the restored plan")
+	}
+}
+
+func TestDislocationPaneShortcutsWork(t *testing.T) {
+	m, _ := dislocationModel(t)
+	m.manifest.Dislocation = &dislocationEditor{
+		Stage: dislocationEditGrid,
+		Data: dislocationData{
+			Columns: 1,
+			Rows:    [][]dislocationCell{{{Kind: dislocationEmpty}}},
+		},
+	}
+	m.manifest.Dislocation.clamp()
+	m = press(m, "2")
+	if m.mode != ModeTests {
+		t.Fatalf("mode = %v, want tests", m.mode)
+	}
+	if m.manifestStash[ModeCorrections] == nil {
+		t.Fatal("the seating-plan editor should be stashed when switching panes")
+	}
+}
+
+func TestDislocationHoverTracksCells(t *testing.T) {
+	m, _ := dislocationModel(t)
+	m.manifest.Dislocation = &dislocationEditor{
+		Stage: dislocationEditGrid,
+		Data: dislocationData{
+			Columns: 3,
+			Rows: [][]dislocationCell{
+				{{Kind: dislocationEmpty}, {Kind: dislocationEmpty}, {Kind: dislocationEmpty}},
+				{{Kind: dislocationEmpty}, {Kind: dislocationEmpty}, {Kind: dislocationEmpty}},
+			},
+		},
+	}
+	m.manifest.Dislocation.clamp()
+	if mode := m.View().MouseMode; mode != tea.MouseModeAllMotion {
+		t.Fatalf("mouse mode = %v, want all motion for hover", mode)
+	}
+
+	x, y := m.dislocationCellPoint(1, 2)
+	next, _ := m.Update(tea.MouseMotionMsg{X: x, Y: y})
+	m = next.(Model)
+	d := m.manifest.Dislocation
+	if !d.HoverActive || d.HoverRow != 1 || d.HoverCol != 2 {
+		t.Fatalf("hover = %v at %d,%d, want active at 1,2", d.HoverActive, d.HoverRow, d.HoverCol)
+	}
+	next, _ = m.Update(tea.MouseMotionMsg{X: 0, Y: 0})
+	m = next.(Model)
+	if m.manifest.Dislocation.HoverActive {
+		t.Fatal("moving outside the grid should clear the hover")
 	}
 }
 
@@ -307,43 +379,54 @@ func dislocationModel(t *testing.T) (Model, string) {
 	t.Helper()
 	root := t.TempDir()
 	currentDir := filepath.Join(root, "content", "raw", "private", "admin", "corrections", "2c", "prova-1")
-	sourceDir := filepath.Join(root, "content", "raw", "private", "admin", "corrections", "1d", "prova-1")
-	misc := filepath.Join(sourceDir, "misc")
-	if err := os.MkdirAll(misc, 0o755); err != nil {
-		t.Fatal(err)
+	sourceDir := filepath.Join(root, "content", "raw", "private", "admin", "corrections", "2c", "esercitazione-1")
+	otherDir := filepath.Join(root, "content", "raw", "private", "admin", "corrections", "1d", "prova-1")
+	for _, dir := range []string{currentDir, sourceDir, otherDir} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if err := os.MkdirAll(currentDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(misc, "dislocazione.typ"), []byte(testDislocationTypst), 0o644); err != nil {
-		t.Fatal(err)
-	}
+
 	path := filepath.Join(currentDir, "manifest.json")
-	manifest := map[string]any{
+	writeDislocationManifest(t, path, map[string]any{
 		"version": float64(1),
 		"date":    "2026-11-09",
 		"test":    "2-prova-1",
-	}
-	body, err := json.Marshal(manifest)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, body, 0o644); err != nil {
-		t.Fatal(err)
-	}
+	})
+	writeDislocationManifest(t, filepath.Join(sourceDir, "manifest.json"), map[string]any{
+		"version":      float64(1),
+		"date":         "2026-11-08",
+		"test":         "2-esercitazione-1",
+		dislocationKey: testDislocationData().manifestValue(),
+	})
+	writeDislocationManifest(t, filepath.Join(otherDir, "manifest.json"), map[string]any{
+		"version":      float64(1),
+		"date":         "2026-11-07",
+		"test":         "1-prova-1b",
+		dislocationKey: testDislocationData().manifestValue(),
+	})
 
 	m := navigationModel()
 	m.state.Roster = []materiale.RosterStudent{
 		{Class: "2c", DisplayName: "Mezzena Nicolò"},
 		{Class: "2c", DisplayName: "Rossi Mario"},
 	}
-	m.state.Cohorts = append(m.state.Cohorts, materiale.Cohort{
-		Class:        "1d",
-		Name:         "prova-1",
-		Dir:          sourceDir,
-		ManifestPath: filepath.Join(sourceDir, "manifest.json"),
-		TestName:     strptr("1-prova-1b"),
-	})
+	m.state.Cohorts = append(m.state.Cohorts,
+		materiale.Cohort{
+			Class:        "2c",
+			Name:         "esercitazione-1",
+			Dir:          sourceDir,
+			ManifestPath: filepath.Join(sourceDir, "manifest.json"),
+			TestName:     strptr("2-esercitazione-1"),
+		},
+		materiale.Cohort{
+			Class:        "1d",
+			Name:         "prova-1",
+			Dir:          otherDir,
+			ManifestPath: filepath.Join(otherDir, "manifest.json"),
+			TestName:     strptr("1-prova-1b"),
+		},
+	)
 	m.state.Cohorts[0].Dir = currentDir
 	m.state.Cohorts[0].ManifestPath = path
 	m.state.Cohorts[0].TestName = strptr("2-prova-1")
@@ -353,11 +436,26 @@ func dislocationModel(t *testing.T) (Model, string) {
 		Path:  path,
 		Label: "manifest · 2c/prova-1",
 		Kind:  manifestCorrection,
-		Data:  manifest,
+		Data: map[string]any{
+			"version": float64(1),
+			"date":    "2026-11-09",
+			"test":    "2-prova-1",
+		},
 	}
 	m.manifest.Fields = meBuildFields(m.manifest)
 	m.manifest.clamp()
 	return m, path
+}
+
+func writeDislocationManifest(t *testing.T, path string, object map[string]any) {
+	t.Helper()
+	body, err := json.Marshal(object)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, body, 0o644); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func typeText(m Model, text string) Model {
