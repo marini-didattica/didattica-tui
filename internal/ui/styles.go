@@ -65,9 +65,9 @@ var (
 	Dim         = AdaptiveColor{Light: lipgloss.Color("#6e7781"), Dark: lipgloss.Color("#565f89")}
 	Ink         = AdaptiveColor{Light: lipgloss.Color("#24292f"), Dark: lipgloss.Color("#c0caf5")}
 	SelBg       = AdaptiveColor{Light: lipgloss.Color("#dbeafe"), Dark: lipgloss.Color("#283457")}
-	HoverBg     = AdaptiveColor{Light: lipgloss.Color("#f0f4f8"), Dark: lipgloss.Color("#232936")}
-	PaneBg      = AdaptiveColor{Light: lipgloss.Color("#f7f9fc"), Dark: lipgloss.Color("#1d2330")}
-	PaneBgFocus = AdaptiveColor{Light: lipgloss.Color("#eef4ff"), Dark: lipgloss.Color("#202a3e")}
+	HoverBg     = AdaptiveColor{Light: lipgloss.Color("#f0f1f3"), Dark: lipgloss.Color("#232529")}
+	PaneBg      = AdaptiveColor{Light: lipgloss.Color("#f5f6f7"), Dark: lipgloss.Color("#1b1d21")}
+	PaneBgFocus = AdaptiveColor{Light: lipgloss.Color("#eceef1"), Dark: lipgloss.Color("#24272d")}
 
 	// Tinted block backgrounds used by the seating-plan editor. The Hover
 	// variants are one step lighter so the cell under the mouse stands out.
@@ -109,8 +109,7 @@ var (
 	HelpTitle      = lipgloss.NewStyle().Bold(true).Foreground(Ink)
 
 	OverlayBorder = lipgloss.NewStyle().
-			Background(PaneBgFocus).
-			Padding(1, 2)
+			Background(PaneBgFocus)
 )
 
 // Chip renders a small inline badge.
@@ -219,8 +218,8 @@ func Pane(title string, body []string, width, height int, focused bool) string {
 		titleStyle = PaneTitle
 	}
 
-	innerWidth := width - 4   // horizontal padding 2 + 2
-	innerHeight := height - 3 // vertical padding 1 + title line
+	innerWidth := width - 4 // horizontal padding 2 + 2
+	innerHeight := height - 3
 
 	fit := func(value string) string {
 		line := lipgloss.NewStyle().MaxWidth(innerWidth).Render(value)
@@ -245,10 +244,25 @@ func Pane(title string, body []string, width, height int, focused bool) string {
 		content = append(content, strings.Repeat(" ", innerWidth))
 	}
 
-	return lipgloss.NewStyle().
-		Background(background).
-		Padding(1, 2).
-		Render(strings.Join(content, "\n"))
+	lines := make([]string, 0, height)
+	lines = append(lines, paintBackground(strings.Repeat(" ", width), background))
+	for _, line := range content {
+		lines = append(lines, paintBackground("  "+line+"  ", background))
+	}
+	lines = append(lines, paintBackground(strings.Repeat(" ", width), background))
+	return strings.Join(lines, "\n")
+}
+
+// paintBackground wraps a rendered line in a background colour and re-applies
+// it after every inner ANSI reset. Without this, styled text inside the line
+// clears the background, leaving visible holes in the pane card.
+func paintBackground(line string, background color.Color) string {
+	sample := lipgloss.NewStyle().Background(background).Render("x")
+	prefix, _, _ := strings.Cut(sample, "x")
+	line = strings.ReplaceAll(line, "\x1b[0m", "\x1b[0m"+prefix)
+	line = strings.ReplaceAll(line, "\x1b[m", "\x1b[m"+prefix)
+	line = strings.ReplaceAll(line, "\x1b[49m", "\x1b[49m"+prefix)
+	return prefix + line + "\x1b[0m"
 }
 
 // WrapWords wraps plain text on word boundaries, breaking words that do not

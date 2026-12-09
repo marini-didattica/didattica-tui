@@ -149,6 +149,23 @@ func TestPaneUsesBackgroundInsteadOfBorder(t *testing.T) {
 	}
 }
 
+func TestPaneBackgroundSurvivesInnerResets(t *testing.T) {
+	pane := Pane("title", []string{Success.Render("body")}, 24, 5, true)
+	lines := strings.Split(pane, "\n")
+	if len(lines) != 5 {
+		t.Fatalf("pane height = %d, want 5", len(lines))
+	}
+	bodyLine := lines[2]
+	end := strings.Index(bodyLine, "m")
+	if end < 0 {
+		t.Fatalf("body line has no ANSI sequence: %q", bodyLine)
+	}
+	background := bodyLine[:end+1]
+	if count := strings.Count(bodyLine, background); count < 2 {
+		t.Fatalf("pane background was cleared by inner text styling: %q", bodyLine)
+	}
+}
+
 func TestOverlayBottomRight(t *testing.T) {
 	base := strings.Join([]string{
 		"aaaaaaaaaa",
