@@ -151,13 +151,14 @@ func (m Model) renderGradesBody(width, height int) string {
 func (m Model) renderGradeClassBar(classes []gradeClassData, selected string, width int) string {
 	parts := []string{ui.Section.Render("CLASSES")}
 	hover := m.gradeClassHover()
+	idle := lipgloss.NewStyle().Foreground(ui.Dim).Padding(0, 1)
 	for index, class := range classes {
 		if class.Name == selected {
 			parts = append(parts, ui.ChipAccent(class.Name))
 		} else if hover == index {
 			parts = append(parts, ui.ChipHover(class.Name))
 		} else {
-			parts = append(parts, ui.DimStyle.Render(class.Name))
+			parts = append(parts, idle.Render(class.Name))
 		}
 	}
 	line := strings.Join(parts, "  ")

@@ -897,6 +897,23 @@ func TestGradesJumpToCorrection(t *testing.T) {
 
 // The card state lives on its borders: the override is a solid right border
 // and the unpublished state a dashed left border.
+func TestGradeClassBarHoverKeepsWidth(t *testing.T) {
+	m := navigationModel()
+	m.mode = ModeGrades
+	classes := []gradeClassData{{Name: "1C"}, {Name: "2C"}}
+	base := m.renderGradeClassBar(classes, "1C", 200)
+	m.hover = hoverState{active: true, kind: hoverGradeClass, index: 1}
+	hovered := m.renderGradeClassBar(classes, "1C", 200)
+	if lipgloss.Width(base) != lipgloss.Width(hovered) {
+		t.Fatalf("class bar width changed on hover: %d -> %d", lipgloss.Width(base), lipgloss.Width(hovered))
+	}
+	if index, ok := gradeClassAtX(classes, "1C", 15); !ok || index != 1 {
+		t.Fatalf("class hitbox = %d (%v), want the second class", index, ok)
+	}
+}
+
+// The card state lives on its borders: the override is a solid right border
+// and the unpublished state a dashed left border.
 func TestGradeCardBordersCarryTheState(t *testing.T) {
 	plain := ansi.Strip(renderGradeCard(gradeEvent{Grade: 6, HasGrade: true, CountInStats: true, Published: true}, 0, false, false, false))
 	if strings.HasPrefix(plain, "⡇") || strings.HasPrefix(plain, "▎") {

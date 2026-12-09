@@ -565,10 +565,7 @@ func gradeClassAtX(classes []gradeClassData, selected string, x int) (int, bool)
 	cursor := len([]rune("CLASSES"))
 	for index, class := range classes {
 		cursor += 2
-		width := len([]rune(class.Name))
-		if class.Name == selected {
-			width += 2
-		}
+		width := len([]rune(class.Name)) + 2
 		if x >= cursor && x < cursor+width {
 			return index, true
 		}
