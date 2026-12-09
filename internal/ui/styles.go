@@ -66,7 +66,7 @@ var (
 	Dim         = AdaptiveColor{Light: lipgloss.Color("#6e7781"), Dark: lipgloss.Color("#565f89")}
 	Ink         = AdaptiveColor{Light: lipgloss.Color("#24292f"), Dark: lipgloss.Color("#c0caf5")}
 	SelBg       = AdaptiveColor{Light: lipgloss.Color("#dbeafe"), Dark: lipgloss.Color("#283457")}
-	HoverBg     = AdaptiveColor{Light: lipgloss.Color("#e8f0fe"), Dark: lipgloss.Color("#26324a")}
+	HoverBg     = AdaptiveColor{Light: lipgloss.Color("#f6f8fb"), Dark: lipgloss.Color("#1e2228")}
 	PanelBg     = AdaptiveColor{Light: lipgloss.Color("#f2f2f2"), Dark: lipgloss.Color("#202020")}
 
 	// Tinted block backgrounds used by the seating-plan editor. The Hover
