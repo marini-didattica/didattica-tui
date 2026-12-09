@@ -916,9 +916,10 @@ func (m Model) renderScrollable(items []viewItem, cursor, height, hover, width i
 			lines = make([]string, len(item.lines))
 			for lineIndex, line := range item.lines {
 				if width > 0 {
-					line = ui.PadRight(line, width)
+					lines[lineIndex] = ui.BackgroundLines([]string{line}, width, ui.HoverBg)[0]
+				} else {
+					lines[lineIndex] = ui.HoverRow.Render(line)
 				}
-				lines[lineIndex] = ui.HoverRow.Render(line)
 			}
 		}
 		flat = append(flat, lines...)

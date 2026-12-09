@@ -288,11 +288,11 @@ func (m Model) renderGradeCalendar(class gradeClassData, width, height int) stri
 		} else {
 			name = ui.Text.Render(name)
 		}
-		if hoverOK && row == hoverRow && !highlightRow {
-			name = ui.HoverRow.Render(name)
-		}
 		nameCell := markerText + name
 		nameCell += gradeRowFill(nameWidth-lipgloss.Width(nameCell), highlightRow)
+		if hoverOK && row == hoverRow && !highlightRow {
+			nameCell = ui.BackgroundLines([]string{nameCell}, nameWidth, ui.HoverBg)[0]
+		}
 		divider := " │ "
 		if highlightRow {
 			divider = lipgloss.NewStyle().Foreground(ui.Dim).Background(ui.SelBg).Render(divider)

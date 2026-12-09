@@ -5,9 +5,11 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"didattica-tui/internal/config"
 	"didattica-tui/internal/materiale"
+	"didattica-tui/internal/ui"
 )
 
 func strptr(value string) *string   { return &value }
@@ -169,6 +171,26 @@ func TestHelpOverlayRenders(t *testing.T) {
 
 // The move to Bubble Tea v2 put the alternate screen and mouse configuration
 // on the view instead of the program options. Keep them wired up.
+func TestHoverRowSpansFullColumn(t *testing.T) {
+	m := Model{}
+	items := []viewItem{{lines: []string{ui.Success.Render("foo")}, selectable: true}}
+	lines := m.renderScrollable(items, 0, 1, 0, 30)
+	if len(lines) != 1 {
+		t.Fatalf("lines = %d, want 1", len(lines))
+	}
+	if got := lipgloss.Width(lines[0]); got != 30 {
+		t.Fatalf("hover row width = %d, want 30", got)
+	}
+	end := strings.Index(lines[0], "m")
+	if end < 0 {
+		t.Fatalf("hover row has no ANSI sequence: %q", lines[0])
+	}
+	background := lines[0][:end+1]
+	if count := strings.Count(lines[0], background); count < 2 {
+		t.Fatalf("hover background was cleared by inner styling: %q", lines[0])
+	}
+}
+
 func TestViewConfiguresTerminalModes(t *testing.T) {
 	m := navigationModel()
 	view := m.View()
