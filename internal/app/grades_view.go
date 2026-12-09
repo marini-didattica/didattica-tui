@@ -144,6 +144,7 @@ func (m Model) renderGradesBody(width, height int) string {
 		return lipgloss.JoinVertical(lipgloss.Left, bar, calendar)
 	}
 	stats := m.renderGradeSidePanel(class, statsWidth, calendarHeight)
+	stats = strings.Join(ui.BackgroundLines(strings.Split(stats, "\n"), statsWidth, ui.PanelBg), "\n")
 	panes := lipgloss.JoinHorizontal(lipgloss.Top, calendar, " ", stats)
 	return lipgloss.JoinVertical(lipgloss.Left, bar, panes)
 }

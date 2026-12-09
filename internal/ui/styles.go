@@ -66,6 +66,7 @@ var (
 	Ink         = AdaptiveColor{Light: lipgloss.Color("#24292f"), Dark: lipgloss.Color("#c0caf5")}
 	SelBg       = AdaptiveColor{Light: lipgloss.Color("#dbeafe"), Dark: lipgloss.Color("#283457")}
 	HoverBg     = AdaptiveColor{Light: lipgloss.Color("#e8f0fe"), Dark: lipgloss.Color("#26324a")}
+	PanelBg     = AdaptiveColor{Light: lipgloss.Color("#f2f2f2"), Dark: lipgloss.Color("#202020")}
 
 	// Tinted block backgrounds used by the seating-plan editor. The Hover
 	// variants are one step lighter so the cell under the mouse stands out.
@@ -201,6 +202,28 @@ func Wrap(value string, width int) []string {
 // width and height are the total outer dimensions. The border (2) and the
 // horizontal padding (2) are subtracted from the content area manually, so the
 // border never spills into the neighbouring pane.
+// BackgroundLines paints full-width background bands behind already rendered
+// lines. It is used selectively, not on whole panes.
+func BackgroundLines(lines []string, width int, background color.Color) []string {
+	out := make([]string, len(lines))
+	for index, line := range lines {
+		out[index] = paintBackground(PadRight(line, width), background)
+	}
+	return out
+}
+
+// paintBackground wraps a rendered line in a background colour and re-applies
+// it after every inner ANSI reset, so styled text does not punch holes in the
+// band.
+func paintBackground(line string, background color.Color) string {
+	sample := lipgloss.NewStyle().Background(background).Render("x")
+	prefix, _, _ := strings.Cut(sample, "x")
+	line = strings.ReplaceAll(line, "\x1b[0m", "\x1b[0m"+prefix)
+	line = strings.ReplaceAll(line, "\x1b[m", "\x1b[m"+prefix)
+	line = strings.ReplaceAll(line, "\x1b[49m", "\x1b[49m"+prefix)
+	return prefix + line + "\x1b[0m"
+}
+
 func Pane(title string, body []string, width, height int, focused bool) string {
 	if width < 6 || height < 4 {
 		return ""

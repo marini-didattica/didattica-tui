@@ -152,6 +152,24 @@ func TestPaneIsBorderlessAndKeepsSize(t *testing.T) {
 	}
 }
 
+func TestBackgroundLinesFillWidthAndSurviveResets(t *testing.T) {
+	lines := BackgroundLines([]string{Success.Render("body")}, 12, PanelBg)
+	if len(lines) != 1 {
+		t.Fatalf("lines = %d, want 1", len(lines))
+	}
+	if got := lipgloss.Width(lines[0]); got != 12 {
+		t.Fatalf("line width = %d, want 12", got)
+	}
+	end := strings.Index(lines[0], "m")
+	if end < 0 {
+		t.Fatalf("line has no ANSI sequence: %q", lines[0])
+	}
+	background := lines[0][:end+1]
+	if count := strings.Count(lines[0], background); count < 2 {
+		t.Fatalf("background was cleared by inner styling: %q", lines[0])
+	}
+}
+
 func TestOverlayBottomRight(t *testing.T) {
 	base := strings.Join([]string{
 		"aaaaaaaaaa",

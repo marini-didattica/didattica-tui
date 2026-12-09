@@ -133,7 +133,8 @@ func (m Model) headerView() string {
 	}
 	line2 := ui.Spread(corrections+"   "+tests+"   "+grades+"   "+singles+"   "+extras, focusChip, m.width)
 
-	return lipgloss.JoinVertical(lipgloss.Left, line1, line2)
+	lines := ui.BackgroundLines([]string{line1, line2}, m.width, ui.PanelBg)
+	return strings.Join(lines, "\n")
 }
 
 // headerTab keeps selected, hovered and idle tabs exactly the same width: the
@@ -261,6 +262,7 @@ func (m Model) renderRightPane(width, height int) string {
 	if len(detail) > maxDetail {
 		detail = append(detail[:maxDetail-1], ui.DimStyle.Render("…"))
 	}
+	detail = ui.BackgroundLines(detail, width-4, ui.PanelBg)
 
 	listHeight := bodyRows - len(detail) - 1
 	if listHeight < 2 {
