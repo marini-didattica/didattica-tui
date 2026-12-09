@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"didattica-tui/internal/materiale"
 )
@@ -402,6 +403,76 @@ func TestDislocationDeleteFromManifestRow(t *testing.T) {
 	out := m.plainContent()
 	if !strings.Contains(out, "add dislocation") {
 		t.Fatalf("the row should go back to add dislocation:\n%s", out)
+	}
+}
+
+func TestDislocationDeleteConfirmationCanBeCancelled(t *testing.T) {
+	m, path := dislocationModel(t)
+	data := dislocationData{
+		Columns: 1,
+		Rows:    [][]dislocationCell{{{Kind: dislocationStudent, Name: "Mezzena Nicolò"}}},
+	}
+	if err := m.manifest.persistDislocation(data); err != nil {
+		t.Fatal(err)
+	}
+	m = press(m, "G", "d", "down", "enter")
+	object, err := readJSONObject(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if object[dislocationKey] == nil {
+		t.Fatal("choosing cancel should keep the dislocation")
+	}
+}
+
+func TestDislocationGridLinesHaveEqualWidth(t *testing.T) {
+	data := dislocationData{
+		Columns: 3,
+		Rows: [][]dislocationCell{
+			{{Kind: dislocationStudent, Name: "Mezzena Nicolò"}, {Kind: dislocationEmpty}, {Kind: dislocationSpace}},
+			{{Kind: dislocationEmpty}, {Kind: dislocationEmpty}, {Kind: dislocationEmpty}},
+		},
+	}
+	lines := dislocationGridLines(data, 2, 3, 0, 0, false, false, 0, 0, 80)
+	if len(lines) == 0 {
+		t.Fatal("no grid lines")
+	}
+	width := lipgloss.Width(lines[0])
+	for index, line := range lines {
+		if line == "" {
+			continue
+		}
+		if got := lipgloss.Width(line); got != width {
+			t.Fatalf("line %d width = %d, want %d\n%q", index, got, width, line)
+		}
+	}
+}
+
+func TestDislocationSizeHoverRemainsOnGap(t *testing.T) {
+	m, _ := dislocationModel(t)
+	m.state.Roster = []materiale.RosterStudent{{Class: "2c", DisplayName: "Mezzena Nicolò"}}
+	m.manifest.Dislocation = &dislocationEditor{Stage: dislocationPickSize}
+	x, y := m.dislocationSizeCellPoint(2, 3)
+	next, _ := m.Update(tea.MouseMotionMsg{X: x, Y: y})
+	m = next.(Model)
+	d := m.manifest.Dislocation
+	if d.NewRow != 2 || d.NewCol != 3 {
+		t.Fatalf("hover position = %d,%d, want 2,3", d.NewRow, d.NewCol)
+	}
+
+	// Move into the vertical gap below the same cell: the last mouse position
+	// must stay selected instead of falling back to the previous keyboard one.
+	next, _ = m.Update(tea.MouseMotionMsg{X: x, Y: y + 2})
+	m = next.(Model)
+	d = m.manifest.Dislocation
+	if d.HoverActive {
+		t.Fatal("the spacer line should not be hovered as a cell")
+	}
+	if d.NewRow != 2 || d.NewCol != 3 {
+		t.Fatalf("gap reset position to %d,%d, want 2,3", d.NewRow, d.NewCol)
+	}
+	if out := m.plainContent(); !strings.Contains(out, "3 rows × 4 columns") {
+		t.Fatalf("hover size was lost across the gap:\n%s", out)
 	}
 }
 
