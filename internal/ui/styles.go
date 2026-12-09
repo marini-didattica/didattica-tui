@@ -67,7 +67,7 @@ var (
 	Ink         = AdaptiveColor{Light: lipgloss.Color("#24292f"), Dark: lipgloss.Color("#c0caf5")}
 	SelBg       = AdaptiveColor{Light: lipgloss.Color("#dbeafe"), Dark: lipgloss.Color("#283457")}
 	HoverBg     = AdaptiveColor{Light: lipgloss.Color("#f6f8fb"), Dark: lipgloss.Color("#1e2228")}
-	PanelBg     = AdaptiveColor{Light: lipgloss.Color("#f2f2f2"), Dark: lipgloss.Color("#202020")}
+	PanelBg     = AdaptiveColor{Light: lipgloss.Color("#f2f2f2"), Dark: lipgloss.Color("#141414")}
 
 	// Tinted block backgrounds used by the seating-plan editor. The Hover
 	// variants are one step lighter so the cell under the mouse stands out.
