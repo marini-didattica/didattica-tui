@@ -332,6 +332,72 @@ func TestDislocationHoverTracksCells(t *testing.T) {
 	}
 }
 
+func TestDislocationSizeHoverSelectsRectangle(t *testing.T) {
+	m, _ := dislocationModel(t)
+	m.state.Roster = []materiale.RosterStudent{{Class: "2c", DisplayName: "Mezzena Nicolò"}}
+	m.manifest.Dislocation = &dislocationEditor{Stage: dislocationPickSize}
+	x, y := m.dislocationSizeCellPoint(2, 3)
+	next, _ := m.Update(tea.MouseMotionMsg{X: x, Y: y})
+	m = next.(Model)
+	d := m.manifest.Dislocation
+	if !d.HoverActive || d.HoverRow != 2 || d.HoverCol != 3 {
+		t.Fatalf("hover = %v at %d,%d, want 2,3", d.HoverActive, d.HoverRow, d.HoverCol)
+	}
+	out := m.plainContent()
+	if !strings.Contains(out, "3 rows × 4 columns") {
+		t.Fatalf("hover should preview a 3×4 grid:\n%s", out)
+	}
+	// Pressing enter commits the hovered size.
+	m = press(m, "enter")
+	if m.manifest.Dislocation.Stage != dislocationEditGrid {
+		t.Fatal("enter should create the hovered grid")
+	}
+	if m.manifest.Dislocation.Data.rowCount() != 3 || m.manifest.Dislocation.Data.colCount() != 4 {
+		t.Fatalf("created grid = %d×%d, want 3×4", m.manifest.Dislocation.Data.rowCount(), m.manifest.Dislocation.Data.colCount())
+	}
+}
+
+func TestDislocationSelectedCellHasBar(t *testing.T) {
+	m, _ := dislocationModel(t)
+	m.manifest.Dislocation = &dislocationEditor{
+		Stage: dislocationEditGrid,
+		Data: dislocationData{
+			Columns: 2,
+			Rows: [][]dislocationCell{
+				{{Kind: dislocationEmpty}, {Kind: dislocationEmpty}},
+				{{Kind: dislocationEmpty}, {Kind: dislocationEmpty}},
+			},
+		},
+	}
+	m.manifest.Dislocation.clamp()
+	if out := m.plainContent(); !strings.Contains(out, "▌") {
+		t.Fatalf("selected cell should render a left bar:\n%s", out)
+	}
+}
+
+func TestDislocationDeleteFromManifestRow(t *testing.T) {
+	m, path := dislocationModel(t)
+	data := dislocationData{
+		Columns: 1,
+		Rows:    [][]dislocationCell{{{Kind: dislocationStudent, Name: "Mezzena Nicolò"}}},
+	}
+	if err := m.manifest.persistDislocation(data); err != nil {
+		t.Fatal(err)
+	}
+	m = press(m, "G", "d")
+	object, err := readJSONObject(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if object[dislocationKey] != nil {
+		t.Fatalf("dislocation should be deleted: %#v", object[dislocationKey])
+	}
+	out := m.plainContent()
+	if !strings.Contains(out, "add dislocation") {
+		t.Fatalf("the row should go back to add dislocation:\n%s", out)
+	}
+}
+
 func TestDislocationMouseFocusAndDoubleClick(t *testing.T) {
 	m, _ := dislocationModel(t)
 	m.manifest.Dislocation = &dislocationEditor{
@@ -478,7 +544,7 @@ func (m Model) dislocationCellPoint(row, col int) (int, int) {
 	offset := editorScrollOffset(selected, capacity, len(lines))
 	d := m.manifest.Dislocation
 	cellWidth := dislocationCellWidth(boxWidth-4, d.Data.colCount())
-	line := dislocationGridTop + row*3 + 1
+	line := dislocationGridTop + row*dislocationRowHeight + 1
 	return contentX + col*(cellWidth+1) + 2, contentY + line - offset
 }
 
@@ -493,6 +559,6 @@ func (m Model) dislocationSizeCellPoint(row, col int) (int, int) {
 	capacity := boxHeight - 3
 	offset := editorScrollOffset(selected, capacity, len(lines))
 	cellWidth := dislocationCellWidth(boxWidth-4, 10)
-	line := dislocationGridTop + row*3 + 1
+	line := dislocationGridTop + row*dislocationRowHeight + 1
 	return contentX + col*(cellWidth+1) + 2, contentY + line - offset
 }

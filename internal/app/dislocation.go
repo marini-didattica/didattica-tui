@@ -847,6 +847,10 @@ func (m Model) handleDislocationSizeKey(key string) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	}
+	if d.HoverActive {
+		d.NewRow, d.NewCol = d.HoverRow, d.HoverCol
+		d.HoverActive = false
+	}
 	switch key {
 	case "esc":
 		d.Stage = dislocationPickSource
@@ -1077,7 +1081,11 @@ func (m Model) handleDislocationCellEditKey(key string) (tea.Model, tea.Cmd) {
 
 // --- rendering -------------------------------------------------------------
 
-const dislocationGridTop = 5
+const (
+	dislocationGridTop    = 5
+	dislocationRowHeight  = 4
+	dislocationCellHeight = 3
+)
 
 func (m Model) handleManifestMouse(msg tea.MouseMsg, mouse tea.Mouse) (tea.Model, tea.Cmd) {
 	editor := m.manifest
@@ -1198,8 +1206,8 @@ func dislocationGridHit(contentLine, x, rows, columns, width int) (int, int, boo
 		return 0, 0, false
 	}
 	line := contentLine - dislocationGridTop
-	row := line / 3
-	if row < 0 || row >= rows {
+	row := line / dislocationRowHeight
+	if row < 0 || row >= rows || line%dislocationRowHeight >= dislocationCellHeight {
 		return 0, 0, false
 	}
 	cellWidth := dislocationCellWidth(width, columns)
@@ -1295,24 +1303,28 @@ func (m Model) dislocationSourceLines(width int) ([]string, int) {
 
 func (m Model) dislocationSizeLines(width int) ([]string, int) {
 	d := m.manifest.Dislocation
-	rows := d.NewRow + 1
-	columns := d.NewCol + 1
+	anchorRow, anchorCol := d.NewRow, d.NewCol
+	if d.HoverActive {
+		anchorRow, anchorCol = d.HoverRow, d.HoverCol
+	}
+	rows := anchorRow + 1
+	columns := anchorCol + 1
+	notice := m.dislocationCapacityWarning(rows * columns)
+	if notice != "" {
+		notice = ui.Warn.Render(ui.Truncate(notice, width))
+	} else if roster := m.dislocationRoster(); len(roster) > 0 {
+		notice = ui.Success.Render(fmt.Sprintf("enough stations for %d students", len(roster)))
+	}
 	lines := []string{
 		ui.DimStyle.Render(ui.Truncate("hjkl move · HJKL 5 cells · enter creates · esc back", width)),
 		"",
 		ui.Section.Render(fmt.Sprintf("NEW DISLOCATION · %d rows × %d columns · %d stations", rows, columns, rows*columns)),
-		"",
+		notice,
 		"",
 	}
-	lines = append(lines, dislocationGridLines(dislocationData{}, 10, 10, d.NewRow, d.NewCol, true, d.HoverActive, d.HoverRow, d.HoverCol, width)...)
+	lines = append(lines, dislocationGridLines(dislocationData{}, 10, 10, anchorRow, anchorCol, true, d.HoverActive, d.HoverRow, d.HoverCol, width)...)
 	lines = append(lines, "", ui.DimStyle.Render("highlighted area becomes the classroom grid"))
-	warning := m.dislocationCapacityWarning(rows * columns)
-	if warning != "" {
-		lines = append(lines, ui.Warn.Render(ui.Truncate(warning, width)))
-	} else if roster := m.dislocationRoster(); len(roster) > 0 {
-		lines = append(lines, ui.Success.Render(fmt.Sprintf("enough stations for %d students", len(roster))))
-	}
-	selected := dislocationGridTop + d.NewRow*3 + 1
+	selected := dislocationGridTop + anchorRow*dislocationRowHeight + 1
 	return lines, selected
 }
 
@@ -1333,22 +1345,21 @@ func (m Model) dislocationGridLines(width int) ([]string, int) {
 		}
 	}
 	hint := "hjkl move · HJKL 5 · gg/G · 0/$ · i edit · a absent · e empty · s space · y/p copy/paste · d delete · u undo · esc close"
+	missing := m.dislocationMissingStudents(d.Data)
+	notice := ui.Success.Render("all students are seated")
+	if len(missing) > 0 {
+		notice = ui.Warn.Render(ui.Truncate("not seated: "+strings.Join(missing, ", "), width))
+	}
 	lines := []string{
 		ui.DimStyle.Render(ui.Truncate(hint, width)),
 		"",
 		ui.Text.Render(fmt.Sprintf("row %d · column %d · %s", d.Row+1, d.Col+1, info)),
-		"",
+		notice,
 		"",
 	}
 	lines = append(lines, dislocationGridLines(d.Data, d.Data.rowCount(), d.Data.colCount(), d.Row, d.Col, false, d.HoverActive, d.HoverRow, d.HoverCol, width)...)
 	lines = append(lines, "", renderDislocationLegend(width))
-	missing := m.dislocationMissingStudents(d.Data)
-	if len(missing) > 0 {
-		lines = append(lines, ui.Warn.Render(ui.Truncate("not seated: "+strings.Join(missing, ", "), width)))
-	} else {
-		lines = append(lines, ui.Success.Render("all students are seated"))
-	}
-	selected := dislocationGridTop + d.Row*3 + 1
+	selected := dislocationGridTop + d.Row*dislocationRowHeight + 1
 	if d.CellEditing {
 		lines = append(lines, "")
 		start := len(lines)
@@ -1431,7 +1442,7 @@ func dislocationGridLines(data dislocationData, rows, columns, cursorRow, cursor
 		return nil
 	}
 	cellWidth := dislocationCellWidth(width, columns)
-	out := make([]string, 0, rows*3)
+	out := make([]string, 0, rows*dislocationRowHeight)
 	for row := 0; row < rows; row++ {
 		cellLines := make([][]string, columns)
 		for col := 0; col < columns; col++ {
@@ -1445,12 +1456,15 @@ func dislocationGridLines(data dislocationData, rows, columns, cursorRow, cursor
 			absent := contents.Kind == dislocationStudent && data.isAbsent(contents.Name)
 			cellLines[col] = renderDislocationCell(contents, absent, selected, highlighted, hovered, cellWidth)
 		}
-		for line := 0; line < 3; line++ {
+		for line := 0; line < dislocationCellHeight; line++ {
 			parts := make([]string, 0, columns)
 			for col := 0; col < columns; col++ {
 				parts = append(parts, cellLines[col][line])
 			}
 			out = append(out, strings.Join(parts, " "))
+		}
+		if row < rows-1 {
+			out = append(out, "")
 		}
 	}
 	return out
@@ -1488,11 +1502,17 @@ func renderDislocationCell(cell dislocationCell, absent, selected, highlighted, 
 	default:
 		label = "libero"
 	}
-	label = ui.Truncate(label, width)
-	blank := strings.Repeat(" ", width)
+	marker := " "
+	contentWidth := width
+	if selected && width > 1 {
+		marker = "▌"
+		contentWidth = width - 1
+	}
+	label = ui.Truncate(label, contentWidth)
+	blank := marker + strings.Repeat(" ", contentWidth)
 	lines := []string{
 		blank,
-		centerDislocationText(label, width),
+		marker + centerDislocationText(label, contentWidth),
 		blank,
 	}
 	style := dislocationCellStyle(cell.Kind, absent, selected, highlighted, hovered)
