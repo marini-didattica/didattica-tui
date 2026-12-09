@@ -261,7 +261,6 @@ func (m Model) renderRightPane(width, height int) string {
 	if len(detail) > maxDetail {
 		detail = append(detail[:maxDetail-1], ui.DimStyle.Render("…"))
 	}
-	detail = ui.BackgroundLines(detail, width-4, ui.PanelBg)
 
 	listHeight := bodyRows - len(detail)
 	if listHeight < 2 {
