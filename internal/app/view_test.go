@@ -171,6 +171,15 @@ func TestHelpOverlayRenders(t *testing.T) {
 
 // The move to Bubble Tea v2 put the alternate screen and mouse configuration
 // on the view instead of the program options. Keep them wired up.
+func TestModalOverlayUsesPanelBackground(t *testing.T) {
+	m := navigationModel()
+	m.overlay = &Overlay{Title: "Find", Lines: []string{"hello"}}
+	modal := m.renderModal(80, 20)
+	if !strings.Contains(modal, "\x1b[48") {
+		t.Fatalf("modal overlay has no background: %q", modal)
+	}
+}
+
 func TestHoverRowSpansFullColumn(t *testing.T) {
 	m := Model{}
 	items := []viewItem{{lines: []string{ui.Success.Render("foo")}, selectable: true}}

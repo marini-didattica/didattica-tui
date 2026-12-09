@@ -1002,7 +1002,8 @@ func (m Model) renderModal(width, height int) string {
 	}
 
 	pane := ui.Pane(overlay.Title, lines, boxWidth, boxHeight, true)
-	return lipgloss.Place(width, height, lipgloss.Center, lipgloss.Center, pane)
+	paneLines := ui.BackgroundLines(strings.Split(pane, "\n"), boxWidth, ui.PanelBg)
+	return lipgloss.Place(width, height, lipgloss.Center, lipgloss.Center, strings.Join(paneLines, "\n"))
 }
 
 func marker(selected bool) string {
