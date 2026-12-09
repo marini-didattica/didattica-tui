@@ -111,6 +111,23 @@ func (m *Model) clampExtras() {
 }
 
 func (m Model) handleExtrasKey(key string) (tea.Model, tea.Cmd) {
+	if m.pendingG {
+		m.pendingG = false
+		switch key {
+		case "s":
+			return m.goShell()
+		case "x":
+			return m.goExplorer()
+		case "esc":
+			m.setStatus("", false)
+		}
+		return m, nil
+	}
+	if key == "g" {
+		m.pendingG = true
+		m.setStatus("g…  s shell · x files · esc cancel", false)
+		return m, nil
+	}
 	switch key {
 	case "ctrl+c", "q":
 		return m, tea.Quit

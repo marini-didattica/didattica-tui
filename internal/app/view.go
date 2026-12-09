@@ -186,31 +186,31 @@ func (m Model) hintLine() string {
 				return "dislocation · hjkl move · HJKL 5 · gg/G · 0/$ · i edit · a absent · e empty · s space · y/p copy/paste · d delete · u undo · esc close"
 			}
 		}
-		return "manifest · hjkl move · ctrl/alt+u/d sections · / find · i edit · s substitute · o per-set · ge exercise · a fields · e external field · E editor · esc close"
+		return "manifest · hjkl move · ctrl/alt+u/d sections · / find · i edit · s substitute · o per-set · ge exercise · a advanced fields · e external field · E editor · esc close"
 	}
 	if m.pendingG {
 		return "g…  s shell · x files · t tests · g top · esc cancel"
 	}
 	switch m.mode {
 	case ModeGrades:
-		return "[ ] class · H/L month · h/l grade · j/k student · ⏎ edit · 5 grade · a/A annotation · s stats · S manifest · p/P publish · o override · i legend · d delete · gs panel · gt/gc tabs · gx months"
+		return "[ / ] class · H/L month · h/l grade · j/k student · ⏎ edit · 5 grade · a/A annotation · s/S count · p/P publish · o override · i legend · d delete · ctrl+s details · gs stats · gt/gc tabs · gx months"
 	case ModeExtras:
-		return "]/[ feature · h/l class · ⏎ extract · click a class · gs shell · ? help"
+		return "]/[ feature · h/l class · ⏎ extract · click a class · gs shell · gx files · ? help"
 	case ModeSingleGrades:
 		if m.focus == FocusLeft {
-			return "↑↓ · ⇥ focus · ctrl+u/d class · ⏎/e editor · n new file · s/S stats · p/P publish · d delete · / find · , sort · gs shell · gx files · ? help · q quit"
+			return "↑↓ · ⇥ focus · ctrl+u/d class · ⏎/e editor · n new file · s/S count · p/P publish · d delete · / find · , sort · gs shell · gx files · ? help · q quit"
 		}
-		return "↑↓ · ⇥ focus · ctrl+u/d class · ⏎/e editor · n new grade · s/S stats · p/P publish · d delete · / find · , sort · gs shell · gx files · ? help · q quit"
+		return "↑↓ · ⇥ focus · ctrl+u/d class · ⏎/e editor · n new grade · s/S count · p/P publish · d delete · / find · , sort · gs shell · gx files · ? help · q quit"
 	case ModeTests:
 		if m.focus == FocusLeft {
 			return "↑↓ · ⇥ focus · / find · , sort · ⏎ compile+edit · c compile · e editor · d delete · E external · gs shell · gx files · ? help · q quit"
 		}
-		return "↑↓ · ⇥ focus · / find · , sort · ⏎ compile+edit · s/S stats · p/P publish · e editor · d delete · E external · gs shell · gx files · ? help · q quit"
+		return "↑↓ · ⇥ focus · / find · , sort · ⏎ compile+edit · s/S count · p/P publish · e editor · d delete · E external · gs shell · gx files · ? help · q quit"
 	default:
 		if m.focus == FocusLeft {
-			return "↑↓ · ⇥ focus · ctrl+u/d class · / find · , sort · ⏎ compile+edit · s/S stats · p/P publish · t tests · e editor · n correction · C pdf · d delete · gs shell · gx files · ? help"
+			return "↑↓ · ⇥ focus · ctrl+u/d class · / find · , sort · ⏎ compile+edit · s/S count · p/P publish · t tests · e editor · n correction · C pdf · d delete · gs shell · gx files · ? help"
 		}
-		return "↑↓ · ⇥ focus · ctrl+u/d class · / find · , sort · ⏎ compile+edit · s/S stats · p/P publish · e editor · n grade · C pdf · d delete · E external · gs shell · gx files · ? help"
+		return "↑↓ · ⇥ focus · ctrl+u/d class · / find · , sort · ⏎ compile+edit · s/S count · p/P publish · e editor · n grade · C pdf · d delete · E external · gs shell · gx files · ? help"
 	}
 }
 
