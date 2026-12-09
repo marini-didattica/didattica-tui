@@ -45,8 +45,8 @@ func TestMouseSelectsAndOpensGrade(t *testing.T) {
 			break
 		}
 	}
-	barHeight := lipgloss.Height(m.renderGradeClassBar(m.gradeData().Classes, class.Name, m.width))
-	calendarHeight := m.bodyHeightForMouse() - barHeight
+	barHeight := lipgloss.Height(m.renderGradeClassBar(m.gradeData().Classes, class.Name, m.width-30-1))
+	calendarHeight := m.bodyHeightForMouse() - 1 - barHeight
 	calendarWidth := m.width - 30 - 1
 	layout, ok := m.gradeCalendarLayout(class, calendarWidth, calendarHeight)
 	if !ok || len(layout.columns) == 0 || len(layout.columns[0].cohorts) == 0 {
@@ -61,7 +61,7 @@ func TestMouseSelectsAndOpensGrade(t *testing.T) {
 	}
 	groupLeft := (column.width - column.groupWidth) / 2
 	x := 2 + layout.nameWidth + gradeNameGap + groupLeft + slots[0].width/2
-	y := m.bodyTop() + barHeight + 2 + 2 + (row - layout.rowStart)
+	y := m.bodyTop() + 1 + barHeight + 2 + 2 + (row - layout.rowStart)
 	click := tea.MouseClickMsg{
 		Button: tea.MouseLeft,
 		X:      x,

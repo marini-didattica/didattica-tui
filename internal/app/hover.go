@@ -156,17 +156,6 @@ func (m Model) gradeHoverAt(mouse tea.Mouse) hoverState {
 	if m.gradesClass >= 0 && m.gradesClass < len(data.Classes) {
 		class = data.Classes[m.gradesClass]
 	}
-	barHeight := lipgloss.Height(m.renderGradeClassBar(data.Classes, class.Name, m.width))
-	if mouse.Y == m.bodyTop() {
-		if index, ok := gradeClassAtX(data.Classes, class.Name, mouse.X); ok {
-			return hoverState{active: true, kind: hoverGradeClass, mode: ModeGrades, index: index}
-		}
-		return hoverState{}
-	}
-	calendarHeight := m.bodyHeightForMouse() - barHeight
-	if calendarHeight < 6 {
-		calendarHeight = 6
-	}
 	statsWidth := 0
 	if m.gradesPanelOpen && m.width >= 72 {
 		statsWidth = 30
@@ -182,7 +171,19 @@ func (m Model) gradeHoverAt(mouse tea.Mouse) hoverState {
 			statsWidth = 0
 		}
 	}
-	calendarY := m.bodyTop() + barHeight
+	barHeight := lipgloss.Height(m.renderGradeClassBar(data.Classes, class.Name, calendarWidth))
+	barY := m.bodyTop() + 1
+	if mouse.Y == barY && mouse.X < calendarWidth {
+		if index, ok := gradeClassAtX(data.Classes, class.Name, mouse.X); ok {
+			return hoverState{active: true, kind: hoverGradeClass, mode: ModeGrades, index: index}
+		}
+		return hoverState{}
+	}
+	calendarHeight := m.bodyHeightForMouse() - 1 - barHeight
+	if calendarHeight < 6 {
+		calendarHeight = 6
+	}
+	calendarY := m.bodyTop() + 1 + barHeight
 	if mouse.X >= calendarWidth || mouse.Y < calendarY || mouse.Y >= calendarY+calendarHeight {
 		return hoverState{}
 	}

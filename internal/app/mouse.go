@@ -402,26 +402,7 @@ func (m Model) handleGradesMouse(mouse tea.Mouse) (tea.Model, tea.Cmd) {
 	if m.gradesClass >= 0 && m.gradesClass < len(data.Classes) {
 		class = data.Classes[m.gradesClass]
 	}
-	bar := m.renderGradeClassBar(data.Classes, class.Name, m.width)
-	barHeight := lipgloss.Height(bar)
-	if mouse.Y == m.bodyTop() {
-		if index, ok := gradeClassAtX(data.Classes, class.Name, mouse.X); ok {
-			if index != m.gradesClass {
-				m.gradesClass = index
-				m.gradesRow = 0
-				m.gradesMonth = 0
-				m.gradesCard = 0
-				m.clampGradeCursors()
-				m.setStatus("class · "+m.gradeClassName(), false)
-			}
-		}
-		return m, nil
-	}
 
-	calendarHeight := m.bodyHeightForMouse() - barHeight
-	if calendarHeight < 6 {
-		calendarHeight = 6
-	}
 	statsWidth := 0
 	if m.gradesPanelOpen && m.width >= 72 {
 		statsWidth = 30
@@ -437,7 +418,29 @@ func (m Model) handleGradesMouse(mouse tea.Mouse) (tea.Model, tea.Cmd) {
 			statsWidth = 0
 		}
 	}
-	calendarY := m.bodyTop() + barHeight
+
+	bar := m.renderGradeClassBar(data.Classes, class.Name, calendarWidth)
+	barHeight := lipgloss.Height(bar)
+	barY := m.bodyTop() + 1
+	if mouse.Y == barY && mouse.X < calendarWidth {
+		if index, ok := gradeClassAtX(data.Classes, class.Name, mouse.X); ok {
+			if index != m.gradesClass {
+				m.gradesClass = index
+				m.gradesRow = 0
+				m.gradesMonth = 0
+				m.gradesCard = 0
+				m.clampGradeCursors()
+				m.setStatus("class · "+m.gradeClassName(), false)
+			}
+		}
+		return m, nil
+	}
+
+	calendarHeight := m.bodyHeightForMouse() - 1 - barHeight
+	if calendarHeight < 6 {
+		calendarHeight = 6
+	}
+	calendarY := m.bodyTop() + 1 + barHeight
 	if mouse.X >= calendarWidth || mouse.Y < calendarY || mouse.Y >= calendarY+calendarHeight {
 		return m, nil
 	}
@@ -551,10 +554,18 @@ func (m Model) handleGradesWheel(delta int, mouse tea.Mouse) (tea.Model, tea.Cmd
 			statsWidth = 25
 		}
 	}
-	if statsWidth > 0 && mouse.X >= m.width-statsWidth {
+	calendarWidth := m.width
+	if statsWidth > 0 {
+		calendarWidth = m.width - statsWidth - 1
+		if calendarWidth < 40 {
+			calendarWidth = m.width
+			statsWidth = 0
+		}
+	}
+	if statsWidth > 0 && mouse.X >= calendarWidth {
 		return m, nil
 	}
-	if mouse.Y < m.bodyTop()+barHeight {
+	if mouse.Y < m.bodyTop()+1+barHeight {
 		return m, nil
 	}
 	m.moveGradeStudent(delta * mouseWheelStep)

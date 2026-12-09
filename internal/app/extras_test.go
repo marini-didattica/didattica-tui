@@ -149,7 +149,7 @@ func TestHoverTracksExtrasAndGrades(t *testing.T) {
 	g := navigationModel()
 	g.mode = ModeGrades
 	g.clampGradeCursors()
-	next, _ = g.Update(tea.MouseMotionMsg{X: 10, Y: g.bodyTop()})
+	next, _ = g.Update(tea.MouseMotionMsg{X: 10, Y: g.bodyTop() + 1})
 	g = next.(Model)
 	if !g.hover.active || g.hover.kind != hoverGradeClass {
 		t.Fatalf("grade class hover = %#v", g.hover)
