@@ -129,7 +129,7 @@ func deleteTestModel(t *testing.T) (Model, materiale.State) {
 			Valid:          true,
 			StudentsCount:  1,
 			ClassCount:     1,
-			Sets:           []materiale.Set{{Name: "default", MaxPoints: 110, GradeMin: 3, GradeMax: 10, ExerciseCount: 1}},
+			Sets:           []materiale.Set{{Name: "default", MaxPoints: 110, ExerciseCount: 1}},
 			Attempts: []materiale.Attempt{{
 				Class:          "2c",
 				Cohort:         "prova-1",

@@ -248,8 +248,9 @@ so both states can show at once. Single-digit grades are padded (`9` → `9.0`) 
 statistics by `count-in-stats`. Unpublished votes stay visible and editable
 everywhere.
 Grades use the same linear compression as `calcola-voto`: the raw score is
-mapped from `0..laude-threshold` onto the set’s `grade-min..grade-max`, then the
-manifest `min-grade`/`max-grade` bounds and any correction `grade-override` are
+mapped from `0..laude-threshold` onto the manifest’s
+`grade-range-min..grade-range-max`, then the manifest
+`grade-hard-min`/`grade-hard-max` bounds and any correction `grade-override` are
 applied. Honours are shown as `10L`; `↑` and `↓` mark a grade raised or lowered
 by the hard bounds, while the selected-test panel shows the converted grade,
 the override and the override reason.

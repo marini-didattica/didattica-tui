@@ -201,7 +201,8 @@ func (m Model) gradeData() gradeData {
 
 			set := testSet(test, pointerString(attempt.Set))
 			base := attemptGradeBase(attempt, set)
-			grade, hasGrade := normalizeAttemptGrade(attempt, set, base)
+			minimum, maximum := m.gradeRangeForAttempt(attempt)
+			grade, hasGrade := normalizeAttemptGrade(attempt, base, minimum, maximum)
 			month := gradeMonthFromDate(cohortInfo.Date)
 			converted := grade
 			if attempt.GradeConverted != nil {
@@ -522,12 +523,12 @@ func attemptGradeBase(attempt *materiale.Attempt, set *materiale.Set) float64 {
 	return 0
 }
 
-func gradeRange(set *materiale.Set) (float64, float64) {
+func manifestGradeRange(manifest *materiale.Manifest) (float64, float64) {
 	minimum := 3.0
 	maximum := 10.0
-	if set != nil {
-		minimum = set.GradeMin
-		maximum = set.GradeMax
+	if manifest != nil && manifest.GradeRangeMax > 0 {
+		minimum = manifest.GradeRangeMin
+		maximum = manifest.GradeRangeMax
 	}
 	if maximum <= minimum {
 		maximum = minimum + 1
@@ -535,8 +536,19 @@ func gradeRange(set *materiale.Set) (float64, float64) {
 	return minimum, maximum
 }
 
+func (m Model) gradeRangeForAttempt(attempt *materiale.Attempt) (float64, float64) {
+	for index := range m.state.Cohorts {
+		cohort := &m.state.Cohorts[index]
+		if cohort.Class == attempt.Class && cohort.Name == attempt.Cohort {
+			return manifestGradeRange(cohort.Manifest)
+		}
+	}
+	return manifestGradeRange(nil)
+}
+
 // normalizeGrade mirrors calcola-voto: 0..base is linearly compressed onto
-// grade-min..grade-max, and scores above the base are capped at grade-max.
+// grade-range-min..grade-range-max, and scores above the base are capped at
+// grade-range-max.
 func normalizeGrade(total *float64, base, minimum, maximum float64) (float64, bool) {
 	if total == nil || base <= 0 {
 		return 0, false
@@ -551,13 +563,12 @@ func normalizeGrade(total *float64, base, minimum, maximum float64) (float64, bo
 	return minimum + (value/base)*(maximum-minimum), true
 }
 
-func normalizeAttemptGrade(attempt *materiale.Attempt, set *materiale.Set, base float64) (float64, bool) {
+func normalizeAttemptGrade(attempt *materiale.Attempt, base, minimum, maximum float64) (float64, bool) {
 	// The snapshot already contains the final grade: it applies the manifest
-	// min/max bounds and any roster override on top of the conversion.
+	// hard bounds and any roster override on top of the conversion.
 	if attempt.Grade != nil {
 		return *attempt.Grade, true
 	}
-	minimum, maximum := gradeRange(set)
 	return normalizeGrade(attempt.Total, base, minimum, maximum)
 }
 

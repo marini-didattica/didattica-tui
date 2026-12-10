@@ -50,8 +50,6 @@ type Set struct {
 	Name           string   `json:"name"`
 	MaxPoints      float64  `json:"maxPoints"`
 	LaudeThreshold float64  `json:"laudeThreshold"`
-	GradeMin       float64  `json:"gradeMin"`
-	GradeMax       float64  `json:"gradeMax"`
 	ExerciseCount  int      `json:"exerciseCount"`
 	Title          *string  `json:"title"`
 	Class          *string  `json:"class"`
@@ -123,8 +121,10 @@ type Manifest struct {
 	Subtitle      *string  `json:"subtitle"`
 	ImportAnswers bool     `json:"importAnswers"`
 	CountInStats  bool     `json:"countInStats"`
-	MinGrade      *float64 `json:"minGrade"`
-	MaxGrade      *float64 `json:"maxGrade"`
+	GradeRangeMin float64  `json:"gradeRangeMin"`
+	GradeRangeMax float64  `json:"gradeRangeMax"`
+	GradeHardMin  *float64 `json:"gradeHardMin"`
+	GradeHardMax  *float64 `json:"gradeHardMax"`
 	GradeRounding *float64 `json:"gradeRounding"`
 }
 

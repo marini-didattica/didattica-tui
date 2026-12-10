@@ -530,8 +530,6 @@ func TestGradesNavigationKeys(t *testing.T) {
 			Name:           "default",
 			MaxPoints:      110,
 			LaudeThreshold: 110,
-			GradeMin:       3,
-			GradeMax:       10,
 		}},
 		Attempts: []materiale.Attempt{{
 			Class:       "2c",

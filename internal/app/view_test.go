@@ -68,7 +68,7 @@ func sampleState() materiale.State {
 		Tests: []materiale.Test{{
 			Name:          "2-prova-1-recupero",
 			Valid:         true,
-			Sets:          []materiale.Set{{Name: "default", MaxPoints: 110, LaudeThreshold: 110, GradeMin: 3, GradeMax: 10, ExerciseCount: 5}},
+			Sets:          []materiale.Set{{Name: "default", MaxPoints: 110, LaudeThreshold: 110, ExerciseCount: 5}},
 			StudentsCount: 1,
 			ClassCount:    1,
 			Attempts: []materiale.Attempt{{

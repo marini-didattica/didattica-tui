@@ -20,8 +20,6 @@ func testExamObject() map[string]any {
 		"version":    float64(1),
 		"sets":       []any{"default", "bes"},
 		"max-points": map[string]any{"default": float64(10), "bes": float64(15)},
-		"grade-min":  float64(3),
-		"grade-max":  float64(10),
 		"metadata":   map[string]any{"class": "1A", "title": "Titolo", "duration": float64(60)},
 		"categories": []any{
 			map[string]any{
@@ -92,7 +90,7 @@ func TestExamManifestEditorOpensWithE(t *testing.T) {
 	out := m.plainContent()
 	for _, expected := range []string{
 		"test manifest", "HEADMATTER", "max-points", "laude-threshold",
-		"grade-min", "grade-max", "CATEGORIES & EXERCISES", "E1",
+		"CATEGORIES & EXERCISES", "E1",
 	} {
 		if !strings.Contains(out, expected) {
 			t.Fatalf("manifest editor does not contain %q\n%s", expected, out)
@@ -694,6 +692,50 @@ func TestCorrectionEditorMultilineCommentEditing(t *testing.T) {
 	}
 }
 
+func TestCorrectionManifestCommentIsMultiline(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "manifest.json")
+	editor := &ManifestEditor{
+		Path: path,
+		Kind: manifestCorrection,
+		Data: map[string]any{
+			"version": float64(1),
+			"comment": "prima\nseconda",
+		},
+	}
+	editor.Fields = meBuildFields(editor)
+	editor.clamp()
+
+	commentRow := -1
+	for index, row := range editor.rows() {
+		if row.Kind == meRowField && editor.Fields[row.Field].Label == "comment" {
+			commentRow = index
+			break
+		}
+	}
+	if commentRow < 0 {
+		t.Fatal("manifest comment field not found")
+	}
+	editor.Row = commentRow
+	editor.Cell = 1
+	editor.clamp()
+	editor.startEdit()
+	if !editor.Editing || !editor.EditMultiline {
+		t.Fatal("manifest comment should open a multiline editor")
+	}
+
+	editor.moveEditLine(-1)
+	editor.insertEditText("!")
+	editor.commit()
+
+	written, err := readJSONObject(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := written["comment"].(string); got != "prima!\nseconda" {
+		t.Fatalf("comment = %q, want %q", got, "prima!\nseconda")
+	}
+}
+
 func TestCorrectionEditorTextCursorMovesWithArrows(t *testing.T) {
 	editor := newTestManifestEditor(t, testExamObject())
 	editor.Row = 0 // metadata title
@@ -725,7 +767,12 @@ func TestCorrectionEditorShowsScoreSummary(t *testing.T) {
 			Class:    "2c",
 			Name:     "prova-1",
 			TestName: strptr("2-prova-1"),
-			Manifest: &materiale.Manifest{MinGrade: f64ptr(6), MaxGrade: f64ptr(10)},
+			Manifest: &materiale.Manifest{
+				GradeRangeMin: 3,
+				GradeRangeMax: 10,
+				GradeHardMin:  f64ptr(6),
+				GradeHardMax:  f64ptr(10),
+			},
 			Students: []materiale.Student{{
 				Slug:           "mezzena-nicolò",
 				DisplayName:    "Mezzena Nicolò",
@@ -740,7 +787,6 @@ func TestCorrectionEditorShowsScoreSummary(t *testing.T) {
 			Name: "2-prova-1",
 			Sets: []materiale.Set{{
 				Name: "default", MaxPoints: 110, LaudeThreshold: 110,
-				GradeMin: 3, GradeMax: 10,
 			}},
 		}},
 	}

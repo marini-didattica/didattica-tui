@@ -518,8 +518,6 @@ func meExamFields() []meField {
 		{Label: "top", Path: mePath("metadata", "top"), Kind: meText, PerSet: true, Group: "HEADMATTER", Placeholder: "—"},
 		{Label: "max-points", Path: mePath("max-points"), Kind: meNumber, PerSet: true, Group: "POINTS & GRADES", Placeholder: "sum"},
 		{Label: "laude-threshold", Path: mePath("laude-threshold"), Kind: meNumber, Group: "POINTS & GRADES", Placeholder: "sum"},
-		{Label: "grade-min", Path: mePath("grade-min"), Kind: meNumber, Group: "POINTS & GRADES", Default: 3},
-		{Label: "grade-max", Path: mePath("grade-max"), Kind: meNumber, Group: "POINTS & GRADES", Default: 10},
 		{Label: "preamble-file", Path: mePath("preamble-file"), Kind: meText, Group: "OTHER", Placeholder: "—"},
 		{Label: "sets", Path: mePath("sets"), Kind: meList, Group: "OTHER", Placeholder: "default"},
 		{Label: "version", Path: mePath("version"), Kind: meReadOnly, Group: "OTHER", Default: 1, ReadOnly: true},
@@ -542,10 +540,13 @@ func meCorrectionManifestFields(editor *ManifestEditor) []meField {
 		{Label: "force-publish", Path: mePath("force-publish"), Kind: meBool, Default: false, Group: "MANIFEST"},
 		{Label: "title", Path: mePath("title"), Kind: meText, Group: "PUBLISHING", Placeholder: "—"},
 		{Label: "subtitle", Path: mePath("subtitle"), Kind: meText, Group: "PUBLISHING", Placeholder: "—"},
+		{Label: "comment", Path: mePath("comment"), Kind: meText, Group: "PUBLISHING", Placeholder: "—", Multiline: true},
 		{Label: "import-answers", Path: mePath("import-answers"), Kind: meBool, Default: true, Group: "PUBLISHING", Advanced: true},
 		{Label: "count-in-stats", Path: mePath("count-in-stats"), Kind: meBool, Default: true, Group: "PUBLISHING"},
-		{Label: "min-grade", Path: mePath("min-grade"), Kind: meNumber, Group: "GRADES", Placeholder: "—"},
-		{Label: "max-grade", Path: mePath("max-grade"), Kind: meNumber, Group: "GRADES", Placeholder: "—"},
+		{Label: "grade-range-min", Path: mePath("grade-range-min"), Kind: meNumber, Group: "GRADES", Default: 3},
+		{Label: "grade-range-max", Path: mePath("grade-range-max"), Kind: meNumber, Group: "GRADES", Default: 10},
+		{Label: "grade-hard-min", Path: mePath("grade-hard-min"), Kind: meNumber, Group: "GRADES", Placeholder: "—"},
+		{Label: "grade-hard-max", Path: mePath("grade-hard-max"), Kind: meNumber, Group: "GRADES", Placeholder: "—"},
 		{Label: "grade-rounding", Path: mePath("grade-rounding"), Kind: meNumber, Group: "GRADES", Default: 0.5},
 	}
 }
@@ -634,15 +635,15 @@ func meAdditionalFields(data map[string]any) []meField {
 	fields := []meField{
 		{Label: "$schema", Path: mePath("$schema"), Kind: meReadOnly, ReadOnly: true, Group: "MANIFEST", Placeholder: "—"},
 		{Label: "date", Path: mePath("date"), Kind: meText, Group: "MANIFEST", Placeholder: "YYYY-MM-DD"},
-		{Label: "min-grade", Path: mePath("min-grade"), Kind: meNumber, Group: "MANIFEST", Placeholder: "—"},
-		{Label: "max-grade", Path: mePath("max-grade"), Kind: meNumber, Group: "MANIFEST", Placeholder: "—"},
+		{Label: "grade-hard-min", Path: mePath("grade-hard-min"), Kind: meNumber, Group: "MANIFEST", Placeholder: "—"},
+		{Label: "grade-hard-max", Path: mePath("grade-hard-max"), Kind: meNumber, Group: "MANIFEST", Placeholder: "—"},
 		{Label: "publish", Path: mePath("publish"), Kind: meBool, Default: true, Group: "MANIFEST"},
 		{Label: "count-in-stats", Path: mePath("count-in-stats"), Kind: meBool, Default: true, Group: "MANIFEST"},
 		{Label: "title", Path: mePath("title"), Kind: meText, Group: "MANIFEST", Placeholder: "required"},
 	}
 
 	reserved := map[string]bool{
-		"$schema": true, "date": true, "min-grade": true, "max-grade": true,
+		"$schema": true, "date": true, "grade-hard-min": true, "grade-hard-max": true,
 		"publish": true, "count-in-stats": true, "title": true,
 	}
 	keys := make([]string, 0, len(data))
@@ -3265,13 +3266,15 @@ type summaryGradeResult struct {
 // summaryGrade applies the correction pipeline to the editor data. It falls
 // back to the last snapshot values when the test or the scores are not known.
 func (m Model) summaryGrade(editor *ManifestEditor, cohort *materiale.Cohort, student *materiale.Student, total float64, hasTotal bool) summaryGradeResult {
-	var minGrade, maxGrade *float64
+	var manifest *materiale.Manifest
+	var gradeHardMin, gradeHardMax *float64
 	rounding := 0.5
 	if cohort != nil && cohort.Manifest != nil {
-		minGrade = cohort.Manifest.MinGrade
-		maxGrade = cohort.Manifest.MaxGrade
-		if cohort.Manifest.GradeRounding != nil && *cohort.Manifest.GradeRounding > 0 {
-			rounding = *cohort.Manifest.GradeRounding
+		manifest = cohort.Manifest
+		gradeHardMin = manifest.GradeHardMin
+		gradeHardMax = manifest.GradeHardMax
+		if manifest.GradeRounding != nil && *manifest.GradeRounding > 0 {
+			rounding = *manifest.GradeRounding
 		}
 	}
 
@@ -3281,14 +3284,14 @@ func (m Model) summaryGrade(editor *ManifestEditor, cohort *materiale.Cohort, st
 		if base <= 0 && student.MaxPoints != nil {
 			base = *student.MaxPoints
 		}
-		minimum, maximum := gradeRange(set)
+		minimum, maximum := manifestGradeRange(manifest)
 		if auto, ok := normalizeGrade(&total, base, minimum, maximum); ok {
 			bounded := auto
-			if minGrade != nil && bounded < *minGrade {
-				bounded = *minGrade
+			if gradeHardMin != nil && bounded < *gradeHardMin {
+				bounded = *gradeHardMin
 			}
-			if maxGrade != nil && bounded > *maxGrade {
-				bounded = *maxGrade
+			if gradeHardMax != nil && bounded > *gradeHardMax {
+				bounded = *gradeHardMax
 			}
 
 			final := bounded
@@ -3309,7 +3312,7 @@ func (m Model) summaryGrade(editor *ManifestEditor, cohort *materiale.Cohort, st
 				converted: formatGrade(&auto),
 				final:     summaryFinalText(final, total, set),
 			}
-			result.symbols, result.note = summaryAdjustment(adjustment, reason, auto, minGrade, maxGrade)
+			result.symbols, result.note = summaryAdjustment(adjustment, reason, auto, gradeHardMin, gradeHardMax)
 			return result
 		}
 	}
@@ -3334,11 +3337,11 @@ func (m Model) summaryGrade(editor *ManifestEditor, cohort *materiale.Cohort, st
 	if student.GradeConverted != nil {
 		result.symbols, result.note = summaryAdjustment(
 			adjustment, pointerString(student.GradeOverrideReason),
-			*student.GradeConverted, minGrade, maxGrade,
+			*student.GradeConverted, gradeHardMin, gradeHardMax,
 		)
 	} else if adjustment == "override" {
 		result.symbols, result.note = summaryAdjustment(
-			adjustment, pointerString(student.GradeOverrideReason), 0, minGrade, maxGrade,
+			adjustment, pointerString(student.GradeOverrideReason), 0, gradeHardMin, gradeHardMax,
 		)
 	}
 	return result
@@ -3432,7 +3435,7 @@ func summaryFinalText(value float64, total float64, set *materiale.Set) string {
 
 // summaryAdjustment returns the calendar symbol and the note reported by the
 // correction for the given adjustment.
-func summaryAdjustment(adjustment, reason string, auto float64, minGrade, maxGrade *float64) (string, string) {
+func summaryAdjustment(adjustment, reason string, auto float64, gradeHardMin, gradeHardMax *float64) (string, string) {
 	switch adjustment {
 	case "override":
 		note := "set manually"
@@ -3441,13 +3444,13 @@ func summaryAdjustment(adjustment, reason string, auto float64, minGrade, maxGra
 		}
 		return "◆", note
 	case "raised":
-		if minGrade != nil {
-			return "↑", "converted " + formatGrade(&auto) + "; raised to the minimum of " + formatGrade(minGrade)
+		if gradeHardMin != nil {
+			return "↑", "converted " + formatGrade(&auto) + "; raised to the minimum of " + formatGrade(gradeHardMin)
 		}
 		return "↑", "converted " + formatGrade(&auto) + "; raised to the manifest minimum"
 	case "lowered":
-		if maxGrade != nil {
-			return "↓", "converted " + formatGrade(&auto) + "; lowered to the maximum of " + formatGrade(maxGrade)
+		if gradeHardMax != nil {
+			return "↓", "converted " + formatGrade(&auto) + "; lowered to the maximum of " + formatGrade(gradeHardMax)
 		}
 		return "↓", "converted " + formatGrade(&auto) + "; lowered to the manifest maximum"
 	}
