@@ -656,16 +656,7 @@ func TestCorrectionEditorMultilineCommentEditing(t *testing.T) {
 	editor.Fields = meBuildFields(editor)
 	editor.clamp()
 
-	commentRow := -1
-	for index, row := range editor.rows() {
-		if row.Kind == meRowField && editor.Fields[row.Field].Label == "comment" {
-			commentRow = index
-			break
-		}
-	}
-	if commentRow < 0 {
-		t.Fatal("comment field not found")
-	}
+	commentRow := correctionFieldRow(t, editor, "comment")
 	editor.Row = commentRow
 	editor.Cell = 1
 	editor.clamp()
@@ -692,13 +683,13 @@ func TestCorrectionEditorMultilineCommentEditing(t *testing.T) {
 	}
 }
 
-func TestCorrectionManifestCommentIsMultiline(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "manifest.json")
+func TestCorrectionCommentIsMultiline(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "correzione.json")
 	editor := &ManifestEditor{
 		Path: path,
-		Kind: manifestCorrection,
+		Kind: manifestCorrectionStudent,
 		Data: map[string]any{
-			"version": float64(1),
+			"set":     "default",
 			"comment": "prima\nseconda",
 		},
 	}
@@ -707,20 +698,24 @@ func TestCorrectionManifestCommentIsMultiline(t *testing.T) {
 
 	commentRow := -1
 	for index, row := range editor.rows() {
-		if row.Kind == meRowField && editor.Fields[row.Field].Label == "comment" {
+		if row.Kind != meRowField {
+			continue
+		}
+		field := editor.Fields[row.Field]
+		if field.Label == "comment" && field.Group == "DESCRIPTOR" {
 			commentRow = index
 			break
 		}
 	}
 	if commentRow < 0 {
-		t.Fatal("manifest comment field not found")
+		t.Fatal("correction comment field not found")
 	}
 	editor.Row = commentRow
 	editor.Cell = 1
 	editor.clamp()
 	editor.startEdit()
 	if !editor.Editing || !editor.EditMultiline {
-		t.Fatal("manifest comment should open a multiline editor")
+		t.Fatal("correction comment should open a multiline editor")
 	}
 
 	editor.moveEditLine(-1)
@@ -920,13 +915,25 @@ func newTestCorrectionEditor(t *testing.T, comment string) *ManifestEditor {
 
 func correctionFieldRow(t *testing.T, editor *ManifestEditor, label string) int {
 	t.Helper()
+	first := -1
 	for index, row := range editor.rows() {
-		if row.Kind == meRowField && editor.Fields[row.Field].Label == label {
+		if row.Kind != meRowField || editor.Fields[row.Field].Label != label {
+			continue
+		}
+		if first < 0 {
+			first = index
+		}
+		// "comment" exists both at the descriptor top level and inside every
+		// exercise group. The helper is used by the exercise-comment tests, so
+		// prefer the exercise field when the label is ambiguous.
+		if strings.HasPrefix(editor.Fields[row.Field].Group, "EXERCISE ") {
 			return index
 		}
 	}
-	t.Fatalf("field %q not found", label)
-	return -1
+	if first < 0 {
+		t.Fatalf("field %q not found", label)
+	}
+	return first
 }
 
 func TestAdditionalEditorCommentsAreMultiline(t *testing.T) {

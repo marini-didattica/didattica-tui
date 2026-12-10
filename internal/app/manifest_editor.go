@@ -540,7 +540,6 @@ func meCorrectionManifestFields(editor *ManifestEditor) []meField {
 		{Label: "force-publish", Path: mePath("force-publish"), Kind: meBool, Default: false, Group: "MANIFEST"},
 		{Label: "title", Path: mePath("title"), Kind: meText, Group: "PUBLISHING", Placeholder: "—"},
 		{Label: "subtitle", Path: mePath("subtitle"), Kind: meText, Group: "PUBLISHING", Placeholder: "—"},
-		{Label: "comment", Path: mePath("comment"), Kind: meText, Group: "PUBLISHING", Placeholder: "—", Multiline: true},
 		{Label: "import-answers", Path: mePath("import-answers"), Kind: meBool, Default: true, Group: "PUBLISHING", Advanced: true},
 		{Label: "count-in-stats", Path: mePath("count-in-stats"), Kind: meBool, Default: true, Group: "PUBLISHING"},
 		{Label: "grade-range-min", Path: mePath("grade-range-min"), Kind: meNumber, Group: "GRADES", Default: 3},
@@ -562,6 +561,7 @@ func meCorrectionStudentFields(editor *ManifestEditor) []meField {
 		{Label: "grade-override", Path: mePath("grade-override"), Kind: meGradeOverride, Group: "DESCRIPTOR", Placeholder: "—"},
 		{Label: "date", Path: mePath("date"), Kind: meText, Group: "DESCRIPTOR", Placeholder: "YYYY-MM-DD"},
 		{Label: "annotation", Path: mePath("annotation"), Kind: meText, Group: "DESCRIPTOR", Placeholder: "—", Multiline: true},
+		{Label: "comment", Path: mePath("comment"), Kind: meText, Group: "DESCRIPTOR", Placeholder: "—", Multiline: true},
 		{Label: "title", Path: mePath("title"), Kind: meText, Group: "DESCRIPTOR", Placeholder: "—"},
 		{Label: "subtitle", Path: mePath("subtitle"), Kind: meText, Group: "DESCRIPTOR", Placeholder: "—"},
 	}
