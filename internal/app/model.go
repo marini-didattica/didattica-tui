@@ -34,9 +34,11 @@ type Model struct {
 	root   string
 	runner *runner.Runner
 
-	state   materiale.State
-	loaded  bool
-	loadErr error
+	state        materiale.State
+	loaded       bool
+	loadErr      error
+	preparing    bool
+	preparingKey string
 
 	width  int
 	height int
@@ -193,7 +195,8 @@ type preparedMsg struct {
 }
 
 type editorDoneMsg struct {
-	err error
+	path string
+	err  error
 }
 
 // externalFieldEditedMsg is delivered after an external editor closes on a

@@ -309,6 +309,7 @@ after every delete and undo, so the panes always match the disk.
 | `a` | show / hide the optional fields (corrections start with score + comment only) |
 | `ge` | open the selected exercise file in the external editor |
 | `e` | edit the selected multiline field in the external editor |
+| `gt` / `gc` | in a correction editor: go to its test / correction in the corresponding pane |
 | `m` | open the corresponding manifest (correction → cohort, single grade → cohort file) |
 | `t` | open the referenced test manifest (correction manifests) |
 | `c` | compile/watch the current test or correction and open the PDF viewer |

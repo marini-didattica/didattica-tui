@@ -86,6 +86,7 @@ func (m Model) helpOverlay() *Overlay {
 			{"y / p", "copy the value under the cursor / paste it into the selected field"},
 			{"ctrl+o / ctrl+p · ctrl+i / ctrl+n", "back / forward across manifests opened with m (without history it leaves the editor)"},
 			{"ge", "open the selected exercise file in the external editor"},
+			{"gt / gc", "go to the correction's test / correction in the corresponding pane"},
 			{"a / ga", "show / hide advanced manifest fields and optional per-set fields"},
 			{"enter", "save the edited value (multiline: saves the whole comment)"},
 			{"shift+enter", "insert a newline in a multiline value (alt+enter and ctrl+j work too)"},

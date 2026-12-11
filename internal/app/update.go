@@ -38,6 +38,17 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		} else {
 			m.setStatus("editor closed", false)
 		}
+		// An external edit of the file behind an open in-TUI editor must leave
+		// that editor open and refresh its data from disk.
+		if m.manifest != nil && typed.path != "" && typed.path == m.manifest.Path {
+			if object, err := readJSONObject(typed.path); err != nil {
+				m.setStatus("reload editor: "+err.Error(), true)
+			} else {
+				m.manifest.Data = object
+				m.manifest.Fields = meBuildFields(m.manifest)
+				m.manifest.clamp()
+			}
+		}
 		if m.cfg.RefreshAfterEditor {
 			m.setStatus("reloading…", false)
 			return m, m.reloadCmd()
@@ -90,6 +101,8 @@ func (m Model) handleStateLoaded(msg stateLoadedMsg) (tea.Model, tea.Cmd) {
 }
 
 func (m Model) handlePrepared(msg preparedMsg) (tea.Model, tea.Cmd) {
+	m.preparing = false
+	m.preparingKey = ""
 	if msg.err != nil {
 		m.setStatus(msg.label+": failed", true)
 		m.overlay = m.errorOverlay("Typst error", msg.err.Error(), msg.editPath)
@@ -683,7 +696,7 @@ func (m Model) openGradeCorrectionFile() (tea.Model, tea.Cmd) {
 	key := fmt.Sprintf("corrections/%s/%s/%s", event.Class, event.Cohort, event.StudentSlug)
 	label := "correction · " + event.StudentName
 	m.setStatus("compiling correction…", false)
-	return m, m.prepareCmd(
+	return m.startPrepare(
 		prepareKindCorrection, key, source, "correzione.typ", "correzione.pdf", path, label, true,
 	)
 }
@@ -1215,7 +1228,7 @@ func (m Model) openCorrection() (tea.Model, tea.Cmd) {
 
 	label = "correction · " + display
 	m.setStatus("compiling correction…", false)
-	return m, m.prepareCmd(
+	return m.startPrepare(
 		prepareKindCorrection, key, source, "correzione.typ", "correzione.pdf", path, label, true,
 	)
 }
@@ -1263,7 +1276,7 @@ func (m Model) openGradeStats() (tea.Model, tea.Cmd) {
 	key := fmt.Sprintf("corrections/%s/%s/stats", cohort.Class, cohort.Name)
 	label := "stats · " + cohort.Class + "/" + cohort.Name
 	m.setStatus("compiling stats…", false)
-	return m, m.prepareCmd(
+	return m.startPrepare(
 		prepareKindStats, key, cohort.StatsSource, "stats.typ", "stats.pdf", cohort.ManifestPath, label, false,
 	)
 }
@@ -1281,7 +1294,7 @@ func (m Model) openStats() (tea.Model, tea.Cmd) {
 	key := fmt.Sprintf("corrections/%s/%s/stats", cohort.Class, cohort.Name)
 	label := "stats · " + cohort.Class + "/" + cohort.Name
 	m.setStatus("compiling stats…", false)
-	return m, m.prepareCmd(
+	return m.startPrepare(
 		prepareKindStats, key, cohort.StatsSource, "stats.typ", "stats.pdf", cohort.ManifestPath, label, false,
 	)
 }
@@ -1451,7 +1464,7 @@ func (m Model) prepareTest(testName, descriptorPath, setName, source string, ope
 	key := fmt.Sprintf("tests/%s/%s", testName, setName)
 	label := "test · " + testName + " · " + setName
 	m.setStatus("compiling test · "+testName+" · "+setName+"…", false)
-	return m, m.prepareCmd(
+	return m.startPrepare(
 		prepareKindTest,
 		key,
 		source,
@@ -1461,6 +1474,23 @@ func (m Model) prepareTest(testName, descriptorPath, setName, source string, ope
 		label,
 		openEditor,
 	)
+}
+
+// startPrepare debounces compile/watch requests. Without it a rapid stream of
+// enter presses launches the same compile several times and opens one PDF per
+// request in zathura.
+func (m Model) startPrepare(
+	kind preparedKind,
+	key, source, entryName, pdfName, editPath, label string,
+	openEditor bool,
+) (tea.Model, tea.Cmd) {
+	if m.preparing && m.preparingKey == key {
+		m.setStatus("compile already running…", false)
+		return m, nil
+	}
+	m.preparing = true
+	m.preparingKey = key
+	return m, m.prepareCmd(kind, key, source, entryName, pdfName, editPath, label, openEditor)
 }
 
 func (m Model) prepareCmd(
@@ -1580,7 +1610,7 @@ func (m Model) editPath(path, label string) (tea.Model, tea.Cmd) {
 	m.setStatus("editing "+label+"…", false)
 	cmd := m.runner.EditorCommand(path)
 	return m, tea.ExecProcess(cmd, func(err error) tea.Msg {
-		return editorDoneMsg{err: err}
+		return editorDoneMsg{path: path, err: err}
 	})
 }
 

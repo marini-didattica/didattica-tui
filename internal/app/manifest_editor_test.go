@@ -1759,3 +1759,131 @@ func TestManifestEditorYankAndPaste(t *testing.T) {
 		t.Fatalf("pasting text into score should fail, status = %q", editor.Status)
 	}
 }
+
+func TestExternalEditKeepsTUIEditorOpen(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "correzione.json")
+	if err := os.WriteFile(path, []byte(`{"set":"default","exercises":{}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	m := navigationModel()
+	m.mode = ModeGrades
+	m.manifest = &ManifestEditor{
+		Path:  path,
+		Label: "correction",
+		Kind:  manifestCorrectionStudent,
+		Data: map[string]any{
+			"set":       "default",
+			"exercises": map[string]any{},
+		},
+	}
+	m.manifest.Fields = meBuildFields(m.manifest)
+	m.manifest.clamp()
+
+	next, cmd := m.handleManifestKey("E")
+	m = next.(Model)
+	if m.manifest == nil {
+		t.Fatal("E must keep the in-TUI editor open")
+	}
+	if cmd == nil {
+		t.Fatal("E must start the external editor")
+	}
+
+	if err := os.WriteFile(path, []byte(`{"set":"default","title":"ricaricato","exercises":{}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	next, _ = m.Update(editorDoneMsg{path: path})
+	m = next.(Model)
+	if m.manifest == nil {
+		t.Fatal("closing the external editor must keep the in-TUI editor open")
+	}
+	if got, _ := m.manifest.Data["title"].(string); got != "ricaricato" {
+		t.Fatalf("editor data was not reloaded: title = %q", got)
+	}
+}
+
+func TestCorrectionEditorGotoTestAndCorrection(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "correzione.json")
+	if err := os.WriteFile(path, []byte(`{"set":"default","exercises":{}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	m := navigationModel()
+	m.state.Cohorts[0].Students[0].CorrectionPath = strptr(path)
+	m.mode = ModeGrades
+	m.manifest = &ManifestEditor{
+		Path:  path,
+		Label: "correction",
+		Kind:  manifestCorrectionStudent,
+		Data: map[string]any{
+			"set":       "default",
+			"exercises": map[string]any{},
+		},
+	}
+	m.manifest.Fields = meBuildFields(m.manifest)
+	m.manifest.clamp()
+
+	m = press(m, "g", "t")
+	if m.manifest != nil {
+		t.Fatal("gt must close the editor")
+	}
+	if m.mode != ModeTests {
+		t.Fatalf("gt mode = %v, want tests", m.mode)
+	}
+	if test := m.selectedTest(); test == nil || test.Name != "2-prova-1-recupero" {
+		t.Fatalf("gt selected test = %+v", test)
+	}
+	if attempt := m.selectedAttempt(); attempt == nil || attempt.Slug != "mezzena-nicolò" {
+		t.Fatalf("gt selected attempt = %+v", attempt)
+	}
+
+	m.manifest = &ManifestEditor{
+		Path:  path,
+		Label: "correction",
+		Kind:  manifestCorrectionStudent,
+		Data: map[string]any{
+			"set":       "default",
+			"exercises": map[string]any{},
+		},
+	}
+	m.manifest.Fields = meBuildFields(m.manifest)
+	m.manifest.clamp()
+	m = press(m, "g", "c")
+	if m.manifest != nil {
+		t.Fatal("gc must close the editor")
+	}
+	if m.mode != ModeCorrections {
+		t.Fatalf("gc mode = %v, want corrections", m.mode)
+	}
+	if student := m.selectedStudent(); student == nil || student.Slug != "mezzena-nicolò" {
+		t.Fatalf("gc selected student = %+v", student)
+	}
+}
+
+func TestRapidPrepareIsDebounced(t *testing.T) {
+	m := navigationModel()
+	next, cmd := m.startPrepare(
+		prepareKindTest, "tests/x/default", "= x", "x.typ", "x.pdf", "/tmp/x.json", "test · x", false,
+	)
+	m = next.(Model)
+	if cmd == nil || !m.preparing {
+		t.Fatal("the first prepare should start")
+	}
+
+	next, cmd = m.startPrepare(
+		prepareKindTest, "tests/x/default", "= x", "x.typ", "x.pdf", "/tmp/x.json", "test · x", false,
+	)
+	m = next.(Model)
+	if cmd != nil {
+		t.Fatal("a second prepare before the first finishes must be ignored")
+	}
+	if !m.preparing {
+		t.Fatal("the debounce flag should still be set")
+	}
+
+	next, _ = m.Update(preparedMsg{kind: prepareKindTest, label: "test · x"})
+	m = next.(Model)
+	if m.preparing {
+		t.Fatal("the debounce flag should clear when the compile finishes")
+	}
+}

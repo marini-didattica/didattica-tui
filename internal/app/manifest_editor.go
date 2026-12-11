@@ -349,7 +349,7 @@ func (m Model) openExerciseFile() (tea.Model, tea.Cmd) {
 	editor.setStatus("editing "+file+"…", false)
 	cmd := m.runner.EditorCommand(path)
 	return m, tea.ExecProcess(cmd, func(err error) tea.Msg {
-		return editorDoneMsg{err: err}
+		return editorDoneMsg{path: path, err: err}
 	})
 }
 
@@ -2467,7 +2467,7 @@ func (m Model) watchManifestInViewer() (tea.Model, tea.Cmd) {
 		key := fmt.Sprintf("corrections/%s/%s/%s", student.Class, student.Cohort, student.Slug)
 		label := "correction · " + student.DisplayName
 		editor.setStatus("compiling correction…", false)
-		return m, m.prepareCmd(
+		return m.startPrepare(
 			prepareKindCorrection, key, *student.CorrectionSource,
 			"correzione.typ", "correzione.pdf", editor.Path, label, false,
 		)
@@ -2527,6 +2527,10 @@ func (m Model) handleManifestKey(key string) (tea.Model, tea.Cmd) {
 			return m, nil
 		case "e":
 			return m.openExerciseFile()
+		case "t":
+			return m.manifestGotoTest()
+		case "c":
+			return m.manifestGotoCorrection()
 		default:
 			editor.clamp()
 			return m, nil
@@ -2663,10 +2667,7 @@ func (m Model) handleManifestKey(key string) (tea.Model, tea.Cmd) {
 			}
 		}
 	case "E":
-		path := editor.Path
-		label := editor.Label
-		m.manifest = nil
-		return m.editPath(path, label)
+		return m.editPath(editor.Path, editor.Label)
 	case "c":
 		return m.watchManifestInViewer()
 	case "e":
@@ -2686,7 +2687,7 @@ func (m Model) handleManifestKey(key string) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 	case "?":
-		editor.setStatus("i edit · s substitute · o per-set · y/p copy/paste · ge exercise · a columns · c watch · ctrl+o back · E external editor · esc close", false)
+		editor.setStatus("i edit · s substitute · o per-set · y/p copy/paste · ge exercise · gt/gc tabs · a columns · c watch · ctrl+o back · E external editor · esc close", false)
 	}
 	editor.clamp()
 	return m, nil
@@ -3201,6 +3202,92 @@ func (m Model) manifestForwardKey() (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+// dismissManifestEditor removes the overlay without the "manifest closed"
+// status or the post-close reload used by esc.
+func (m *Model) dismissManifestEditor() {
+	if m.manifest != nil {
+		delete(m.manifestStash, m.mode)
+	}
+	m.manifest = nil
+	m.manifestBack = nil
+	m.manifestForward = nil
+}
+
+// correctionEditorContext resolves the student and cohort behind the open
+// per-correction editor.
+func (m Model) correctionEditorContext() (*materiale.Student, *materiale.Cohort) {
+	if m.manifest == nil || m.manifest.Kind != manifestCorrectionStudent {
+		return nil, nil
+	}
+	return m.studentAndCohortByCorrectionPath(m.manifest.Path)
+}
+
+// manifestGotoTest backs `gt` in the correction editor: close the editor and
+// select the student's effective test in the tests pane.
+func (m Model) manifestGotoTest() (tea.Model, tea.Cmd) {
+	student, cohort := m.correctionEditorContext()
+	if student == nil || cohort == nil {
+		if m.manifest != nil {
+			m.manifest.setStatus("gt: no corresponding test", true)
+		}
+		return m, nil
+	}
+
+	name := pointerString(student.EffectiveTest)
+	if name == "" {
+		name = pointerString(cohort.TestName)
+	}
+	index := m.testIndex(name)
+	if index < 0 {
+		if m.manifest != nil {
+			m.manifest.setStatus("test not found: "+name, true)
+		}
+		return m, nil
+	}
+
+	m.dismissManifestEditor()
+	delete(m.manifestStash, ModeTests)
+	m.pushHistory()
+	m.setMode(ModeTests)
+	m.focus = FocusLeft
+	m.leftCursor = index
+	m.rightCursor = 0
+	m.clampCursors()
+	if attempt := m.attemptIndex(student.Slug, student.Cohort); attempt >= 0 {
+		m.focus = FocusRight
+		m.rightCursor = attempt
+	}
+	m.setStatus("tests · "+name, false)
+	return m, nil
+}
+
+// manifestGotoCorrection backs `gc` in the correction editor: close the editor
+// and select the student's correction in the corrections pane.
+func (m Model) manifestGotoCorrection() (tea.Model, tea.Cmd) {
+	student, cohort := m.correctionEditorContext()
+	if student == nil || cohort == nil {
+		if m.manifest != nil {
+			m.manifest.setStatus("gc: no corresponding correction", true)
+		}
+		return m, nil
+	}
+
+	m.dismissManifestEditor()
+	delete(m.manifestStash, ModeCorrections)
+	m.pushHistory()
+	m.restoreSelection(selection{
+		mode:          ModeCorrections,
+		cohortClass:   cohort.Class,
+		cohortName:    cohort.Name,
+		studentSlug:   student.Slug,
+		studentCohort: student.Cohort,
+	})
+	m.focus = FocusRight
+	m.clampCursors()
+	m.setStatus(fmt.Sprintf("correction · %s/%s · %s", cohort.Class, cohort.Name, student.DisplayName), false)
+	return m, nil
+}
+
 func (m Model) closeManifestEditor() (tea.Model, tea.Cmd) {
 	if m.manifest != nil {
 		delete(m.manifestStash, m.mode)
@@ -3543,7 +3630,7 @@ func (e *ManifestEditor) renderLines(width int) ([]string, int) {
 
 	lines := []string{}
 	selected := 0
-	hint := "j/k rows · ctrl+u/d sections · h/l cells · 0/$ ends · / find · i edit · s substitute · o per-set · ge exercise · c watch · a fields · E editor · esc close"
+	hint := "j/k rows · ctrl+u/d sections · h/l cells · 0/$ ends · / find · i edit · s subst · o per-set · ge exercise · gt/gc tabs · c watch · a fields · E editor · esc close"
 	lines = append(lines, ui.DimStyle.Render(ui.Truncate(hint, width)))
 	lines = append(lines, "")
 
