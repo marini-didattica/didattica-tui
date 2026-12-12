@@ -78,6 +78,7 @@ type Attempt struct {
 	Annotation          *string    `json:"annotation"`
 	CountInStats        bool       `json:"countInStats"`
 	Published           bool       `json:"published"`
+	PublishState        string     `json:"publishState"`
 	Valid               bool       `json:"valid"`
 	Via                 string     `json:"via"`
 	TestOverride        bool       `json:"testOverride"`
@@ -114,6 +115,7 @@ type Manifest struct {
 	Test          *string  `json:"test"`
 	Date          *string  `json:"date"`
 	Publish       bool     `json:"publish"`
+	PublishState  string   `json:"publishState"`
 	ForcePublish  bool     `json:"forcePublish"`
 	Name          *string  `json:"name"`
 	AnswerFolder  string   `json:"answerFolder"`
@@ -137,6 +139,7 @@ type Student struct {
 	HasCorrection       bool       `json:"hasCorrection"`
 	HasAnswers          bool       `json:"hasAnswers"`
 	Published           bool       `json:"published"`
+	PublishState        string     `json:"publishState"`
 	CorrectionPath      *string    `json:"correctionPath"`
 	AnswerDir           *string    `json:"answerDir"`
 	Valid               bool       `json:"valid"`

@@ -717,3 +717,15 @@ func pointerString(value *string) string {
 	}
 	return *value
 }
+
+// resolvePublishState keeps older snapshots (boolean only) working while the
+// backend exposes the full on/off/grade-only state.
+func resolvePublishState(state string, published bool) string {
+	if state != "" {
+		return state
+	}
+	if published {
+		return "on"
+	}
+	return "off"
+}

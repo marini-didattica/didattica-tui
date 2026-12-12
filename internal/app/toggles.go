@@ -48,15 +48,35 @@ func (m Model) toggleBoolProperty(prop boolProperty, manifestOnly bool) (tea.Mod
 	}
 
 	useItem := target.itemPath != "" && !manifestOnly
+	scope := ""
+	if !useItem {
+		scope = " · manifest"
+	}
+
+	if prop == propPublish {
+		current, err := m.readPublishState(target, useItem)
+		if err != nil {
+			m.setStatus("read: "+err.Error(), true)
+			return m, nil
+		}
+
+		next := nextPublishState(current)
+		if err := m.writePublishState(target, useItem, next); err != nil {
+			m.setStatus("write: "+err.Error(), true)
+			return m, nil
+		}
+
+		m.setStatus(fmt.Sprintf("%s · %s%s", prop, next, scope), false)
+		return m, m.reloadCmd()
+	}
+
 	var (
 		current bool
 		err     error
 	)
-	scope := ""
 	if useItem {
 		current, err = readItemBool(target, prop)
 	} else {
-		scope = " · manifest"
 		current, err = readJSONBool(target.manifestPath, string(prop), target.manifestDefault)
 	}
 	if err != nil {
@@ -81,6 +101,115 @@ func (m Model) toggleBoolProperty(prop boolProperty, manifestOnly bool) (tea.Mod
 	}
 	m.setStatus(fmt.Sprintf("%s · %s%s", prop, state, scope), false)
 	return m, m.reloadCmd()
+}
+
+// publishStateFromJSON normalises a JSON publish value, accepting booleans
+// from older descriptors.
+func publishStateFromJSON(value any, fallback string) string {
+	switch typed := value.(type) {
+	case bool:
+		if typed {
+			return "on"
+		}
+		return "off"
+	case string:
+		if typed == "on" || typed == "off" || typed == "grade-only" {
+			return typed
+		}
+	}
+	return fallback
+}
+
+func nextPublishState(current string) string {
+	switch current {
+	case "on":
+		return "off"
+	case "grade-only":
+		return "on"
+	default:
+		return "grade-only"
+	}
+}
+
+func (m Model) readPublishState(target boolTarget, useItem bool) (string, error) {
+	fallback := "off"
+	if target.manifestDefault {
+		fallback = "on"
+	}
+	if useItem {
+		fallback = "off"
+		if target.itemDefault {
+			fallback = "on"
+		}
+	}
+
+	if useItem && target.itemEntry {
+		object, err := readJSONObject(target.itemPath)
+		if err != nil {
+			return fallback, err
+		}
+		entry, ok := editAdditionalEntry(object, target.studentKey, target.entryIndex)
+		if !ok {
+			return fallback, fmt.Errorf("grade %d of %s not found", target.entryIndex+1, target.studentKey)
+		}
+		return publishStateFromJSON(entry[string(propPublish)], fallback), nil
+	}
+
+	path := target.manifestPath
+	if useItem {
+		path = target.itemPath
+	}
+	object, err := readJSONObject(path)
+	if err != nil {
+		return fallback, err
+	}
+	return publishStateFromJSON(object[string(propPublish)], fallback), nil
+}
+
+func (m Model) writePublishState(target boolTarget, useItem bool, state string) error {
+	if useItem && target.itemEntry {
+		object, err := readJSONObject(target.itemPath)
+		if err != nil {
+			return err
+		}
+		entry, ok := editAdditionalEntry(object, target.studentKey, target.entryIndex)
+		if !ok {
+			return fmt.Errorf("grade %d of %s not found", target.entryIndex+1, target.studentKey)
+		}
+		defaultState := "off"
+		if target.itemDefault {
+			defaultState = "on"
+		}
+		if state == defaultState {
+			delete(entry, string(propPublish))
+		} else {
+			entry[string(propPublish)] = state
+		}
+		return writeJSONObject(target.itemPath, object)
+	}
+
+	path := target.manifestPath
+	if useItem {
+		path = target.itemPath
+	}
+	object, err := readJSONObject(path)
+	if err != nil {
+		return err
+	}
+	if useItem {
+		defaultState := "off"
+		if target.itemDefault {
+			defaultState = "on"
+		}
+		if state == defaultState {
+			delete(object, string(propPublish))
+		} else {
+			object[string(propPublish)] = state
+		}
+	} else {
+		object[string(propPublish)] = state
+	}
+	return writeJSONObject(path, object)
 }
 
 func (m Model) boolTargetFor(prop boolProperty) (boolTarget, string, bool) {

@@ -62,8 +62,8 @@ func TestCalendarTogglesSingleGradePublishOverride(t *testing.T) {
 		t.Fatal(err)
 	}
 	entries := object["mezzena-nicolò"].([]any)
-	if entry := entries[1].(map[string]any); entry["publish"] != false {
-		t.Fatalf("entry publish = %#v, want false", entry["publish"])
+	if entry := entries[1].(map[string]any); entry["publish"] != "off" {
+		t.Fatalf("entry publish = %#v, want off", entry["publish"])
 	}
 	if _, ok := entries[0].(map[string]any)["publish"]; ok {
 		t.Fatal("the other vote must keep the file default")
@@ -72,7 +72,18 @@ func TestCalendarTogglesSingleGradePublishOverride(t *testing.T) {
 		t.Fatalf("file publish = %#v, want it untouched", object["publish"])
 	}
 
-	// Toggling back removes the override: publish lives in the manifest.
+	// The cycle is on -> off -> grade-only -> on.
+	m = press(m, "p")
+	object, err = readJSONObject(singlePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entries = object["mezzena-nicolò"].([]any)
+	if entry := entries[1].(map[string]any); entry["publish"] != "grade-only" {
+		t.Fatalf("entry publish = %#v, want grade-only", entry["publish"])
+	}
+
+	// Toggling back to the manifest value removes the override.
 	m = press(m, "p")
 	object, err = readJSONObject(singlePath)
 	if err != nil {
@@ -89,8 +100,8 @@ func TestCalendarTogglesSingleGradePublishOverride(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if object["publish"] != false {
-		t.Fatalf("file publish = %#v, want false", object["publish"])
+	if object["publish"] != "off" {
+		t.Fatalf("file publish = %#v, want off", object["publish"])
 	}
 }
 
@@ -126,8 +137,8 @@ func TestCalendarTogglesCorrectionAndManifest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if correction["publish"] != false {
-		t.Fatalf("correction publish = %#v, want false", correction["publish"])
+	if correction["publish"] != "off" {
+		t.Fatalf("correction publish = %#v, want off", correction["publish"])
 	}
 	manifest, err = readJSONObject(manifestPath)
 	if err != nil {
@@ -143,8 +154,8 @@ func TestCalendarTogglesCorrectionAndManifest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if manifest["publish"] != false {
-		t.Fatalf("manifest publish = %#v, want false", manifest["publish"])
+	if manifest["publish"] != "off" {
+		t.Fatalf("manifest publish = %#v, want off", manifest["publish"])
 	}
 }
 
@@ -166,8 +177,8 @@ func TestCorrectionsLeftTogglesTheManifest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if manifest["publish"] != false {
-		t.Fatalf("manifest publish = %#v, want false", manifest["publish"])
+	if manifest["publish"] != "off" {
+		t.Fatalf("manifest publish = %#v, want off", manifest["publish"])
 	}
 }
 
@@ -197,14 +208,23 @@ func TestCorrectionsRightTogglesTheCorrection(t *testing.T) {
 		t.Fatal("the correction override should be removed when it matches the manifest")
 	}
 
-	// p writes the per-correction publish override; toggling again clears it.
+	// p writes the per-correction publish override; the cycle is
+	// on -> off -> grade-only -> on (which clears the override).
 	m = press(m, "p")
 	correction, err = readJSONObject(correctionPath)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if correction["publish"] != false {
-		t.Fatalf("correction publish = %#v, want false", correction["publish"])
+	if correction["publish"] != "off" {
+		t.Fatalf("correction publish = %#v, want off", correction["publish"])
+	}
+	m = press(m, "p")
+	correction, err = readJSONObject(correctionPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if correction["publish"] != "grade-only" {
+		t.Fatalf("correction publish = %#v, want grade-only", correction["publish"])
 	}
 	m = press(m, "p")
 	correction, err = readJSONObject(correctionPath)
@@ -254,8 +274,8 @@ func TestTestsPaneToggles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if manifest["publish"] != false {
-		t.Fatalf("manifest publish = %#v, want false", manifest["publish"])
+	if manifest["publish"] != "off" {
+		t.Fatalf("manifest publish = %#v, want off", manifest["publish"])
 	}
 }
 
@@ -279,8 +299,8 @@ func TestSingleGradesPaneToggles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if object["publish"] != false {
-		t.Fatalf("file publish = %#v, want false", object["publish"])
+	if object["publish"] != "off" {
+		t.Fatalf("file publish = %#v, want off", object["publish"])
 	}
 
 	// Right: the selected vote override.
@@ -301,8 +321,8 @@ func TestSingleGradesPaneToggles(t *testing.T) {
 		t.Fatal(err)
 	}
 	entries := object["mezzena-nicolò"].([]any)
-	if entry := entries[1].(map[string]any); entry["publish"] != true {
-		t.Fatalf("entry publish = %#v, want the override true", entry["publish"])
+	if entry := entries[1].(map[string]any); entry["publish"] != "off" {
+		t.Fatalf("entry publish = %#v, want off", entry["publish"])
 	}
 }
 

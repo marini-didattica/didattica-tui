@@ -346,9 +346,7 @@ func (m Model) cohortItem(cohort materiale.Cohort, selected bool) viewItem {
 		if cohort.Manifest.Date != nil {
 			date = *cohort.Manifest.Date
 		}
-		if cohort.Manifest.Publish {
-			publish = "on"
-		}
+		publish = resolvePublishState(cohort.Manifest.PublishState, cohort.Manifest.Publish)
 		if cohort.Manifest.ForcePublish {
 			force = "on"
 		}
@@ -381,9 +379,7 @@ func (m Model) additionalCohortItem(cohort materiale.Cohort, selected bool) view
 		if cohort.Manifest.Date != nil {
 			date = *cohort.Manifest.Date
 		}
-		if cohort.Manifest.Publish {
-			publish = "on"
-		}
+		publish = resolvePublishState(cohort.Manifest.PublishState, cohort.Manifest.Publish)
 	}
 	if cohort.Title != nil && *cohort.Title != "" {
 		title = *cohort.Title
@@ -562,8 +558,11 @@ func (m Model) singleGradeEntryItem(entry singleGradeEntry, selected bool) viewI
 	if !entry.CountInStats {
 		status = "not counted"
 	}
-	if !entry.Published {
+	state := resolvePublishState(entry.PublishState, entry.Published)
+	if state == "off" {
 		status += " · not published"
+	} else if state == "grade-only" {
+		status += " · grade-only"
 	}
 	pdf := "no pdf"
 	if entry.Linkable {
@@ -593,8 +592,11 @@ func (m Model) singleGradeDetail() []string {
 		if !entry.CountInStats {
 			lines = append(lines, ui.DimStyle.Render("not counted in stats"))
 		}
-		if !entry.Published {
+		state := resolvePublishState(entry.PublishState, entry.Published)
+		if state == "off" {
 			lines = append(lines, ui.DimStyle.Render("not published"))
+		} else if state == "grade-only" {
+			lines = append(lines, ui.DimStyle.Render("grade-only · correction not uploaded"))
 		}
 		if entry.Annotation != "" {
 			lines = append(lines, "", ui.Section.Render("ANNOTATION"))
@@ -611,10 +613,7 @@ func (m Model) singleGradeDetail() []string {
 		ui.DimStyle.Render("grades " + meNumberText(float64(len(cohort.Students)))),
 	}
 	if cohort.Manifest != nil {
-		publish := "off"
-		if cohort.Manifest.Publish {
-			publish = "on"
-		}
+		publish := resolvePublishState(cohort.Manifest.PublishState, cohort.Manifest.Publish)
 		count := "off"
 		if cohort.Manifest.CountInStats {
 			count = "on"
@@ -642,8 +641,11 @@ func (m Model) studentItem(student materiale.Student, selected bool) viewItem {
 	line2 := ""
 	if student.Kind == "additional" {
 		details := "individual · " + dash(pointerString(student.Date))
-		if !student.Published {
+		state := resolvePublishState(student.PublishState, student.Published)
+		if state == "off" {
 			details += " · not published"
+		} else if state == "grade-only" {
+			details += " · grade-only"
 		}
 		if !student.Linkable {
 			details += " · no pdf"
@@ -797,8 +799,11 @@ func (m Model) studentDetail() []string {
 			ui.DimStyle.Render("individual · "+dash(pointerString(student.Date))),
 			ui.Text.Render("GRADE "+gradeLabel(student.Grade, student.GradeMax, student.Lode)),
 		)
-		if !student.Published {
+		state := resolvePublishState(student.PublishState, student.Published)
+		if state == "off" {
 			lines = append(lines, ui.DimStyle.Render("not published"))
+		} else if state == "grade-only" {
+			lines = append(lines, ui.DimStyle.Render("grade-only · correction not uploaded"))
 		}
 		if student.Comment != nil && *student.Comment != "" {
 			for _, line := range ui.Wrap(*student.Comment, 70) {
@@ -823,6 +828,13 @@ func (m Model) studentDetail() []string {
 			gradeLabel(student.Grade, student.GradeMax, student.Lode),
 		)),
 	)
+
+	publishState := resolvePublishState(student.PublishState, student.Published)
+	if publishState == "off" {
+		lines = append(lines, ui.DimStyle.Render("not published"))
+	} else if publishState == "grade-only" {
+		lines = append(lines, ui.DimStyle.Render("grade-only · correction not uploaded"))
+	}
 
 	for _, override := range student.Overrides {
 		lines = append(lines, ui.Override.Render(fmt.Sprintf(
@@ -873,6 +885,13 @@ func (m Model) attemptDetail() []string {
 			gradeLabel(attempt.Grade, attempt.GradeMax, attempt.Lode),
 		)),
 	)
+
+	publishState := resolvePublishState(attempt.PublishState, attempt.Published)
+	if publishState == "off" {
+		lines = append(lines, ui.DimStyle.Render("not published"))
+	} else if publishState == "grade-only" {
+		lines = append(lines, ui.DimStyle.Render("grade-only · correction not uploaded"))
+	}
 
 	for _, override := range attempt.Overrides {
 		lines = append(lines, ui.Override.Render(fmt.Sprintf(

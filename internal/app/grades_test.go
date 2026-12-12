@@ -361,7 +361,7 @@ func TestGradesLegendOverlay(t *testing.T) {
 	for _, expected := range []string{
 		"Legend", "COLORS", "prova-1", "2-prova-1",
 		"SYMBOLS", "override test", "not counted in stats", "not published",
-		"grade raised", "grade lowered", "annotation", "grade override",
+		"grade-only", "grade raised", "grade lowered", "annotation", "grade override",
 	} {
 		if !strings.Contains(out, expected) {
 			t.Fatalf("the legend does not contain %q\n%s", expected, out)
@@ -961,6 +961,14 @@ func TestGradeCardBordersCarryTheState(t *testing.T) {
 	unpublished := []rune(ansi.Strip(renderGradeCard(gradeEvent{Grade: 6, HasGrade: true, CountInStats: true}, 0, false, false, false)))
 	if len(unpublished) != gradeCardMinWidth || unpublished[0] != '⡇' || unpublished[gradeCardMinWidth-1] != ' ' {
 		t.Fatalf("the dotted bar must sit on the left only: %q", string(unpublished))
+	}
+
+	gradeOnly := []rune(ansi.Strip(renderGradeCard(
+		gradeEvent{Grade: 6, HasGrade: true, CountInStats: true, PublishState: "grade-only"},
+		0, false, false, false,
+	)))
+	if len(gradeOnly) != gradeCardMinWidth || gradeOnly[0] != '⡇' || gradeOnly[gradeCardMinWidth-1] != ' ' {
+		t.Fatalf("the grade-only dotted bar must sit on the left only: %q", string(gradeOnly))
 	}
 
 	override := []rune(ansi.Strip(renderGradeCard(

@@ -1093,9 +1093,9 @@ func TestMultilineEditCtrlUDMovesLines(t *testing.T) {
 	}
 }
 
-// Bubble Tea v2 renders the space key as "space" (v1 used " "), so the bool
-// toggle must keep working through a real v2 key message.
-func TestSpaceTogglesBooleanField(t *testing.T) {
+// Bubble Tea v2 renders the space key as "space" (v1 used " "), so the
+// tri-state publish cycle must keep working through a real v2 key message.
+func TestSpaceCyclesPublishField(t *testing.T) {
 	if got := key("space").String(); got != "space" {
 		t.Fatalf("v2 space key string = %q, want space", got)
 	}
@@ -1111,9 +1111,9 @@ func TestSpaceTogglesBooleanField(t *testing.T) {
 
 	next, _ := m.Update(key("space"))
 	m = next.(Model)
-	value, ok := editor.Data["publish"].(bool)
-	if !ok || !value {
-		t.Fatalf("space did not toggle publish: %#v", editor.Data["publish"])
+	value, ok := editor.Data["publish"].(string)
+	if !ok || value != "grade-only" {
+		t.Fatalf("space did not cycle publish to grade-only: %#v", editor.Data["publish"])
 	}
 }
 

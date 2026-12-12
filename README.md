@@ -94,7 +94,7 @@ used when the corresponding field is empty.
 | `/` | fuzzy find entries in the focused pane |
 | `,` | choose how to sort the focused list |
 | `s` / `S` | toggle count-in-stats: the selected item / the shared manifest |
-| `p` / `P` | toggle publishing: the selected item / the shared manifest |
+| `p` / `P` | cycle publish on/off/grade-only: the selected item / the shared manifest |
 | `ctrl+u` / `ctrl+d` | previous / next class (corrections and single grades) |
 | `ctrl+o` | go back to the previous view/location |
 | `ctrl+i` | go forward (also `ctrl+n`; most terminals send `ctrl+i` as `tab`) |
@@ -145,7 +145,7 @@ under the cursor); `ctrl+i` (or `ctrl+n`) moves forward again after going back.
 |---|---|
 | `enter` | compile/watch the test + edit its manifest in the integrated editor |
 | `s` / `S` | count-in-stats: this cohort manifest / the shared manifest |
-| `p` / `P` | publish: this cohort manifest / the shared manifest |
+| `p` / `P` | cycle publish on/off/grade-only: this cohort manifest / the shared manifest |
 | `C` | compile/watch `stats.typ` and open it in zathura |
 | `t` | tests mode at the manifest test |
 | `e` | edit `manifest.json` in the integrated editor |
@@ -165,7 +165,7 @@ sort order.
 |---|---|
 | `enter` | compile/watch the correction and edit it in the integrated editor |
 | `s` / `S` | count-in-stats: this correction / the shared manifest |
-| `p` / `P` | publish: this correction override / the cohort manifest |
+| `p` / `P` | cycle publish on/off/grade-only: this correction override / the cohort manifest |
 | `C` | compile/watch `stats.typ` for this cohort |
 | `t` | tests mode at the **effective** test |
 | `e` | edit the correction in the integrated editor |
@@ -196,7 +196,7 @@ sort order.
 | `e` | edit the correction in the integrated editor |
 | `E` | edit the correction in the external editor |
 | `s` / `S` | count-in-stats: this correction / the shared manifest |
-| `p` / `P` | publish: this correction override / the cohort manifest |
+| `p` / `P` | cycle publish on/off/grade-only: this correction override / the cohort manifest |
 | `d` | delete the correction file behind this attempt |
 | `gs` / `gx` | shell / file manager in the cohort directory |
 
@@ -224,8 +224,8 @@ cohort manifest, not on the test descriptor.
 | `o` | override the selected correction grade |
 | `s` | toggle count-in-stats for the selected grade (`x` is an alias) |
 | `S` | toggle count-in-stats in the shared manifest |
-| `p` | toggle publish for the selected vote (per-vote override where the backend allows it) |
-| `P` | toggle publish in the manifest |
+| `p` | cycle publish on/off/grade-only for the selected vote (per-vote override where the backend allows it) |
+| `P` | cycle publish on/off/grade-only in the manifest |
 | `d` | delete the selected grade (its correction file, or the single-grade entry) |
 | `t` | open the corresponding test manifest in the integrated editor |
 | `c` | open the cohort's shared correction manifest in the integrated editor |
@@ -242,7 +242,7 @@ calendar corner that maps each color to its cohort/test and explains every card
 symbol, while `ctrl+s` toggles the details panel of the selected grade and `gs`
 compiles the cohort's statistics. Every card
 is exactly five cells wide: a dotted braille bar on the left (`⡇`) marks a vote
-that is not published and a solid bar on the right (`🮇`) marks an override test,
+that is not fully published — yellow for `grade-only`, red for unpublished — and a solid bar on the right (`🮇`) marks an override test,
 so both states can show at once. Single-digit grades are padded (`9` → `9.0`) to fill the box;
 `10` and `10L` stay as they are. `⊘` marks a correction excluded from the
 statistics by `count-in-stats`. Unpublished votes stay visible and editable
@@ -266,7 +266,7 @@ the override and the override reason.
 | `E` | open the selected JSON file in the external editor |
 | `n` | new single-grade file (left; choose the class) / new vote in the selected file (right; choose any student of the class, `/` searches them) |
 | `s` / `S` | count-in-stats: the selected file/vote / the whole file |
-| `p` / `P` | publish: the selected vote override / the whole file |
+| `p` / `P` | cycle publish on/off/grade-only: the selected vote override / the whole file |
 | `d` | delete the selected file (left) or single vote (right) |
 | `/` | fuzzy find · `,` sort · `gs`/`gx` shell / files |
 
@@ -359,7 +359,7 @@ The collapsible right panel shows the details of the selected grade
 (`ctrl+s`), while `gs` compiles the cohort's `stats.typ` and `i` toggles a
 small legend overlay (colors → cohorts/tests, symbols)
 floating over the calendar. Override tests carry a solid right border; a dashed
-left border marks unpublished votes. Grades are aligned under their cohort
+left border marks unpublished votes (red) or grade-only votes (yellow). Grades are aligned under their cohort
 inside each month, and month columns widen when a month contains more tests.
 From a selected grade, `enter` opens the integrated editor (test votes compile
 first), `e` edits it, `t` opens the test manifest and `c` the cohort's shared
@@ -370,7 +370,7 @@ correction view.
 **Single grades:** the fourth pane lists the class-level `single-grade` JSON
 files under `corrections/<class>/`, grouped by class. The right list shows the
 votes of the selected file grouped by student; `n` adds a new vote (creating the
-file when needed) and unpublished votes stay visible (dashed left border in the
+file when needed) and unpublished votes stay visible (dotted left border in the
 calendar, `not published` in the details).
 
 ## How compilation works
@@ -414,11 +414,11 @@ The TUI relies on a few small additions in `materiale`:
 - `scripts/lib/additional-grades.ts`: audit records keep their effective
   `publish` flag, so unpublished single votes stay visible to the TUI (only the
   published ones are staged by the build).
-- `scripts/lib/publish-flags.ts`: `correctionPublished()`/`cohortPublished()`,
+- `scripts/lib/publish-flags.ts`: `correctionPublishState()`/`correctionPublished()`/`cohortPublished()`,
   shared by the TUI snapshot, the publish step and the grade summaries.
 - `scripts/tui.ts`: the JSON snapshot CLI (every student and attempt carries
-  `published`, manifests carry `gradeRounding`).
-- `misc/correction.schema.json`: corrections accept a `publish` override.
+  `published`/`publishState`, manifests carry `gradeRounding`).
+- `misc/correction.schema.json`: corrections accept an `on`/`off`/`grade-only` `publish` override.
 - `.gitignore`: ignores `.didattica-tui/`.
 
 Keeping these in `materiale` avoids duplicating exam parsing/scoring in Go and

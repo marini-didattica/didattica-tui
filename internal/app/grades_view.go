@@ -542,8 +542,23 @@ func gradeCardWidthFor(event gradeEvent) int {
 	return gradeCardMinWidth + 1 + markers + 1
 }
 
-// gradeUnpublishedColor marks the dotted border bars of an unpublished vote.
-var gradeUnpublishedColor = ui.AdaptiveColor{Light: lipgloss.Color("#9a6700"), Dark: lipgloss.Color("#e0af68")}
+// gradeUnpublishedColor marks the dotted left bar of a correction that is not
+// published at all (red), while gradeOnlyColor marks a grade-only correction
+// (yellow): the grade is shown but the correction folder is not uploaded.
+var (
+	gradeUnpublishedColor = ui.AdaptiveColor{Light: lipgloss.Color("#c92a2a"), Dark: lipgloss.Color("#ff6b6b")}
+	gradeOnlyColor        = ui.AdaptiveColor{Light: lipgloss.Color("#9a6700"), Dark: lipgloss.Color("#e0af68")}
+)
+
+func gradePublishState(event gradeEvent) string {
+	if event.PublishState != "" {
+		return event.PublishState
+	}
+	if event.Published {
+		return "on"
+	}
+	return "off"
+}
 
 func renderGradeCard(event gradeEvent, colorIndex int, selected, highlighted, hovered bool) string {
 	palette := gradeColorFor(colorIndex)
@@ -564,11 +579,18 @@ func renderGradeCard(event gradeEvent, colorIndex int, selected, highlighted, ho
 	}
 
 	// The box is always 5 cells wide. A dotted braille bar on the left marks
-	// a vote that is not published; a solid bar on the right marks an
-	// override test. Both states can show at once.
+	// a vote that is not fully published: yellow for grade-only, red for
+	// unpublished. A solid bar on the right marks an override test. All
+	// states can show at once.
 	leftGlyph, leftMarked := " ", false
-	if !event.Published {
+	leftColor := gradeUnpublishedColor
+	switch gradePublishState(event) {
+	case "grade-only":
 		leftGlyph, leftMarked = "⡇", true
+		leftColor = gradeOnlyColor
+	case "off":
+		leftGlyph, leftMarked = "⡇", true
+		leftColor = gradeUnpublishedColor
 	}
 	rightGlyph, rightMarked := " ", false
 	if event.Override {
@@ -583,7 +605,7 @@ func renderGradeCard(event gradeEvent, colorIndex int, selected, highlighted, ho
 		return style
 	}
 
-	return borderStyle(gradeUnpublishedColor, leftMarked).Render(leftGlyph) +
+	return borderStyle(leftColor, leftMarked).Render(leftGlyph) +
 		bodyStyle.Render(text) +
 		borderStyle(gradeOverrideColor, rightMarked).Render(rightGlyph) +
 		renderGradeMarkers(event, gradeCardWidthFor(event)-gradeCardMinWidth, highlighted)
@@ -798,8 +820,10 @@ func (m Model) renderGradeSidePanel(class gradeClassData, width, height int) str
 	if !event.CountInStats {
 		lines = append(lines, ui.DimStyle.Render("not counted in stats"))
 	}
-	if !event.Published {
+	if gradePublishState(event) == "off" {
 		lines = append(lines, ui.DimStyle.Render("not published"))
+	} else if gradePublishState(event) == "grade-only" {
+		lines = append(lines, ui.DimStyle.Render("grade-only · correction not uploaded"))
 	}
 	if event.Annotation != "" {
 		lines = append(lines, "", ui.Section.Render("ANNOTATION"))

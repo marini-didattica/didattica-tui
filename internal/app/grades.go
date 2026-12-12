@@ -31,6 +31,7 @@ type gradeEvent struct {
 	Annotation          string
 	EntryIndex          *int
 	Published           bool
+	PublishState        string
 }
 
 type gradeStudentData struct {
@@ -227,6 +228,7 @@ func (m Model) gradeData() gradeData {
 					(cohortInfo.MainTest != "" && test.Name != cohortInfo.MainTest),
 				CountInStats:        attempt.CountInStats,
 				Published:           attempt.Published,
+				PublishState:        attempt.PublishState,
 				GradeAdjusted:       pointerString(attempt.GradeAdjusted),
 				GradeOverride:       attempt.GradeOverride,
 				GradeOverrideReason: pointerString(attempt.GradeOverrideReason),
@@ -316,6 +318,7 @@ func (m Model) gradeData() gradeData {
 				Lode:           student.Lode != nil && *student.Lode,
 				CountInStats:   student.CountInStats,
 				Published:      student.Published,
+				PublishState:   student.PublishState,
 				Annotation:     pointerString(student.Annotation),
 				EntryIndex:     student.EntryIndex,
 			}

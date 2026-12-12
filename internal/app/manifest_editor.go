@@ -39,6 +39,7 @@ const (
 	meNumber
 	meInt
 	meBool
+	mePublish
 	meList
 	meGradeOverride
 	meReadOnly
@@ -249,7 +250,10 @@ func (m Model) openManifestObject(path, label string, kind manifestKind, object 
 		if _, cohort := m.studentAndCohortByCorrectionPath(path); cohort != nil && cohort.Manifest != nil {
 			for index := range editor.Fields {
 				if editor.Fields[index].Label == "publish" {
-					editor.Fields[index].Default = cohort.Manifest.Publish
+					editor.Fields[index].Default = resolvePublishState(
+						cohort.Manifest.PublishState,
+						cohort.Manifest.Publish,
+					)
 				}
 			}
 		}
@@ -535,7 +539,7 @@ func meCorrectionManifestFields(editor *ManifestEditor) []meField {
 		{Label: "tests-root", Path: mePath("tests-root"), Kind: meText, Group: "MANIFEST", Placeholder: "—", Advanced: true},
 		{Label: "answer-folder", Path: mePath("answer-folder"), Kind: meText, Group: "MANIFEST", Default: "risposte", Advanced: true},
 		{Label: "date", Path: mePath("date"), Kind: meText, Group: "MANIFEST", Placeholder: "YYYY-MM-DD"},
-		{Label: "publish", Path: mePath("publish"), Kind: meBool, Default: false, Group: "MANIFEST"},
+		{Label: "publish", Path: mePath("publish"), Kind: mePublish, Default: "off", Group: "MANIFEST"},
 		{Label: "name", Path: mePath("name"), Kind: meText, Group: "MANIFEST", Placeholder: "—"},
 		{Label: "force-publish", Path: mePath("force-publish"), Kind: meBool, Default: false, Group: "MANIFEST"},
 		{Label: "title", Path: mePath("title"), Kind: meText, Group: "PUBLISHING", Placeholder: "—"},
@@ -556,7 +560,7 @@ func meCorrectionStudentFields(editor *ManifestEditor) []meField {
 		{Label: "test", Path: mePath("test"), Kind: meText, Group: "DESCRIPTOR", Placeholder: "manifest test"},
 		{Label: "set", Path: mePath("set"), Kind: meText, Group: "DESCRIPTOR", Placeholder: "required"},
 		{Label: "import-answers", Path: mePath("import-answers"), Kind: meBool, Default: true, Group: "DESCRIPTOR"},
-		{Label: "publish", Path: mePath("publish"), Kind: meBool, Default: false, Group: "DESCRIPTOR"},
+		{Label: "publish", Path: mePath("publish"), Kind: mePublish, Default: "off", Group: "DESCRIPTOR"},
 		{Label: "count-in-stats", Path: mePath("count-in-stats"), Kind: meBool, Default: true, Group: "DESCRIPTOR"},
 		{Label: "grade-override", Path: mePath("grade-override"), Kind: meGradeOverride, Group: "DESCRIPTOR", Placeholder: "—"},
 		{Label: "date", Path: mePath("date"), Kind: meText, Group: "DESCRIPTOR", Placeholder: "YYYY-MM-DD"},
@@ -603,10 +607,7 @@ func meCorrectionStudentFields(editor *ManifestEditor) []meField {
 }
 
 func meSingleGradeFields(editor *ManifestEditor) []meField {
-	filePublish := true
-	if value, ok := editor.Data["publish"].(bool); ok {
-		filePublish = value
-	}
+	filePublish := publishStateFromJSON(editor.Data["publish"], "on")
 	fileCount := true
 	if value, ok := editor.Data["count-in-stats"].(bool); ok {
 		fileCount = value
@@ -624,7 +625,7 @@ func meSingleGradeFields(editor *ManifestEditor) []meField {
 	return []meField{
 		{Label: "grade", Path: appendPath(base, "grade"), Kind: meNumber, Group: "GRADE", Placeholder: "required"},
 		dateField,
-		{Label: "publish", Path: appendPath(base, "publish"), Kind: meBool, Default: filePublish, Group: "OPTIONS"},
+		{Label: "publish", Path: appendPath(base, "publish"), Kind: mePublish, Default: filePublish, Group: "OPTIONS"},
 		{Label: "count-in-stats", Path: appendPath(base, "count-in-stats"), Kind: meBool, Default: fileCount, Group: "OPTIONS"},
 		{Label: "comment", Path: appendPath(base, "comment"), Kind: meText, Group: "NOTES", Placeholder: "—", Multiline: true},
 		{Label: "annotation", Path: appendPath(base, "annotation"), Kind: meText, Group: "NOTES", Placeholder: "—", Multiline: true},
@@ -632,12 +633,13 @@ func meSingleGradeFields(editor *ManifestEditor) []meField {
 }
 
 func meAdditionalFields(data map[string]any) []meField {
+	filePublish := publishStateFromJSON(data["publish"], "on")
 	fields := []meField{
 		{Label: "$schema", Path: mePath("$schema"), Kind: meReadOnly, ReadOnly: true, Group: "MANIFEST", Placeholder: "—"},
 		{Label: "date", Path: mePath("date"), Kind: meText, Group: "MANIFEST", Placeholder: "YYYY-MM-DD"},
 		{Label: "grade-hard-min", Path: mePath("grade-hard-min"), Kind: meNumber, Group: "MANIFEST", Placeholder: "—"},
 		{Label: "grade-hard-max", Path: mePath("grade-hard-max"), Kind: meNumber, Group: "MANIFEST", Placeholder: "—"},
-		{Label: "publish", Path: mePath("publish"), Kind: meBool, Default: true, Group: "MANIFEST"},
+		{Label: "publish", Path: mePath("publish"), Kind: mePublish, Default: "on", Group: "MANIFEST"},
 		{Label: "count-in-stats", Path: mePath("count-in-stats"), Kind: meBool, Default: true, Group: "MANIFEST"},
 		{Label: "title", Path: mePath("title"), Kind: meText, Group: "MANIFEST", Placeholder: "required"},
 	}
@@ -674,14 +676,19 @@ func meAdditionalFields(data map[string]any) []meField {
 				switch name {
 				case "grade":
 					kind = meNumber
-				case "publish", "count-in-stats":
+				case "publish":
+					kind = mePublish
+				case "count-in-stats":
 					kind = meBool
 				}
 				field := meField{Label: name, Path: appendPath(base, name), Kind: kind, Group: group}
 				if name == "comment" || name == "annotation" {
 					field.Multiline = true
 				}
-				if name == "publish" || name == "count-in-stats" {
+				if name == "publish" {
+					field.Default = filePublish
+				}
+				if name == "count-in-stats" {
 					field.Default = true
 				}
 				if name == "date" {
@@ -862,6 +869,8 @@ func meFormatValue(kind meValueKind, value any) string {
 			return "on"
 		}
 		return "off"
+	case mePublish:
+		return publishStateFromJSON(value, "off")
 	case meNumber, meInt:
 		return meNumberText(value)
 	case meList:
@@ -996,6 +1005,12 @@ func meParseKind(kind meValueKind, raw, set string) (any, error) {
 		return meParseInt(text)
 	case meBool:
 		return meParseBool(text)
+	case mePublish:
+		state := publishStateFromJSON(strings.ToLower(text), "")
+		if state == "" {
+			return nil, fmt.Errorf("expected on/off/grade-only")
+		}
+		return state, nil
 	case meList:
 		return meAnyStrings(meParseList(text)), nil
 	case meGradeOverride:
@@ -1719,6 +1734,10 @@ func (e *ManifestEditor) startEditMode(empty bool) {
 			e.setStatus("this property is read-only", true)
 			return
 		}
+		if field.Kind == mePublish {
+			e.cyclePublishField(field)
+			return
+		}
 		if field.Kind == meBool {
 			e.toggleField(field)
 			return
@@ -2336,6 +2355,8 @@ func meZeroValue(kind meValueKind) any {
 		return float64(0)
 	case meBool:
 		return false
+	case mePublish:
+		return "off"
 	case meList:
 		return []any{}
 	default:
@@ -2426,6 +2447,30 @@ func (e *ManifestEditor) toggleField(field meField) {
 		return
 	}
 	e.setStatus("saved", false)
+	e.Fields = meBuildFields(e)
+}
+
+// cyclePublishField cycles publish through on -> off -> grade-only -> on.
+func (e *ManifestEditor) cyclePublishField(field meField) {
+	defaultState := "off"
+	if def, ok := field.Default.(string); ok {
+		defaultState = publishStateFromJSON(def, "off")
+	} else if def, ok := field.Default.(bool); ok && def {
+		defaultState = "on"
+	}
+
+	current := defaultState
+	if raw, ok := meGetPath(e.Data, field.Path); ok {
+		current = publishStateFromJSON(raw, defaultState)
+	}
+
+	next := nextPublishState(current)
+	meSetPath(e.Data, field.Path, next)
+	if err := e.write(); err != nil {
+		e.setStatus("write manifest: "+err.Error(), true)
+		return
+	}
+	e.setStatus("publish · "+next, false)
 	e.Fields = meBuildFields(e)
 }
 
@@ -2662,7 +2707,9 @@ func (m Model) handleManifestKey(key string) (tea.Model, tea.Cmd) {
 		rows := editor.rows()
 		if editor.Row >= 0 && editor.Row < len(rows) && rows[editor.Row].Kind == meRowField {
 			field := editor.Fields[rows[editor.Row].Field]
-			if field.Kind == meBool {
+			if field.Kind == mePublish {
+				editor.cyclePublishField(field)
+			} else if field.Kind == meBool {
 				editor.toggleField(field)
 			}
 		}
